@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<model type="com.apple.IDECoreDataModeler.DataModel" documentVersion="1.0" lastSavedToolsVersion="1" systemVersion="1" minimumToolsVersion="Automatic" sourceLanguage="Swift" usedWithCloudKit="YES" userDefinedModelVersionIdentifier="">
+    <entity name="Silo" representedClassName="Silo" syncable="YES" codeGenerationType="class">
+        <attribute name="id" optional="YES" attributeType="UUID" usesScalarValueType="NO"/>
+        <attribute name="name" optional="YES" attributeType="String"/>
+        <attribute name="sortIndex" optional="YES" attributeType="Integer 16" defaultValueString="0" usesScalarValueType="YES"/>
+        <attribute name="capacityKg" optional="YES" attributeType="Double" defaultValueString="0" usesScalarValueType="YES"/>
+        <attribute name="reorderThresholdKg" optional="YES" attributeType="Double" defaultValueString="0" usesScalarValueType="YES"/>
+        <attribute name="leadTimeDays" optional="YES" attributeType="Integer 16" defaultValueString="2" usesScalarValueType="YES"/>
+        <attribute name="feedType" optional="YES" attributeType="String"/>
+        <attribute name="createdAt" optional="YES" attributeType="Date" usesScalarValueType="NO"/>
+        <relationship name="deliveries" optional="YES" toMany="YES" deletionRule="Nullify" destinationEntity="Delivery" inverseName="silo" inverseEntity="Delivery"/>
+        <relationship name="components" optional="YES" toMany="YES" deletionRule="Nullify" destinationEntity="MixComponent" inverseName="silo" inverseEntity="MixComponent"/>
+        <relationship name="corrections" optional="YES" toMany="YES" deletionRule="Cascade" destinationEntity="StockCorrection" inverseName="silo" inverseEntity="StockCorrection"/>
+    </entity>
+    <entity name="Delivery" representedClassName="Delivery" syncable="YES" codeGenerationType="class">
+        <attribute name="id" optional="YES" attributeType="UUID" usesScalarValueType="NO"/>
+        <attribute name="date" optional="YES" attributeType="Date" usesScalarValueType="NO"/>
+        <attribute name="feedType" optional="YES" attributeType="String"/>
+        <attribute name="amountKg" optional="YES" attributeType="Double" defaultValueString="0" usesScalarValueType="YES"/>
+        <attribute name="supplier" optional="YES" attributeType="String"/>
+        <attribute name="noteNumber" optional="YES" attributeType="String"/>
+        <attribute name="scanImage" optional="YES" attributeType="Binary" allowsExternalBinaryDataStorage="YES"/>
+        <attribute name="createdBy" optional="YES" attributeType="String"/>
+        <attribute name="createdAt" optional="YES" attributeType="Date" usesScalarValueType="NO"/>
+        <relationship name="silo" optional="YES" maxCount="1" deletionRule="Nullify" destinationEntity="Silo" inverseName="deliveries" inverseEntity="Silo"/>
+    </entity>
+    <entity name="Mix" representedClassName="Mix" syncable="YES" codeGenerationType="class">
+        <attribute name="id" optional="YES" attributeType="UUID" usesScalarValueType="NO"/>
+        <attribute name="date" optional="YES" attributeType="Date" usesScalarValueType="NO"/>
+        <attribute name="note" optional="YES" attributeType="String"/>
+        <attribute name="createdBy" optional="YES" attributeType="String"/>
+        <attribute name="createdAt" optional="YES" attributeType="Date" usesScalarValueType="NO"/>
+        <relationship name="components" optional="YES" toMany="YES" deletionRule="Cascade" destinationEntity="MixComponent" inverseName="mix" inverseEntity="MixComponent"/>
+        <relationship name="additives" optional="YES" toMany="YES" deletionRule="Cascade" destinationEntity="Additive" inverseName="mix" inverseEntity="Additive"/>
+        <relationship name="feedings" optional="YES" toMany="YES" deletionRule="Cascade" destinationEntity="Feeding" inverseName="mix" inverseEntity="Feeding"/>
+    </entity>
+    <entity name="MixComponent" representedClassName="MixComponent" syncable="YES" codeGenerationType="class">
+        <attribute name="id" optional="YES" attributeType="UUID" usesScalarValueType="NO"/>
+        <attribute name="amountKg" optional="YES" attributeType="Double" defaultValueString="0" usesScalarValueType="YES"/>
+        <relationship name="mix" optional="YES" maxCount="1" deletionRule="Nullify" destinationEntity="Mix" inverseName="components" inverseEntity="Mix"/>
+        <relationship name="silo" optional="YES" maxCount="1" deletionRule="Nullify" destinationEntity="Silo" inverseName="components" inverseEntity="Silo"/>
+    </entity>
+    <entity name="Additive" representedClassName="Additive" syncable="YES" codeGenerationType="class">
+        <attribute name="id" optional="YES" attributeType="UUID" usesScalarValueType="NO"/>
+        <attribute name="name" optional="YES" attributeType="String"/>
+        <attribute name="amount" optional="YES" attributeType="Double" defaultValueString="0" usesScalarValueType="YES"/>
+        <attribute name="unit" optional="YES" attributeType="String"/>
+        <attribute name="batch" optional="YES" attributeType="String"/>
+        <relationship name="mix" optional="YES" maxCount="1" deletionRule="Nullify" destinationEntity="Mix" inverseName="additives" inverseEntity="Mix"/>
+    </entity>
+    <entity name="Feeding" representedClassName="Feeding" syncable="YES" codeGenerationType="class">
+        <attribute name="id" optional="YES" attributeType="UUID" usesScalarValueType="NO"/>
+        <attribute name="stable" optional="YES" attributeType="String"/>
+        <attribute name="amountKg" optional="YES" attributeType="Double" defaultValueString="0" usesScalarValueType="YES"/>
+        <relationship name="mix" optional="YES" maxCount="1" deletionRule="Nullify" destinationEntity="Mix" inverseName="feedings" inverseEntity="Mix"/>
+    </entity>
+    <entity name="StockCorrection" representedClassName="StockCorrection" syncable="YES" codeGenerationType="class">
+        <attribute name="id" optional="YES" attributeType="UUID" usesScalarValueType="NO"/>
+        <attribute name="date" optional="YES" attributeType="Date" usesScalarValueType="NO"/>
+        <attribute name="measuredKg" optional="YES" attributeType="Double" defaultValueString="0" usesScalarValueType="YES"/>
+        <attribute name="note" optional="YES" attributeType="String"/>
+        <attribute name="createdBy" optional="YES" attributeType="String"/>
+        <relationship name="silo" optional="YES" maxCount="1" deletionRule="Nullify" destinationEntity="Silo" inverseName="corrections" inverseEntity="Silo"/>
+    </entity>
+</model>

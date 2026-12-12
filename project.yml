@@ -1,0 +1,26 @@
+# XcodeGen-Spezifikation: `brew install xcodegen && xcodegen` erzeugt SiloApp.xcodeproj
+name: SiloApp
+options:
+  bundleIdPrefix: de.betrieb
+  deploymentTarget:
+    iOS: "17.0"
+targets:
+  SiloApp:
+    type: application
+    platform: iOS
+    sources: [SiloApp]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: de.betrieb.siloapp
+        TARGETED_DEVICE_FAMILY: "1,2"
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Silo
+        INFOPLIST_KEY_NSCameraUsageDescription: "Die Kamera wird zum Scannen von Lieferscheinen verwendet."
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
+        CODE_SIGN_ENTITLEMENTS: SiloApp/SiloApp.entitlements
+    info:
+      path: SiloApp/Info.plist
+      properties:
+        CKSharingSupported: true
+        UIBackgroundModes: [remote-notification]
