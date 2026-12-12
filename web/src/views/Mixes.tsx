@@ -4,6 +4,7 @@ import { BATCH_STABLES, type Additive, type BatchStable, type Mix, type MixPlanS
 import { nextPlanStep, siloForFeed, stepTotal } from '../mixplan'
 import { kgText, stockAt } from '../domain'
 import { ConfirmButton, Empty, NumberField, Sheet, fmtDate, localInput } from './ui'
+import { MoreButton } from './ui'
 import { ConveySheet, ConveyTargets, mixTotal, suggestTarget } from './Convey'
 import { inMixer } from '../domain'
 
@@ -31,6 +32,7 @@ export default function Mixes({ ctx }: { ctx: Ctx }) {
   const { data, api, reload } = ctx
   const [showNew, setShowNew] = useState(ctx.action === 'new-mix')
   const [detail, setDetail] = useState<Mix | null>(null)
+  const [all, setAll] = useState(false)
   const [convey, setConvey] = useState<Mix | null>(null)
   const pending = data.mixes.filter(inMixer).sort(byNewest)
   useEffect(() => { if (ctx.action === 'new-mix') { setShowNew(true); ctx.clearAction() } }, [ctx])
@@ -50,10 +52,11 @@ export default function Mixes({ ctx }: { ctx: Ctx }) {
       ))}
       {convey && <ConveySheet ctx={ctx} mix={convey} onClose={() => setConvey(null)} />}
       <section className="card">
-        {mixes.length === 0 ? <Empty>Noch keine Mischungen erfasst.</Empty> : (
+        {mixes.length === 0 ? <Empty>Noch keine Mischungen erfasst.</Empty> : (<>
           <ul className="list">
-            {mixes.map((m) => <li key={m.id}><button className="row-btn" onClick={() => setDetail(m)}><MixRow mix={m} siloName={siloName} /></button></li>)}
+            {(all ? mixes : mixes.slice(0, 8)).map((m) => <li key={m.id}><button className="row-btn" onClick={() => setDetail(m)}><MixRow mix={m} siloName={siloName} /></button></li>)}
           </ul>
+        <MoreButton total={mixes.length} shown={8} all={all} onToggle={() => setAll(!all)} /></>
         )}
       </section>
       {showNew && <MixForm ctx={ctx} onClose={() => setShowNew(false)} />}

@@ -11,7 +11,7 @@ const num = (n: number, d = 0) => n.toLocaleString('de-DE', { maximumFractionDig
 type Kind = AnimalEvent['kind']
 const KIND_TITLE: Record<Kind, string> = { verkauf: 'Verkauf', verlust: 'Verlust', umstallung: 'Umstallung' }
 
-export default function Animals({ ctx }: { ctx: Ctx }) {
+export default function Animals({ ctx, stable }: { ctx: Ctx; stable: Stable }) {
   const { data, api, reload } = ctx
   const [form, setForm] = useState<{ kind: Kind | 'einstallung' | 'notiz'; stable: Stable; spot?: Spot } | null>(null)
   const tn = tenneState(data, data.batches, data.growth, Date.now())
@@ -30,11 +30,8 @@ export default function Animals({ ctx }: { ctx: Ctx }) {
 
   return (
     <>
-      <div className="page-head">
-        <h1>Ferkelbestand</h1>
-      </div>
-      <div className="grid">
-        {BATCH_STABLES.map((st) => {
+      <div className="single-stable">
+        {BATCH_STABLES.filter((st) => st.id === stable).map((st) => {
           const b = activeBatch(st.id, data.batches, Date.now(), data.growth, data.events)
           const batch = b && !b.projected ? [...data.batches].filter((x) => x.stable === st.id).sort((x, y) => y.start_date.localeCompare(x.start_date))[0] : null
           const rest = (b?.groups ?? []).filter((x) => x.rest && x.alive > 0 && x.batch && x.batch !== batch)
@@ -76,7 +73,7 @@ export default function Animals({ ctx }: { ctx: Ctx }) {
           )
         })}
       </div>
-      <TenneNotes ctx={ctx} alive={tn.alive} onAddNote={(s, spot) => setForm({ kind: 'notiz', stable: s, spot })} actions={buttons('tenne')} footer={<Movements ctx={ctx} stable="tenne" />}>
+      {stable === 'tenne' && <TenneNotes ctx={ctx} alive={tn.alive} onAddNote={(s, spot) => setForm({ kind: 'notiz', stable: s, spot })} actions={buttons('tenne')} footer={<Movements ctx={ctx} stable="tenne" />}>
           <div className="kpis">
             <div><div className="muted small">Im Stall</div><div className="kpi-value">{num(tn.alive)}</div></div>
             <div><div className="muted small">Verluste</div><div className="kpi-value">{num(tenneEvents.filter((e) => e.kind === 'verlust').reduce((s, e) => s + e.count, 0))}</div></div>
@@ -86,7 +83,7 @@ export default function Animals({ ctx }: { ctx: Ctx }) {
             <dt>Umgestallt herein</dt><dd>{num(tenneIn)} Tiere gesamt</dd>
             {tenneWeight != null && tn.alive > 0 && <><dt>Gewicht aktuell</dt><dd>ca. {num(tenneWeight, 1)} kg/Tier</dd></>}
           </dl>
-      </TenneNotes>
+      </TenneNotes>}
       {form?.kind === 'notiz' && <JournalForm ctx={ctx} stable={form.stable} spot={form.spot ?? null} onClose={() => setForm(null)} />}
       {form && form.kind !== 'einstallung' && form.kind !== 'notiz' && <EventForm ctx={ctx} kind={form.kind} stable={form.stable} onClose={() => setForm(null)} />}
       {form?.kind === 'einstallung' && <BatchForm ctx={ctx} stable={form.stable === 'neu' ? 'neu' : 'alt'} onClose={() => setForm(null)} />}
@@ -119,7 +116,7 @@ function Movements({ ctx, stable }: { ctx: Ctx; stable: Stable }) {
       del: async () => { await api.deleteEvent(e.id); reload() } })
   }
   rows.sort((a, b) => b.date.localeCompare(a.date))
-  const shown = all ? rows : rows.slice(0, 5)
+  const shown = all ? rows : rows.slice(0, 3)
   return (
     <>
       <h3>Tierbewegungen</h3>
@@ -139,7 +136,7 @@ function Movements({ ctx, stable }: { ctx: Ctx; stable: Stable }) {
           ))}
         </ul>
       )}
-      {rows.length > 5 && <button className="link small" onClick={() => setAll(!all)}>{all ? 'Weniger zeigen' : `Alle ${rows.length} zeigen`}</button>}
+      {rows.length > 3 && <button className="link small" onClick={() => setAll(!all)}>{all ? 'Weniger zeigen' : `Alle ${rows.length} zeigen`}</button>}
     </>
   )
 }

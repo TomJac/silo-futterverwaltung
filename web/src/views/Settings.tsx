@@ -1,3 +1,4 @@
+import { Fold } from './ui'
 import { useEffect, useState } from 'react'
 import type { Ctx } from '../App'
 import { BATCH_STABLES, type BatchStable, type Silo } from '../types'
@@ -20,8 +21,7 @@ export default function Settings({ ctx }: { ctx: Ctx }) {
     <>
       <div className="page-head"><h1>Einstellungen</h1></div>
 
-      <section className="card">
-        <h2>Bestell-Erinnerung</h2>
+      <Fold title={<>Bestell-Erinnerung</>}>
         {isiOS && !isStandalone() && (
           <p className="notice">Auf iPhone und iPad funktionieren Mitteilungen nur, wenn die App auf dem Home-Bildschirm liegt: In Safari auf „Teilen“ tippen, dann „Zum Home-Bildschirm“.</p>
         )}
@@ -33,7 +33,7 @@ export default function Settings({ ctx }: { ctx: Ctx }) {
             {[3, 5, 7, 10, 14, 21, 30].map((d) => <option key={d} value={d}>{d} Tage</option>)}
           </select>
         </div>
-      </section>
+      </Fold>
 
       <BatchSettings ctx={ctx} />
       <GrowthCurve ctx={ctx} />
@@ -43,18 +43,16 @@ export default function Settings({ ctx }: { ctx: Ctx }) {
       <FeedSiloSettings ctx={ctx} />
 
       {farm && (
-        <section className="card">
-          <h2>Betrieb {farm.name}</h2>
+        <Fold title={<>Betrieb {farm.name}</>}>
           <p>Mitarbeiter einladen: Konto in der App erstellen lassen und diesen Einladungscode eingeben.</p>
           <div className="invite">{farm.invite_code}</div>
           <h3>Benutzer</h3>
           <ul className="list">{farm.members.map((m) => <li key={m.user_id} className="row"><span>{m.display_name}</span><span className="muted small">{m.role === 'owner' ? 'Betriebsleiter' : 'Mitarbeiter'}</span></li>)}</ul>
-        </section>
+        </Fold>
       )}
 
       <PeopleSettings ctx={ctx} />
-      <section className="card">
-        <h2>Konto</h2>
+      <Fold title={<>Konto</>}>
         <p>Angemeldet als <strong>{api.userName}</strong>{api.mode === 'demo' ? ' (Demo)' : ''} <button className="link" onClick={ctx.switchUser}>Benutzer wechseln</button></p>
         {api.signOut && <button onClick={() => api.signOut!()}>Abmelden</button>}
         {api.mode === 'demo' && (
@@ -63,7 +61,7 @@ export default function Settings({ ctx }: { ctx: Ctx }) {
             {ctx.onLeaveDemo && <button onClick={ctx.onLeaveDemo}>Zur Anmeldung</button>}
           </div>
         )}
-      </section>
+      </Fold>
     </>
   )
 }
@@ -77,8 +75,7 @@ function SiloSettings({ silo, ctx }: { silo: Silo; ctx: Ctx }) {
   const dirty = JSON.stringify(s) !== JSON.stringify(silo)
 
   return (
-    <section className="card">
-      <h2>{silo.name}</h2>
+    <Fold title={<>{silo.name}</>}>
       <label>Name<input value={s.name} onChange={(e) => setS({ ...s, name: e.target.value })} /></label>
       <label>Aktuelle Futtersorte<input value={s.feed_type ?? ''} onChange={(e) => setS({ ...s, feed_type: e.target.value || null })} /></label>
       <NumberField label="Kapazität" value={s.capacity_kg} onChange={(v) => setS({ ...s, capacity_kg: v ?? 0 })} />
@@ -99,7 +96,7 @@ function SiloSettings({ silo, ctx }: { silo: Silo; ctx: Ctx }) {
           setMeasured(null); reload()
         }}>Übernehmen</button>
       </div>
-    </section>
+    </Fold>
   )
 }
 
@@ -110,8 +107,7 @@ function BatchSettings({ ctx }: { ctx: Ctx }) {
     alt: { date: today, count: 840, weight: 7 }, neu: { date: today, count: 840, weight: 7 },
   })
   return (
-    <section className="card">
-      <h2>Ställe und Durchgänge</h2>
+    <Fold title={<>Ställe und Durchgänge</>}>
       <p className="hint">Für die Prognose nach Ferkelwachstum. Ohne neuen Eintrag nimmt die App an, dass alle {Math.round(data.growth.cycle_days / 7)} Wochen ein neuer Durchgang mit gleicher Tierzahl kommt.</p>
       <div className="grid">
         {BATCH_STABLES.map((st) => {
@@ -142,7 +138,7 @@ function BatchSettings({ ctx }: { ctx: Ctx }) {
           )
         })}
       </div>
-    </section>
+    </Fold>
   )
 }
 
@@ -157,8 +153,7 @@ function GrowthCurve({ ctx }: { ctx: Ctx }) {
   const endWeight = weightFor(g, g.duration_days - 1, 7)
   const dirty = JSON.stringify({ ...g, curve }) !== JSON.stringify(data.growth)
   return (
-    <section className="card">
-      <h2>Futterkurve</h2>
+    <Fold title={<>Futterkurve</>}>
       <p className="hint">Futteraufnahme in kg pro Tier und Tag je Haltungswoche. Die App gleicht die Kurve mit dem tatsächlich gefütterten Verbrauch der letzten 7 Tage ab.</p>
       <NumberField value={g.duration_days} unit="Tage" onChange={(v) => setG({ ...g, duration_days: Math.max(7, Math.round(v ?? 0)) })} label="Haltungsdauer" />
       <NumberField value={g.cycle_days} unit="Tage" onChange={(v) => setG({ ...g, cycle_days: Math.round(v ?? 0) })} label="Abstand der Einstallungen" />
@@ -189,7 +184,7 @@ function GrowthCurve({ ctx }: { ctx: Ctx }) {
         <button className="primary" disabled={!dirty} onClick={async () => { await api.updateGrowth({ ...g, curve }); await reload(); setSaved(true); setTimeout(() => setSaved(false), 2000) }}>{saved ? 'Gespeichert ✓' : 'Speichern'}</button>
         <button onClick={() => setG(structuredClone(DEFAULT_GROWTH))}>Kurve des Lieferanten</button>
       </div>
-    </section>
+    </Fold>
   )
 }
 
@@ -203,8 +198,7 @@ function MixPlanEditor({ ctx }: { ctx: Ctx }) {
   const set = (i: number, kind: 'feeds' | 'additives', name: string, v: number) =>
     setPlan({ ...plan, steps: plan.steps.map((st, j) => (j === i ? { ...st, [kind]: { ...st[kind], [name]: v } } : st)) })
   return (
-    <section className="card">
-      <h2>Mischplan (Vorlagen)</h2>
+    <Fold title={<>Mischplan (Vorlagen)</>}>
       <p className="hint">Die ersten Mischungen jedes Durchgangs. Beim Erfassen einer Mischung schlägt die App den nächsten Schritt für den gewählten Stall vor. {plan.feeds.map((f) => `${f} kommt aus: ${siloForFeed(f, data.silos)?.name ?? '?'}`).join(' · ')} (über „Aktuelle Futtersorte“ beim Silo änderbar).</p>
       <div className="scroll">
         <table className="plan-table">
@@ -229,7 +223,7 @@ function MixPlanEditor({ ctx }: { ctx: Ctx }) {
         <button className="primary" disabled={!dirty} onClick={async () => { await api.updateMixPlan(plan); await reload(); setSaved(true); setTimeout(() => setSaved(false), 2000) }}>{saved ? 'Gespeichert ✓' : 'Speichern'}</button>
         <ConfirmButton className="" label="Plan aus Datei wiederherstellen" onConfirm={() => setPlan(structuredClone(DEFAULT_MIX_PLAN))} />
       </div>
-    </section>
+    </Fold>
   )
 }
 
@@ -270,8 +264,7 @@ function PeopleSettings({ ctx }: { ctx: Ctx }) {
   const [name, setName] = useState('')
   const save = async (people: string[], minutes = data.lockMinutes) => { await api.updatePeople(people, minutes); await reload() }
   return (
-    <section className="card">
-      <h2>Benutzer am Gerät</h2>
+    <Fold title={<>Benutzer am Gerät</>}>
       <p className="hint">Diese Namen stehen auf dem Anmeldebildschirm zur Auswahl. Einträge werden mit dem gewählten Namen protokolliert.</p>
       <ul className="list">
         {data.people.map((p) => (
@@ -286,7 +279,7 @@ function PeopleSettings({ ctx }: { ctx: Ctx }) {
       </div>
       <NumberField label="Automatisch abmelden nach" unit="Min." value={data.lockMinutes} onChange={(v) => { if (v != null && v >= 0) save(data.people, Math.round(v)) }} />
       <p className="hint">Nach dieser Zeit ohne Bedienung erscheint der Anmeldebildschirm. 0 = nie.</p>
-    </section>
+    </Fold>
   )
 }
 
@@ -296,12 +289,11 @@ function FeedSiloSettings({ ctx }: { ctx: Ctx }) {
   useEffect(() => setF(data.feedSilos), [data.feedSilos])
   const dirty = f.alt !== data.feedSilos.alt || f.neu !== data.feedSilos.neu
   return (
-    <section className="card">
-      <h2>Fütterungssilos</h2>
+    <Fold title={<>Fütterungssilos</>}>
       <p className="hint">Der Inhalt wird aus den Förderungen vom Mischer und dem berechneten Verbrauch der Tiere geschätzt.</p>
       <NumberField label="Alter Stall" unit="kg" value={f.alt} onChange={(v) => setF({ ...f, alt: Math.max(0, Math.round(v ?? 0)) })} />
       <NumberField label="Neuer Stall" unit="kg" value={f.neu} onChange={(v) => setF({ ...f, neu: Math.max(0, Math.round(v ?? 0)) })} />
       <button className="primary" disabled={!dirty} onClick={async () => { await api.updateFeedSilos(f); await reload() }}>Speichern</button>
-    </section>
+    </Fold>
   )
 }

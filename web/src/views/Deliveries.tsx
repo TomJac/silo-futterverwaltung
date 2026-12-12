@@ -4,6 +4,7 @@ import type { Delivery } from '../types'
 import { kgText } from '../domain'
 import { compressImage, recognize } from '../ocr'
 import { ConfirmButton, Empty, NumberField, Sheet, fmtDate } from './ui'
+import { MoreButton } from './ui'
 
 export default function Deliveries({ ctx }: { ctx: Ctx }) {
   const { data, api, reload } = ctx
@@ -17,6 +18,7 @@ export default function Deliveries({ ctx }: { ctx: Ctx }) {
     if (detail?.scan_path) api.scanUrl(detail.scan_path).then(setScanUrl)
   }, [detail, api])
   const siloName = (id: string) => data.silos.find((s) => s.id === id)?.name ?? '?'
+  const [all, setAll] = useState(false)
   const list = [...data.deliveries].sort((a, b) => b.delivered_at.localeCompare(a.delivered_at))
 
   return (
@@ -25,9 +27,9 @@ export default function Deliveries({ ctx }: { ctx: Ctx }) {
         <h2 style={{ margin: 0 }}>Lieferungen</h2>
       </div>
       <section className="card">
-        {list.length === 0 ? <Empty>Noch keine Lieferungen erfasst.</Empty> : (
+        {list.length === 0 ? <Empty>Noch keine Lieferungen erfasst.</Empty> : (<>
           <ul className="list">
-            {list.map((d) => (
+            {(all ? list : list.slice(0, 6)).map((d) => (
               <li key={d.id}>
                 <button className="row-btn" onClick={() => setDetail(d)}>
                   <div className="row">
@@ -41,6 +43,7 @@ export default function Deliveries({ ctx }: { ctx: Ctx }) {
               </li>
             ))}
           </ul>
+        <MoreButton total={list.length} shown={6} all={all} onToggle={() => setAll(!all)} /></>
         )}
       </section>
       {showNew && <DeliveryForm ctx={ctx} silo={preset} onClose={() => setShowNew(false)} />}

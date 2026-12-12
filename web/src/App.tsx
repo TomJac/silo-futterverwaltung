@@ -11,11 +11,13 @@ import Settings from './views/Settings'
 import Tasks, { openTasks } from './views/Tasks'
 import { LockScreen, useUserLock } from './views/Lock'
 
-export type Tab = 'overview' | 'feed' | 'animals' | 'tasks' | 'stats' | 'settings'
+export type Tab = 'overview' | 'feed' | 'alt' | 'neu' | 'tenne' | 'tasks' | 'stats' | 'settings'
 const TABS: { id: Tab; title: string; icon: string; short?: string }[] = [
   { id: 'overview', title: 'Übersicht', icon: '◉', short: 'Start' },
   { id: 'feed', title: 'Futter', icon: '⇄' },
-  { id: 'animals', title: 'Ferkel', icon: '◍' },
+  { id: 'alt', title: 'Alter Stall', icon: '⌂', short: 'Alt' },
+  { id: 'neu', title: 'Neuer Stall', icon: '⌂', short: 'Neu' },
+  { id: 'tenne', title: 'Tenne', icon: '◍' },
   { id: 'tasks', title: 'Aufgaben', icon: '☑' },
   { id: 'stats', title: 'Statistik', icon: '▥' },
   { id: 'settings', title: 'Einstellungen', icon: '⚙', short: 'Optionen' },
@@ -100,8 +102,7 @@ export default function App({ api, onLeaveDemo }: { api: Api; onLeaveDemo?: () =
         ))}
       </nav>
       <main>
-        {api.mode === 'demo' && <div className="demo-bar">Demo-Modus · Daten nur in diesem Browser</div>}
-        <div className="userbar"><span className="who">Angemeldet: <strong>{user}</strong></span><button onClick={lock}>Benutzer wechseln</button></div>
+        <div className="userbar">{api.mode === 'demo' && <span className="demo-tag" title="Daten nur in diesem Browser">Demo</span>}<span className="who"><strong>{user}</strong></span><button onClick={lock}>Benutzer wechseln</button></div>
         {error && <div className="notice">Verbindungsproblem: {error}</div>}
         {orderAlerts.length > 0 && tab !== 'settings' && (
           <div className="alert">
@@ -110,7 +111,7 @@ export default function App({ api, onLeaveDemo }: { api: Api; onLeaveDemo?: () =
         )}
         {tab === 'overview' && <Dashboard ctx={ctx} />}
         {tab === 'feed' && <Feed ctx={ctx} />}
-        {tab === 'animals' && <Animals ctx={ctx} />}
+        {(tab === 'alt' || tab === 'neu' || tab === 'tenne') && <Animals key={tab} ctx={ctx} stable={tab} />}
         {tab === 'tasks' && <Tasks ctx={ctx} />}
         {tab === 'stats' && <Statistics ctx={ctx} />}
         {tab === 'settings' && <Settings ctx={ctx} />}

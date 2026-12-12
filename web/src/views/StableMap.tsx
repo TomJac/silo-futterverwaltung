@@ -28,7 +28,7 @@ export function StableMap({ ctx, stable, title, alive, onAddNote, children, acti
   const recent = (c: number, p?: number) => notes.filter((j) => j.compartment === c && (p === undefined || j.pen === p)
     && Date.now() - new Date(j.entry_date).getTime() < 14 * 86_400_000).length
   const shown = notes.filter((j) => !sel || (j.compartment === sel.compartment && (sel.pen == null || j.pen === sel.pen)))
-  const list = all ? shown : shown.slice(0, 5)
+  const list = all ? shown : shown.slice(0, 3)
   const count = perPen(alive)
 
   // Grundriss: Mittelgang zwischen linker und rechter Seite; unten links Abteil 1, unten rechts 2, oben links 3, oben rechts 4
@@ -110,7 +110,7 @@ export function TenneNotes({ ctx, alive, onAddNote, children, actions, footer }:
     .sort((a, b) => b.entry_date.localeCompare(a.entry_date) || (b.created_at ?? '').localeCompare(a.created_at ?? ''))
   const recent = (p: number) => notes.filter((j) => j.pen === p && Date.now() - new Date(j.entry_date).getTime() < 14 * 86_400_000).length
   const shown = notes.filter((j) => !pen || j.pen === pen)
-  const list = all ? shown : shown.slice(0, 5)
+  const list = all ? shown : shown.slice(0, 3)
   const base = Math.floor(alive / TENNE_PENS), extra = alive % TENNE_PENS
   // Anordnung wie in den Ställen: oben Bucht 4 | 2, unten 3 | 1
   const cols = 2

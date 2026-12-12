@@ -66,3 +66,19 @@ export function ConfirmButton({ label, onConfirm, className = 'danger' }: { labe
   useEffect(() => { if (!armed) return; const t = setTimeout(() => setArmed(false), 4000); return () => clearTimeout(t) }, [armed])
   return <button className={className} onClick={() => (armed ? onConfirm() : setArmed(true))}>{armed ? 'Nochmal tippen zum Bestätigen' : label}</button>
 }
+
+/** Aufklappbare Karte (spart Scrollen) */
+export function Fold({ title, children, open = false }: { title: ReactNode; children: ReactNode; open?: boolean }) {
+  return (
+    <details className="card fold" open={open}>
+      <summary><h2>{title}</h2></summary>
+      <div className="fold-body">{children}</div>
+    </details>
+  )
+}
+
+/** „Alle anzeigen“ unter gekürzten Listen */
+export function MoreButton({ total, shown, all, onToggle }: { total: number; shown: number; all: boolean; onToggle: () => void }) {
+  if (total <= shown && !all) return null
+  return <button className="link small more-btn" onClick={onToggle}>{all ? 'Weniger zeigen' : `Alle ${total} zeigen`}</button>
+}

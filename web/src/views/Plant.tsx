@@ -11,7 +11,7 @@ const tons = (kg: number) => kg >= 1000 ? `${(kg / 1000).toLocaleString('de-DE',
 /** Schema der Siloanlage (wie im Futterraum, von links):
  *  Außensilo draußen → Trogschnecke über den Silos → Mischer mit Waage; Innensilo → direkt in den Mischer;
  *  Mischer → Steigschnecke → Fütterungssilos Alter Stall / Neuer Stall. */
-export default function Plant({ ctx }: { ctx: Ctx }) {
+export default function Plant({ ctx, compact = false }: { ctx: Ctx; compact?: boolean }) {
   const { data, forecasts } = ctx
   const bySize = [...data.silos].sort((a, b) => b.capacity_kg - a.capacity_kg)
   const outer = data.silos.find((s) => s.note_silo_no === 3) ?? bySize[0]
@@ -78,9 +78,9 @@ export default function Plant({ ctx }: { ctx: Ctx }) {
         <text x="560" y="45" className="p-sub">Trogschnecke</text>
 
         {/* Fütterungssilo Alter Stall */}
-        {feedSilo(215, 'Alter Stall', fl.alt, fill, () => ctx.go('animals'))}
+        {feedSilo(215, 'Alter Stall', fl.alt, fill, () => ctx.go('alt'))}
         {/* Fütterungssilo Neuer Stall */}
-        {feedSilo(370, 'Neuer Stall', fl.neu, fill, () => ctx.go('animals'))}
+        {feedSilo(370, 'Neuer Stall', fl.neu, fill, () => ctx.go('neu'))}
 
         {/* Mischer: Zulauf aus der Trogschnecke, Steigschnecke zu den Fütterungssilos */}
         <path d="M590 72 L590 112" className="p-pipe flow" markerEnd="url(#arr)" />
@@ -117,7 +117,7 @@ export default function Plant({ ctx }: { ctx: Ctx }) {
           <text x="830" y="464" className="p-sub">{tons(i.stock)}</text>
         </g>
       </svg>
-      <div className="plant-info">
+      {!compact && <div className="plant-info">
         {[outer, inner].filter((x): x is Silo => !!x).map((s) => {
           const f = forecasts[s.id]
           if (!f) return null
@@ -137,9 +137,9 @@ export default function Plant({ ctx }: { ctx: Ctx }) {
             </div>
           )
         })}
-      </div>
+      </div>}
       {convey && <ConveySheet ctx={ctx} mix={convey} onClose={() => setConvey(null)} />}
-      <p className="hint">Prognose nach Ferkelwachstum, abgeglichen mit dem tatsächlichen Verbrauch. Antippen: Silo → neue Lieferung, Mischer → {inMix > 0 ? 'fördern' : 'neue Mischung'}. Fütterungssilos: Inhalt aus den Förderungen minus berechnetem Verbrauch{fl.alt.emptyAt ? `; Alter Stall leer ca. ${fmtWhen(fl.alt.emptyAt)}` : ''}{fl.neu.emptyAt ? `, Neuer Stall ca. ${fmtWhen(fl.neu.emptyAt)}` : ''}. Die Tenne wird per Mehlkarre aus dem Mischer versorgt. Gefördert heute: Alter Stall {kgText(fedToday('feed_alt_kg'))}, Neuer Stall {kgText(fedToday('feed_neu_kg'))}{tenneToday ? `, Tenne ${kgText(tenneToday)}` : ''}.</p>
+      {!compact && <p className="hint">Antippen: Silo → Lieferung, Mischer → {inMix > 0 ? 'fördern' : 'Mischung'}. Gefördert heute: Alter Stall {kgText(fedToday('feed_alt_kg'))}, Neuer Stall {kgText(fedToday('feed_neu_kg'))}{tenneToday ? `, Tenne ${kgText(tenneToday)}` : ''}.</p>}
     </section>
   )
 }
@@ -155,11 +155,6 @@ function cylPath(x: number, y: number, w: number, h: number, cone: number) {
   return `M${x} ${y + 8} Q${cx} ${y - 8} ${x + w} ${y + 8} V${y + h} L${cx + 8} ${y + h + cone} V${y + h + cone + 10} H${cx - 8} V${y + h + cone} L${x} ${y + h} Z`
 }
 
-function fmtWhen(ms: number) {
-  const d = new Date(ms), now = new Date()
-  const day = d.toDateString() === now.toDateString() ? 'heute' : d.toDateString() === new Date(now.getTime() + 86_400_000).toDateString() ? 'morgen' : fmtDate(d)
-  return `${day} ${d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} Uhr`
-}
 
 type FillFn = (d: string, top: number, bottom: number, x: number, w: number, ratio: number, id: string, warn: boolean) => JSX.Element
 

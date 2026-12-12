@@ -22,7 +22,7 @@ export default function Dashboard({ ctx }: { ctx: Ctx }) {
       </div>
       <RoundCard ctx={ctx} onStart={setRound} />
       {round && <RoundSheet ctx={ctx} kind={round} onClose={() => setRound(null)} />}
-      <Plant ctx={ctx} />
+      <Plant ctx={ctx} compact />
       {data.batches.length > 0 && (
         <div className="grid">
           {BATCH_STABLES.map((st) => {
@@ -90,10 +90,10 @@ function RecentNotes({ ctx, stable }: { ctx: Ctx; stable: Stable }) {
     .sort((a, b) => b.entry_date.localeCompare(a.entry_date) || (b.created_at ?? '').localeCompare(a.created_at ?? ''))
   return (
     <div className="recent-notes">
-      <div className="page-head small-head"><h3 style={{ margin: 0 }}>Notizen</h3><button className="link small" onClick={() => ctx.go('animals')}>Alle {notes.length ? `(${notes.length})` : ''}</button></div>
+      <div className="page-head small-head"><h3 style={{ margin: 0 }}>Notizen</h3><button className="link small" onClick={() => ctx.go(stable)}>Alle {notes.length ? `(${notes.length})` : ''}</button></div>
       {notes.length === 0 ? <p className="muted small">Keine Notizen.</p> : (
         <ul className="list">
-          {notes.slice(0, 3).map((j) => (
+          {notes.slice(0, 2).map((j) => (
             <li key={j.id} className="row">
               <div>
                 <div className="muted small">{fmtDate(j.entry_date)}{where(j) ? ` · ${where(j)}` : ''}{j.category ? ` · ${j.category}` : ''} · {j.created_by}</div>
