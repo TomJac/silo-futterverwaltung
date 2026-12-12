@@ -3,7 +3,7 @@ import { DEFAULT_GROWTH, intakeFor } from '../domain'
 import { DEFAULT_MIX_PLAN } from '../mixplan'
 import { uid, type Api } from './api'
 
-const KEY = 'silo-demo-data'
+const KEY = 'silo-demo-data-v2'
 const DAY = 86_400_000
 
 /** Beispieldaten: 3 Wochen Betrieb, damit Statistik und Prognose etwas zeigen. */
