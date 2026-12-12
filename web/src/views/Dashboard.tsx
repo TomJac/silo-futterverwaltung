@@ -2,7 +2,8 @@ import { useState } from 'react'
 import { RoundCard, RoundSheet, type RoundKind } from './Round'
 import type { Ctx } from '../App'
 import { activeBatch, weightFromFeed, expectedStableDemand, intakeFor, kgText, stableDemand, tenneState, weightFor } from '../domain'
-import { BATCH_STABLES } from '../types'
+import { BATCH_STABLES, type Stable } from '../types'
+import { spotText } from './StableMap'
 import { fmtDate } from './ui'
 import { MixRow, byNewest } from './Mixes'
 import { openTasks } from './Tasks'
@@ -48,6 +49,7 @@ export default function Dashboard({ ctx }: { ctx: Ctx }) {
                       <div className="weekbar" style={{ ['--p' as string]: `${(b.dayInBatch / data.growth.duration_days) * 100}%` }} />
                       <p className="muted small">Eingestallt am {fmtDate(new Date(b.start))}{b.startWeight ? ` mit ${b.startWeight.toLocaleString('de-DE')} kg` : ''}{b.projected ? ' (angenommen, 8-Wochen-Rhythmus)' : ''}</p>
                     </>}
+                <RecentNotes ctx={ctx} stable={st.id} />
               </section>
             )
           })}
@@ -60,6 +62,7 @@ export default function Dashboard({ ctx }: { ctx: Ctx }) {
                 <h2>Tenne</h2>
                 <p><strong>{tn.alive} Restferkel</strong>{w != null && <> · Gewicht ca. <strong>{w.toLocaleString('de-DE', { maximumFractionDigits: 1 })} kg</strong></>}</p>
                 <p>Bedarf laut Kurve {kgText(stableDemand('tenne', data, data.batches, Date.now(), data.growth))}/Tag</p>
+                <RecentNotes ctx={ctx} stable="tenne" />
               </section>
             )
           })()}
@@ -84,5 +87,30 @@ export default function Dashboard({ ctx }: { ctx: Ctx }) {
           : <ul className="list">{recent.map((m) => <li key={m.id}><MixRow mix={m} siloName={siloName} /></li>)}</ul>}
       </section>
     </>
+  )
+}
+
+const where = (j: { compartment?: number | null; pen?: number | null }) => spotText(j) || (j.pen ? `Bucht ${j.pen}` : '')
+
+/** Letzte Notizen eines Stalls auf der Übersicht */
+function RecentNotes({ ctx, stable }: { ctx: Ctx; stable: Stable }) {
+  const notes = ctx.data.journal.filter((j) => j.stable === stable)
+    .sort((a, b) => b.entry_date.localeCompare(a.entry_date) || (b.created_at ?? '').localeCompare(a.created_at ?? ''))
+  return (
+    <div className="recent-notes">
+      <div className="page-head small-head"><h3 style={{ margin: 0 }}>Notizen</h3><button className="link small" onClick={() => ctx.go('animals')}>Alle {notes.length ? `(${notes.length})` : ''}</button></div>
+      {notes.length === 0 ? <p className="muted small">Keine Notizen.</p> : (
+        <ul className="list">
+          {notes.slice(0, 3).map((j) => (
+            <li key={j.id} className="row">
+              <div>
+                <div className="muted small">{fmtDate(j.entry_date)}{where(j) ? ` · ${where(j)}` : ''}{j.category ? ` · ${j.category}` : ''} · {j.created_by}</div>
+                <div>{j.text}</div>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   )
 }

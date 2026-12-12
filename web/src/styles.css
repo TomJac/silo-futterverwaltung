@@ -272,3 +272,5 @@ button.big { min-height: 56px; font-size: 1.1rem; }
 .round-add-loss { margin-top: .6rem; }
 .spot-pens { flex-wrap: wrap; }
 @media (prefers-color-scheme: dark) { .round-loss.open { background: #3a2b1a; } }
+.recent-notes { margin-top: .8rem; border-top: 1px solid var(--line, #e3e0d8); padding-top: .6rem; }
+.recent-notes .list li { padding: .4rem 0; }
