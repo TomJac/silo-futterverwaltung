@@ -13,7 +13,7 @@ struct DashboardView: View {
         NavigationStack {
             ScrollView {
                 LazyVGrid(columns: columns, spacing: 16) {
-                    ForEach(silos) { silo in SiloCard(silo: silo, forecast: ForecastService.forecast(for: silo, windowDays: settings.forecastWindowDays)) }
+                    ForEach(silos) { silo in SiloCard(silo: silo, forecast: ForecastService.forecast(for: silo, windowDays: settings.forecastWindowDays), windowDays: settings.forecastWindowDays) }
                 }
                 .padding()
 
@@ -51,6 +51,7 @@ struct DashboardView: View {
 struct SiloCard: View {
     @ObservedObject var silo: Silo
     let forecast: SiloForecast
+    let windowDays: Int
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -82,6 +83,7 @@ struct SiloCard: View {
                 }
             }
             .font(.subheadline)
+            Text("Prognose aus dem Ø-Verbrauch der letzten \(windowDays) Tage").font(.caption).foregroundStyle(.secondary)
         }
         .padding()
         .background(.background.secondary, in: RoundedRectangle(cornerRadius: 16))
