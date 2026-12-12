@@ -1,7 +1,8 @@
 import { useState, type ReactNode } from 'react'
 import type { Ctx } from '../App'
 import { COMPARTMENTS, PENS, TENNE_PENS, type BatchStable, type JournalEntry, type Stable } from '../types'
-import { ConfirmButton, Empty, fmtDate } from './ui'
+import { Empty, fmtDate } from './ui'
+import { JournalForm, NoteActions } from './Journal'
 
 export type Spot = { compartment: number; pen: number | null } | null
 
@@ -23,6 +24,7 @@ export function StableMap({ ctx, stable, title, alive, onAddNote, children, acti
   const { data, api, reload } = ctx
   const [sel, setSel] = useState<Spot>(null)
   const [all, setAll] = useState(false)
+  const [editing, setEditing] = useState<JournalEntry | null>(null)
   const notes = [...data.journal].filter((j) => j.stable === stable)
     .sort((a, b) => b.entry_date.localeCompare(a.entry_date) || (b.created_at ?? '').localeCompare(a.created_at ?? ''))
   const recent = (c: number, p?: number) => notes.filter((j) => j.compartment === c && (p === undefined || j.pen === p)
@@ -87,9 +89,9 @@ export function StableMap({ ctx, stable, title, alive, onAddNote, children, acti
             <li key={j.id} className="row journal-row">
               <div>
                 <div className="muted small">{fmtDate(j.entry_date)}{j.compartment ? ` · ${spotText(j)}` : ' · ganzer Stall'}{j.category ? ` · ${j.category}` : ''} · {j.created_by}</div>
-                <div className="journal-text">{j.text}</div>
+                <div className="journal-text">{j.text}{j.edited_at && <span className="muted small"> (bearbeitet)</span>}</div>
               </div>
-              <ConfirmButton className="link danger-text small" label="Löschen" onConfirm={async () => { await api.deleteJournal(j.id); reload() }} />
+              <NoteActions ctx={ctx} entry={j} onEdit={setEditing} />
             </li>
           ))}
         </ul>
@@ -98,6 +100,7 @@ export function StableMap({ ctx, stable, title, alive, onAddNote, children, acti
       {children && <h3>Bestand</h3>}
       {children}
       {footer}
+      {editing && <JournalForm ctx={ctx} stable={editing.stable} entry={editing} onClose={() => setEditing(null)} />}
     </section>
   )
 }
@@ -107,6 +110,7 @@ export function TenneNotes({ ctx, alive, onAddNote, children, actions, footer }:
   const { data, api, reload } = ctx
   const [pen, setPen] = useState<number | null>(null)
   const [all, setAll] = useState(false)
+  const [editing, setEditing] = useState<JournalEntry | null>(null)
   const notes = [...data.journal].filter((j) => j.stable === 'tenne')
     .sort((a, b) => b.entry_date.localeCompare(a.entry_date) || (b.created_at ?? '').localeCompare(a.created_at ?? ''))
   const recent = (p: number) => notes.filter((j) => j.pen === p && Date.now() - new Date(j.entry_date).getTime() < 14 * 86_400_000).length
@@ -145,8 +149,8 @@ export function TenneNotes({ ctx, alive, onAddNote, children, actions, footer }:
       {list.length === 0 ? <Empty>Keine Notizen{pen ? ' für diese Bucht' : ''}.</Empty> : (
         <ul className="list">{list.map((j) => (
           <li key={j.id} className="row journal-row">
-            <div><div className="muted small">{fmtDate(j.entry_date)}{j.pen ? ` · Bucht ${j.pen}` : ' · ganze Tenne'}{j.category ? ` · ${j.category}` : ''} · {j.created_by}</div><div className="journal-text">{j.text}</div></div>
-            <ConfirmButton className="link danger-text small" label="Löschen" onConfirm={async () => { await api.deleteJournal(j.id); reload() }} />
+            <div><div className="muted small">{fmtDate(j.entry_date)}{j.pen ? ` · Bucht ${j.pen}` : ' · ganze Tenne'}{j.category ? ` · ${j.category}` : ''} · {j.created_by}</div><div className="journal-text">{j.text}{j.edited_at && <span className="muted small"> (bearbeitet)</span>}</div></div>
+            <NoteActions ctx={ctx} entry={j} onEdit={setEditing} />
           </li>
         ))}</ul>
       )}
@@ -154,6 +158,7 @@ export function TenneNotes({ ctx, alive, onAddNote, children, actions, footer }:
       {children && <h3>Bestand</h3>}
       {children}
       {footer}
+      {editing && <JournalForm ctx={ctx} stable={editing.stable} entry={editing} onClose={() => setEditing(null)} />}
     </section>
   )
 }

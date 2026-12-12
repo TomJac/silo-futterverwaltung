@@ -110,6 +110,7 @@ export function createDemoApi(userName: string): Api {
     async deleteTask(...a: unknown[]) { run('deleteTask', ...a) },
     async addJournal(...a: unknown[]) { run('addJournal', ...a) },
     async deleteJournal(...a: unknown[]) { run('deleteJournal', ...a) },
+    async updateJournal(...a: unknown[]) { run('updateJournal', ...a) },
     async addEvent(...a: unknown[]) { run('addEvent', ...a) },
     async deleteEvent(...a: unknown[]) { run('deleteEvent', ...a) },
     async addBatch(...a: unknown[]) { run('addBatch', ...a) },

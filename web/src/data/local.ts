@@ -139,6 +139,7 @@ export function createLocalApi(userName: string): Api & { offlineInfo(): { offli
     deleteTask: (id) => call('deleteTask', id),
     addJournal: (j) => call('addJournal', j),
     deleteJournal: (id) => call('deleteJournal', id),
+    updateJournal: (j) => call('updateJournal', j),
     addEvent: (e) => call('addEvent', e),
     deleteEvent: (id) => call('deleteEvent', id),
     addBatch: (b) => call('addBatch', b),

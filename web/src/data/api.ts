@@ -28,6 +28,8 @@ export interface Api {
   saveTask(t: Omit<Task, 'id'> & { id?: string }): Promise<void>
   deleteTask(id: string): Promise<void>
   deleteJournal(id: string): Promise<void>
+  /** Eigene Notiz ändern */
+  updateJournal(j: JournalEntry): Promise<void>
   deleteEvent(id: string): Promise<void>
   deleteBatch(id: string): Promise<void>
   updateGrowth(g: GrowthSettings): Promise<void>

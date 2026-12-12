@@ -126,6 +126,8 @@ export interface JournalEntry {
   pen?: number | null
   created_by: string
   created_at?: string
+  /** Zeitpunkt der letzten Bearbeitung */
+  edited_at?: string | null
 }
 /** Aufbau der Ställe: Abteile je Stall und Buchten je Abteil */
 export const COMPARTMENTS = 4
