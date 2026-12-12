@@ -305,3 +305,4 @@ details.fold { padding-top: .6rem; padding-bottom: .6rem; }
 .silo-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; margin-top: .6rem; }
 .silo-buttons .silo-delivery { margin-top: 0; width: 100%; }
 .silo-empty { color: var(--danger, #b3261e); }
+.loss-size { margin-left: .5rem; font-size: .72rem; padding: .1rem .5rem; }

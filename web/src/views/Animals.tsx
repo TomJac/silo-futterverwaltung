@@ -41,7 +41,7 @@ export default function Animals({ ctx, stable }: { ctx: Ctx; stable: Stable }) {
           return (
             <StableMap key={st.id} ctx={ctx} stable={st.id} title={st.title} alive={b?.totalAlive ?? 0}
               onAddNote={(s, spot) => setForm({ kind: 'notiz', stable: s, spot })}
-              actions={buttons(st.id)} footer={<Movements ctx={ctx} stable={st.id} />}>
+              actions={buttons(st.id)} footer={<><LossList ctx={ctx} stable={st.id} /><Movements ctx={ctx} stable={st.id} /></>}>
               {!batch || !s ? <p className="muted">Kein aktueller Durchgang eingetragen.</p> : (
                 <>
                   <div className="kpis">
@@ -73,7 +73,7 @@ export default function Animals({ ctx, stable }: { ctx: Ctx; stable: Stable }) {
           )
         })}
       </div>
-      {stable === 'tenne' && <TenneNotes ctx={ctx} alive={tn.alive} onAddNote={(s, spot) => setForm({ kind: 'notiz', stable: s, spot })} actions={buttons('tenne')} footer={<Movements ctx={ctx} stable="tenne" />}>
+      {stable === 'tenne' && <TenneNotes ctx={ctx} alive={tn.alive} onAddNote={(s, spot) => setForm({ kind: 'notiz', stable: s, spot })} actions={buttons('tenne')} footer={<><LossList ctx={ctx} stable="tenne" /><Movements ctx={ctx} stable="tenne" /></>}>
           <div className="kpis">
             <div><div className="muted small">Im Stall</div><div className="kpi-value">{num(tn.alive)}</div></div>
             <div><div className="muted small">Verluste</div><div className="kpi-value">{num(tenneEvents.filter((e) => e.kind === 'verlust').reduce((s, e) => s + e.count, 0))}</div></div>
@@ -91,7 +91,42 @@ export default function Animals({ ctx, stable }: { ctx: Ctx; stable: Stable }) {
   )
 }
 
-/** Tierbewegungen eines Stalls: Einstallungen, Verkäufe, Verluste, Umstallungen hinein und hinaus */
+/** Verluste eines Stalls als eigene Liste: jedes Tier einzeln mit Bucht, Größe und Ursache */
+function LossList({ ctx, stable }: { ctx: Ctx; stable: Stable }) {
+  const { data, api, reload } = ctx
+  const [all, setAll] = useState(false)
+  // Nur Verluste der Tiere, die jetzt im Stall stehen: ab Einstallung der ältesten Gruppe (Restferkel eingeschlossen)
+  const since = stable === 'tenne' ? null : groupsAt(stable, data.batches, data.events, Date.now(), data.growth)
+    .filter((g) => g.batch && g.alive > 0).map((g) => g.batch!.start_date).sort()[0] ?? null
+  const losses = data.events.filter((e) => e.kind === 'verlust' && e.stable === stable && (!since || e.event_date >= since))
+    .sort((a, b) => b.event_date.localeCompare(a.event_date))
+  const total = losses.reduce((s, e) => s + e.count, 0)
+  const shown = all ? losses : losses.slice(0, 3)
+  return (
+    <>
+      <h3>Verluste{total > 0 ? ` (${num(total)})` : ''}{since && <span className="muted small"> seit {fmtDate(since)}</span>}</h3>
+      {losses.length === 0 ? <Empty>Keine Verluste eingetragen.</Empty> : (
+        <ul className="list loss-list">
+          {shown.map((e) => (
+            <li key={e.id} className="row">
+              <div>
+                <div className="row-title">{spotLabel(e) || 'Ohne Ortsangabe'}{e.size_class ? <span className="badge warn loss-size">{SIZE_CLASSES.find((c) => c.id === e.size_class)?.title}</span> : null}</div>
+                <div className="muted small">{[fmtDate(e.event_date), e.note ?? '', e.created_by].filter(Boolean).join(' · ')}</div>
+              </div>
+              <div className="row-end">
+                <strong className="warn-text">−{num(e.count)}</strong>
+                <ConfirmButton className="link danger-text small" label="Löschen" onConfirm={async () => { await api.deleteEvent(e.id); reload() }} />
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      {losses.length > 3 && <button className="link small" onClick={() => setAll(!all)}>{all ? 'Weniger zeigen' : `Alle ${losses.length} zeigen`}</button>}
+    </>
+  )
+}
+
+/** Tierbewegungen eines Stalls: Einstallungen, Verkäufe, Umstallungen hinein und hinaus (Verluste stehen in eigener Liste) */
 function Movements({ ctx, stable }: { ctx: Ctx; stable: Stable }) {
   const { data, api, reload } = ctx
   const [all, setAll] = useState(false)
@@ -104,7 +139,7 @@ function Movements({ ctx, stable }: { ctx: Ctx; stable: Stable }) {
   }
   for (const e of data.events) {
     const incoming = e.kind === 'umstallung' && e.to_stable === stable
-    if (e.stable !== stable && !incoming) continue
+    if (e.kind === 'verlust' || (e.stable !== stable && !incoming)) continue
     const title = e.kind === 'umstallung' ? (incoming ? `Umstallung aus ${stableTitle(e.stable)}` : `Umstallung nach ${e.to_stable ? stableTitle(e.to_stable) : '?'}`) : KIND_TITLE[e.kind]
     const detail = [
       spotLabel(e),
@@ -112,7 +147,7 @@ function Movements({ ctx, stable }: { ctx: Ctx; stable: Stable }) {
       e.weight_kg ? `${kgText(e.weight_kg)} (Ø ${num(e.weight_kg / e.count, 1)} kg)` : '',
       e.partner ?? '', e.note ?? '', e.created_by,
     ].filter(Boolean).join(' · ')
-    rows.push({ id: e.id, date: e.event_date, title, detail, delta: incoming ? e.count : -e.count, warn: e.kind === 'verlust',
+    rows.push({ id: e.id, date: e.event_date, title, detail, delta: incoming ? e.count : -e.count,
       del: async () => { await api.deleteEvent(e.id); reload() } })
   }
   rows.sort((a, b) => b.date.localeCompare(a.date))
