@@ -5,6 +5,7 @@ import { activeBatch, inMixer, kgText, tenneState, weightFor } from '../domain'
 import { Sheet } from './ui'
 import { ConveySheet, mixTotal } from './Convey'
 import { MixForm } from './Mixes'
+import { LossSpotPicker, emptySpot, spotLabel, spotValid, type LossSpot } from './LossSpot'
 
 export type RoundKind = 'Morgen' | 'Abend'
 export const ROUND_CATEGORY = 'Rundgang'
@@ -70,14 +71,15 @@ export function RoundCard({ ctx, onStart }: { ctx: Ctx; onStart: (k: RoundKind) 
   )
 }
 
-interface StableCheck { ok: boolean | null; losses: number; size: SizeClass; note: string }
+interface Loss { spot: LossSpot; size: SizeClass }
+interface StableCheck { ok: boolean | null; losses: Loss[]; note: string }
 
 /** Rundgang: alle Ställe auf einer Seite kontrollieren, Verluste zählen, füttern */
 export function RoundSheet({ ctx, kind, onClose }: { ctx: Ctx; kind: RoundKind; onClose: () => void }) {
   const { api, reload, data } = ctx
   const stables = stockNow(ctx)
   const [checks, setChecks] = useState<Record<string, StableCheck>>(() =>
-    Object.fromEntries(stables.map((s) => [s.id, { ok: null, losses: 0, size: 'mittel' as SizeClass, note: '' }])))
+    Object.fromEntries(stables.map((s) => [s.id, { ok: null, losses: [] as Loss[], note: '' }])))
   const [mix, setMix] = useState(false)
   const [convey, setConvey] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -87,6 +89,8 @@ export function RoundSheet({ ctx, kind, onClose }: { ctx: Ctx; kind: RoundKind; 
   const fedToday = data.mixes.some((m) => !inMixer(m) && (m.conveyed_at ?? m.mixed_at).slice(0, 10) === today &&
     (kind === 'Morgen' ? new Date(m.conveyed_at ?? m.mixed_at).getHours() < 13 : new Date(m.conveyed_at ?? m.mixed_at).getHours() >= 13))
   const missing = stables.filter((s) => checks[s.id]?.ok == null).length
+  const badLoss = stables.some((s) => checks[s.id]?.losses.some((l) => !spotValid(s.id, l.spot)))
+  const setLoss = (id: string, i: number, p: Partial<Loss>) => upd(id, { losses: checks[id].losses.map((l, k) => (k === i ? { ...l, ...p } : l)) })
   const conveyMix = pending.find((m) => m.id === convey)
 
   async function save() {
@@ -94,15 +98,15 @@ export function RoundSheet({ ctx, kind, onClose }: { ctx: Ctx; kind: RoundKind; 
     try {
       for (const s of stables) {
         const c = checks[s.id]
-        if (c.losses > 0) {
-          await api.addEvent({ stable: s.id, event_date: today, kind: 'verlust', count: c.losses,
-            weight_kg: null, size_class: c.size,
+        for (const l of c.losses) {
+          await api.addEvent({ stable: s.id, event_date: today, kind: 'verlust', count: 1, weight_kg: null, size_class: l.size,
+            compartment: s.id === 'tenne' ? null : l.spot.compartment, pen: l.spot.sick_bay ? null : l.spot.pen, sick_bay: s.id !== 'tenne' && l.spot.sick_bay,
             partner: null, note: c.note.trim() || `${kind}rundgang`, created_by: api.userName })
         }
         const parts = [`${kind}rundgang:`]
         if (c.ok === false || c.note.trim()) parts.push(c.note.trim() || 'auffällig.')
-        if (c.losses > 0) parts.push(`${c.losses} ${c.losses === 1 ? 'Verlust' : 'Verluste'} (${SIZE_CLASSES.find((x) => x.id === c.size)?.title}).`)
-        if (c.ok !== false && !c.note.trim() && !c.losses) parts.push('in Ordnung.')
+        if (c.losses.length) parts.push(`${c.losses.length} ${c.losses.length === 1 ? 'Verlust' : 'Verluste'}: ${c.losses.map((l) => `${spotLabel(l.spot)} (${SIZE_CLASSES.find((x) => x.id === l.size)?.title})`).join(', ')}.`)
+        if (c.ok !== false && !c.note.trim() && !c.losses.length) parts.push('in Ordnung.')
         await api.addJournal({ stable: s.id, entry_date: today, category: ROUND_CATEGORY, text: parts.join(' '), compartment: null, pen: null, created_by: api.userName })
       }
       await reload()
@@ -113,8 +117,8 @@ export function RoundSheet({ ctx, kind, onClose }: { ctx: Ctx; kind: RoundKind; 
   return (
     <>
       <Sheet title={`${kind}rundgang`} onClose={onClose}
-        footer={<button className="primary wide" disabled={busy || missing > 0} onClick={save}>
-          {busy ? 'Speichert …' : missing ? `Noch ${missing} ${missing === 1 ? 'Stall' : 'Ställe'} prüfen` : 'Rundgang abschließen'}</button>}>
+        footer={<button className="primary wide" disabled={busy || missing > 0 || badLoss} onClick={save}>
+          {busy ? 'Speichert …' : missing ? `Noch ${missing} ${missing === 1 ? 'Stall' : 'Ställe'} prüfen` : badLoss ? 'Ort für jeden Verlust angeben' : 'Rundgang abschließen'}</button>}>
         <div className="round-title">
           <h3>1. Bestand kontrollieren</h3>
           {missing > 0 && <button className="chip" onClick={() => setChecks((c) => Object.fromEntries(Object.entries(c).map(([k, v]) => [k, v.ok == null ? { ...v, ok: true } : v])))}>Rest in Ordnung</button>}
@@ -129,20 +133,18 @@ export function RoundSheet({ ctx, kind, onClose }: { ctx: Ctx; kind: RoundKind; 
                 <button className={c.ok === true ? 'active' : ''} onClick={() => upd(s.id, { ok: true })}>✓ In Ordnung</button>
                 <button className={c.ok === false ? 'active warn' : ''} onClick={() => upd(s.id, { ok: false })}>! Auffällig</button>
               </div>
-              <div className="round-losses">
-                <span>Verluste</span>
-                <div className="stepper">
-                  <button aria-label={`Verlust ${s.title} weniger`} disabled={c.losses === 0} onClick={() => upd(s.id, { losses: c.losses - 1 })}>−</button>
-                  <output aria-label={`Verluste ${s.title}`}>{c.losses}</output>
-                  <button aria-label={`Verlust ${s.title} mehr`} onClick={() => upd(s.id, { losses: c.losses + 1 })}>+</button>
+              {c.losses.map((l, i) => (
+                <div key={i} className={'round-loss' + (spotValid(s.id, l.spot) ? '' : ' open')}>
+                  <div className="round-head"><strong>Verlust {i + 1}</strong>
+                    <button className="link danger-text small" onClick={() => upd(s.id, { losses: c.losses.filter((_, k) => k !== i) })}>Entfernen</button></div>
+                  <LossSpotPicker stable={s.id} value={l.spot} onChange={(v) => setLoss(s.id, i, { spot: v })} />
+                  <div className="form-row"><span>Größe</span>
+                    <div className="segmented">{SIZE_CLASSES.map((x) => <button key={x.id} className={l.size === x.id ? 'active' : ''} onClick={() => setLoss(s.id, i, { size: x.id })}>{x.title}</button>)}</div>
+                  </div>
                 </div>
-              </div>
-              {c.losses > 0 && (
-                <div className="quick">
-                  {SIZE_CLASSES.map((x) => <button key={x.id} className={'chip' + (c.size === x.id ? ' active' : '')} onClick={() => upd(s.id, { size: x.id })}>{x.title}</button>)}
-                </div>
-              )}
-              {(c.ok === false || c.losses > 0 || c.note) && (
+              ))}
+              <button className="chip round-add-loss" aria-label={`Verlust ${s.title} melden`} onClick={() => upd(s.id, { losses: [...c.losses, { spot: emptySpot(), size: 'mittel' }] })}>+ Verlust melden</button>
+              {(c.ok === false || c.losses.length > 0 || c.note) && (
                 <input className="round-note" placeholder="Was ist aufgefallen? (z. B. Bucht, Ursache)" value={c.note} onChange={(e) => upd(s.id, { note: e.target.value })} />
               )}
             </div>

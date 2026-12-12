@@ -100,6 +100,12 @@ export interface AnimalEvent {
   to_stable?: Stable | null
   /** Größenklasse bei Verlusten */
   size_class?: SizeClass | null
+  /** Ort eines Verlusts: Abteil 1–4 (Tenne: leer) */
+  compartment?: number | null
+  /** Bucht 1–4 (leer bei Krankenbucht) */
+  pen?: number | null
+  /** Verlust in der Krankenbucht des Abteils */
+  sick_bay?: boolean | null
   /** Betroffener Durchgang, wenn im Stall mehrere Gruppen stehen (sonst automatisch: Restferkel zuerst) */
   batch_id?: string | null
   partner: string | null   // Abnehmer

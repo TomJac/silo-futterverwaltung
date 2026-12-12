@@ -5,6 +5,7 @@ import { activeBatch, batchStock, groupsAt, kgText, tenneState, weightFor, weigh
 import { ConfirmButton, Empty, NumberField, Sheet, fmtDate } from './ui'
 import { JournalForm } from './Journal'
 import { StableMap, TenneNotes, type Spot } from './StableMap'
+import { LossSpotPicker, emptySpot, spotLabel, spotValid } from './LossSpot'
 
 const num = (n: number, d = 0) => n.toLocaleString('de-DE', { maximumFractionDigits: d, minimumFractionDigits: d })
 type Kind = AnimalEvent['kind']
@@ -109,6 +110,7 @@ function Movements({ ctx, stable }: { ctx: Ctx; stable: Stable }) {
     if (e.stable !== stable && !incoming) continue
     const title = e.kind === 'umstallung' ? (incoming ? `Umstallung aus ${stableTitle(e.stable)}` : `Umstallung nach ${e.to_stable ? stableTitle(e.to_stable) : '?'}`) : KIND_TITLE[e.kind]
     const detail = [
+      spotLabel(e),
       e.size_class ? SIZE_CLASSES.find((c) => c.id === e.size_class)?.title : '',
       e.weight_kg ? `${kgText(e.weight_kg)} (Ø ${num(e.weight_kg / e.count, 1)} kg)` : '',
       e.partner ?? '', e.note ?? '', e.created_by,
@@ -151,6 +153,7 @@ function EventForm({ ctx, kind, stable: initial, onClose }: { ctx: Ctx; kind: Ki
   const [weight, setWeight] = useState<number | null>(null)
   const [weightMode, setWeightMode] = useState<'gesamt' | 'tier'>(kind === 'verkauf' ? 'gesamt' : 'tier')
   const [size, setSize] = useState<SizeClass | null>(null)
+  const [spot, setSpot] = useState(emptySpot())
   const [partner, setPartner] = useState(kind === 'verkauf' ? lastPartner(data.events) : '')
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
@@ -159,10 +162,11 @@ function EventForm({ ctx, kind, stable: initial, onClose }: { ctx: Ctx; kind: Ki
   const [groupId, setGroupId] = useState<string | null>(null)
   const chosen = groups.find((x) => x.batch!.id === groupId)?.batch!.id ?? null
   const total = weight == null ? null : weightMode === 'gesamt' ? weight : weight * (count ?? 0)
-  const valid = !!count && count > 0 && (kind !== 'umstallung' || toStable !== stable)
+  const valid = !!count && count > 0 && (kind !== 'umstallung' || toStable !== stable) && (kind !== 'verlust' || spotValid(stable, spot))
   const save = async () => {
     setBusy(true)
-    await api.addEvent({ stable, event_date: date, kind, count: Math.round(count!), weight_kg: total,
+    const loc = kind === 'verlust' ? { compartment: stable === 'tenne' ? null : spot.compartment, pen: spot.sick_bay ? null : spot.pen, sick_bay: stable !== 'tenne' && spot.sick_bay } : {}
+    await api.addEvent({ ...loc, stable, event_date: date, kind, count: kind === 'verlust' ? 1 : Math.round(count!), weight_kg: total,
       to_stable: kind === 'umstallung' ? toStable : null, size_class: kind === 'verlust' ? size : null, batch_id: chosen,
       partner: partner.trim() || null, note: note.trim() || null, created_by: api.userName })
     await reload(); onClose()
@@ -170,7 +174,7 @@ function EventForm({ ctx, kind, stable: initial, onClose }: { ctx: Ctx; kind: Ki
   const title = { verkauf: 'Verkauf erfassen', verlust: 'Verlust erfassen', umstallung: 'Ferkel umstallen' }[kind]
   return (
     <Sheet title={title} onClose={onClose} footer={<button className="primary wide" disabled={!valid || busy} onClick={save}>Speichern</button>}>
-      <StablePicker label={kind === 'umstallung' ? 'Von' : 'Stall'} options={STABLES} value={stable} onChange={(v) => { setStable(v); if (v === toStable) setToStable(v === 'tenne' ? 'alt' : 'tenne') }} />
+      <StablePicker label={kind === 'umstallung' ? 'Von' : 'Stall'} options={STABLES} value={stable} onChange={(v) => { setStable(v); setSpot(emptySpot()); if (v === toStable) setToStable(v === 'tenne' ? 'alt' : 'tenne') }} />
       {kind === 'umstallung' && <StablePicker label="Nach" options={STABLES.filter((s) => s.id !== stable)} value={toStable} onChange={setToStable} />}
       {groups.length > 1 && (
         <div className="form-row">
@@ -185,7 +189,8 @@ function EventForm({ ctx, kind, stable: initial, onClose }: { ctx: Ctx; kind: Ki
         </div>
       )}
       <label>Datum<input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></label>
-      <NumberField label="Anzahl" unit="Tiere" value={count} onChange={setCount} />
+      {kind !== 'verlust' && <NumberField label="Anzahl" unit="Tiere" value={count} onChange={setCount} />}
+      {kind === 'verlust' && <LossSpotPicker stable={stable} value={spot} onChange={setSpot} />}
       {kind === 'verlust' && (
         <div className="form-row">
           <span>Größe</span>
