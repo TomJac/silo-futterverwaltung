@@ -13,14 +13,14 @@ import Tasks, { openTasks } from './views/Tasks'
 import { LockScreen, useUserLock } from './views/Lock'
 
 export type Tab = 'overview' | 'mixes' | 'deliveries' | 'animals' | 'tasks' | 'stats' | 'settings'
-const TABS: { id: Tab; title: string; icon: string }[] = [
-  { id: 'overview', title: 'Übersicht', icon: '◉' },
-  { id: 'mixes', title: 'Mischungen', icon: '⇄' },
-  { id: 'deliveries', title: 'Lieferungen', icon: '▤' },
+const TABS: { id: Tab; title: string; icon: string; short?: string }[] = [
+  { id: 'overview', title: 'Übersicht', icon: '◉', short: 'Start' },
+  { id: 'mixes', title: 'Mischungen', icon: '⇄', short: 'Mischen' },
+  { id: 'deliveries', title: 'Lieferungen', icon: '▤', short: 'Liefern' },
   { id: 'animals', title: 'Ferkel', icon: '◍' },
   { id: 'tasks', title: 'Aufgaben', icon: '☑' },
   { id: 'stats', title: 'Statistik', icon: '▥' },
-  { id: 'settings', title: 'Einstellungen', icon: '⚙' },
+  { id: 'settings', title: 'Einstellungen', icon: '⚙', short: 'Optionen' },
 ]
 
 export interface Ctx {
@@ -93,8 +93,8 @@ export default function App({ api, onLeaveDemo }: { api: Api; onLeaveDemo?: () =
       <nav className="tabs">
         <div className="brand">Silo</div>
         {TABS.map((t) => (
-          <button key={t.id} className={tab === t.id ? 'active' : ''} onClick={() => { setTab(t.id); setAction(null) }}>
-            <span className="icon" aria-hidden>{t.icon}</span><span>{t.title}{t.id === 'tasks' && urgent > 0 && <span className="count">{urgent}</span>}</span>
+          <button key={t.id} title={t.title} className={tab === t.id ? 'active' : ''} onClick={() => { setTab(t.id); setAction(null) }}>
+            <span className="icon" aria-hidden>{t.icon}</span><span>{t.short ? <><span className="t-long">{t.title}</span><span className="t-short">{t.short}</span></> : t.title}{t.id === 'tasks' && urgent > 0 && <span className="count">{urgent}</span>}</span>
           </button>
         ))}
       </nav>

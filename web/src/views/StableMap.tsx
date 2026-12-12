@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import type { Ctx } from '../App'
 import { COMPARTMENTS, PENS, TENNE_PENS, type BatchStable, type JournalEntry, type Stable } from '../types'
 import { ConfirmButton, Empty, fmtDate } from './ui'
@@ -16,8 +16,9 @@ function perPen(total: number) {
 }
 
 /** Schema eines Stalls: 4 Abteile mit je 4 Buchten, Futtergang; Notizen je Bucht markiert. */
-export function StableMap({ ctx, stable, title, alive, onAddNote }: {
+export function StableMap({ ctx, stable, title, alive, onAddNote, children, actions }: {
   ctx: Ctx; stable: BatchStable; title: string; alive: number; onAddNote: (s: Stable, spot: Spot) => void
+  children?: ReactNode; actions?: ReactNode
 }) {
   const { data, api, reload } = ctx
   const [sel, setSel] = useState<Spot>(null)
@@ -44,6 +45,8 @@ export function StableMap({ ctx, stable, title, alive, onAddNote }: {
         <h2 style={{ margin: 0 }}>{title}</h2>
         <button className="primary" onClick={() => onAddNote(stable, sel)}>+ Notiz{sel ? ` (${spotText({ compartment: sel.compartment, pen: sel.pen })})` : ''}</button>
       </div>
+      {children}
+      {actions}
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Schema ${title}`}>
         {Array.from({ length: COMPARTMENTS }, (_, ci) => {
           const c = ci + 1
@@ -98,7 +101,7 @@ export function StableMap({ ctx, stable, title, alive, onAddNote }: {
 }
 
 /** Tenne: 4 Buchten (2 × 2 wie in den Ställen), Notizen je Bucht. */
-export function TenneNotes({ ctx, alive, onAddNote }: { ctx: Ctx; alive: number; onAddNote: (s: Stable, spot: Spot) => void }) {
+export function TenneNotes({ ctx, alive, onAddNote, children, actions }: { ctx: Ctx; alive: number; onAddNote: (s: Stable, spot: Spot) => void; children?: ReactNode; actions?: ReactNode }) {
   const { data, api, reload } = ctx
   const [pen, setPen] = useState<number | null>(null)
   const [all, setAll] = useState(false)
@@ -117,9 +120,11 @@ export function TenneNotes({ ctx, alive, onAddNote }: { ctx: Ctx; alive: number;
   return (
     <section className="card stable-map">
       <div className="page-head small-head">
-        <h2 style={{ margin: 0 }}>Tenne</h2>
+        <h2 style={{ margin: 0 }}>Tenne <span className="muted small">(Restferkel)</span></h2>
         <button className="primary" onClick={() => onAddNote('tenne', pen ? { compartment: 0, pen } : null)}>+ Notiz{pen ? ` (Bucht ${pen})` : ''}</button>
       </div>
+      {children}
+      {actions}
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Schema Tenne" className="tenne-svg">
         {Array.from({ length: TENNE_PENS }, (_, i) => {
           const p = order[i], x = 10 + (i % cols) * (penW + gap), y = 10 + Math.floor(i / cols) * (penH + gap), sel = pen === p

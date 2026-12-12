@@ -24,13 +24,8 @@ export default function Animals({ ctx }: { ctx: Ctx }) {
       <button className="chip" onClick={() => setForm({ kind: 'verlust', stable: st })}>+ Verlust</button>
       <button className="chip" onClick={() => setForm({ kind: 'verkauf', stable: st })}>+ Verkauf</button>
       <button className="chip" onClick={() => setForm({ kind: 'umstallung', stable: st })}>Umstallen</button>
-      <button className="chip" onClick={() => setForm({ kind: 'notiz', stable: st })}>+ Notiz</button>
     </div>
   )
-  const lastNote = (st: Stable) => {
-    const j = [...data.journal].filter((x) => x.stable === st).sort((a, b) => b.entry_date.localeCompare(a.entry_date))[0]
-    return j ? <p className="last-note"><span className="muted small">{fmtDate(j.entry_date)}{j.category ? ` · ${j.category}` : ''}</span><br />{j.text}</p> : null
-  }
 
   return (
     <>
@@ -50,8 +45,9 @@ export default function Animals({ ctx }: { ctx: Ctx }) {
           const w = b && !b.empty ? weightFor(data.growth, b.dayInBatch, b.startWeight) : null
           const wf = batch ? weightFromFeed(st.id, batch, data, data.growth, ctx.feedLevels[st.id].kg) : null
           return (
-            <section key={st.id} className="card">
-              <h2>{st.title}</h2>
+            <StableMap key={st.id} ctx={ctx} stable={st.id} title={st.title} alive={b?.totalAlive ?? 0}
+              onAddNote={(s, spot) => setForm({ kind: 'notiz', stable: s, spot })}
+              actions={buttons(st.id)}>
               {!batch || !s ? <p className="muted">Kein aktueller Durchgang eingetragen.</p> : (
                 <>
                   <div className="kpis">
@@ -79,13 +75,11 @@ export default function Animals({ ctx }: { ctx: Ctx }) {
                   })}
                 </>
               )}
-              {lastNote(st.id)}
-              {buttons(st.id)}
-            </section>
+            </StableMap>
           )
         })}
-        <section className="card">
-          <h2>Tenne <span className="muted small">(Restferkel)</span></h2>
+      </div>
+      <TenneNotes ctx={ctx} alive={tn.alive} onAddNote={(s, spot) => setForm({ kind: 'notiz', stable: s, spot })} actions={buttons('tenne')}>
           <div className="kpis">
             <div><div className="muted small">Im Stall</div><div className="kpi-value">{num(tn.alive)}</div></div>
             <div><div className="muted small">Verluste</div><div className="kpi-value">{num(tenneEvents.filter((e) => e.kind === 'verlust').reduce((s, e) => s + e.count, 0))}</div></div>
@@ -95,18 +89,7 @@ export default function Animals({ ctx }: { ctx: Ctx }) {
             <dt>Umgestallt herein</dt><dd>{num(tenneIn)} Tiere gesamt</dd>
             {tenneWeight != null && tn.alive > 0 && <><dt>Gewicht aktuell</dt><dd>ca. {num(tenneWeight, 1)} kg/Tier</dd></>}
           </dl>
-          {lastNote('tenne')}
-          {buttons('tenne')}
-        </section>
-      </div>
-      <h2 className="section-title">Ställe und Notizen</h2>
-      <div className="grid">
-      {BATCH_STABLES.map((st) => (
-        <StableMap key={st.id} ctx={ctx} stable={st.id} title={st.title} alive={activeBatch(st.id, data.batches, Date.now(), data.growth, data.events)?.totalAlive ?? 0}
-          onAddNote={(s, spot) => setForm({ kind: 'notiz', stable: s, spot })} />
-      ))}
-      </div>
-      <TenneNotes ctx={ctx} alive={tn.alive} onAddNote={(s, spot) => setForm({ kind: 'notiz', stable: s, spot })} />
+      </TenneNotes>
       <section className="card">
         <h2>Tierbewegungen</h2>
         {events.length === 0 ? <Empty>Noch keine Verkäufe, Verluste oder Umstallungen erfasst.</Empty> : (
