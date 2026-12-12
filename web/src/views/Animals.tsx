@@ -13,7 +13,6 @@ const KIND_TITLE: Record<Kind, string> = { verkauf: 'Verkauf', verlust: 'Verlust
 export default function Animals({ ctx }: { ctx: Ctx }) {
   const { data, api, reload } = ctx
   const [form, setForm] = useState<{ kind: Kind | 'einstallung' | 'notiz'; stable: Stable; spot?: Spot } | null>(null)
-  const events = [...data.events].sort((a, b) => b.event_date.localeCompare(a.event_date))
   const tn = tenneState(data, data.batches, data.growth, Date.now())
   const tenneWeight = tn.curveDay != null && data.growth.weight?.length ? weightFor({ ...data.growth, start_day: tn.curveDay }, 0) : null
   const tenneEvents = data.events.filter((e) => e.stable === 'tenne')
@@ -44,7 +43,7 @@ export default function Animals({ ctx }: { ctx: Ctx }) {
           return (
             <StableMap key={st.id} ctx={ctx} stable={st.id} title={st.title} alive={b?.totalAlive ?? 0}
               onAddNote={(s, spot) => setForm({ kind: 'notiz', stable: s, spot })}
-              actions={buttons(st.id)}>
+              actions={buttons(st.id)} footer={<Movements ctx={ctx} stable={st.id} />}>
               {!batch || !s ? <p className="muted">Kein aktueller Durchgang eingetragen.</p> : (
                 <>
                   <div className="kpis">
@@ -76,7 +75,7 @@ export default function Animals({ ctx }: { ctx: Ctx }) {
           )
         })}
       </div>
-      <TenneNotes ctx={ctx} alive={tn.alive} onAddNote={(s, spot) => setForm({ kind: 'notiz', stable: s, spot })} actions={buttons('tenne')}>
+      <TenneNotes ctx={ctx} alive={tn.alive} onAddNote={(s, spot) => setForm({ kind: 'notiz', stable: s, spot })} actions={buttons('tenne')} footer={<Movements ctx={ctx} stable="tenne" />}>
           <div className="kpis">
             <div><div className="muted small">Im Stall</div><div className="kpi-value">{num(tn.alive)}</div></div>
             <div><div className="muted small">Verluste</div><div className="kpi-value">{num(tenneEvents.filter((e) => e.kind === 'verlust').reduce((s, e) => s + e.count, 0))}</div></div>
@@ -87,33 +86,58 @@ export default function Animals({ ctx }: { ctx: Ctx }) {
             {tenneWeight != null && tn.alive > 0 && <><dt>Gewicht aktuell</dt><dd>ca. {num(tenneWeight, 1)} kg/Tier</dd></>}
           </dl>
       </TenneNotes>
-      <section className="card">
-        <h2>Tierbewegungen</h2>
-        {events.length === 0 ? <Empty>Noch keine Verkäufe, Verluste oder Umstallungen erfasst.</Empty> : (
-          <ul className="list">
-            {events.map((e) => (
-              <li key={e.id} className="row">
-                <div>
-                  <div className="row-title">{KIND_TITLE[e.kind]} · {stableTitle(e.stable)}{e.kind === 'umstallung' && e.to_stable ? ` → ${stableTitle(e.to_stable)}` : ''}</div>
-                  <div className="muted small">
-                    {fmtDate(e.event_date)}
-                    {e.size_class ? ` · ${SIZE_CLASSES.find((c) => c.id === e.size_class)?.title}` : ''}
-                    {e.weight_kg ? ` · ${kgText(e.weight_kg)} (Ø ${num(e.weight_kg / e.count, 1)} kg)` : ''}
-                    {e.partner ? ` · ${e.partner}` : ''}{e.note ? ` · ${e.note}` : ''} · {e.created_by}
-                  </div>
-                </div>
-                <div className="row-end">
-                  <strong className={e.kind === 'verlust' ? 'warn-text' : ''}>{e.kind === 'umstallung' ? '' : '−'}{num(e.count)}</strong>
-                  <ConfirmButton className="link danger-text small" label="Löschen" onConfirm={async () => { await api.deleteEvent(e.id); reload() }} />
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
       {form?.kind === 'notiz' && <JournalForm ctx={ctx} stable={form.stable} spot={form.spot ?? null} onClose={() => setForm(null)} />}
       {form && form.kind !== 'einstallung' && form.kind !== 'notiz' && <EventForm ctx={ctx} kind={form.kind} stable={form.stable} onClose={() => setForm(null)} />}
       {form?.kind === 'einstallung' && <BatchForm ctx={ctx} stable={form.stable === 'neu' ? 'neu' : 'alt'} onClose={() => setForm(null)} />}
+    </>
+  )
+}
+
+/** Tierbewegungen eines Stalls: Einstallungen, Verkäufe, Verluste, Umstallungen hinein und hinaus */
+function Movements({ ctx, stable }: { ctx: Ctx; stable: Stable }) {
+  const { data, api, reload } = ctx
+  const [all, setAll] = useState(false)
+  type Row = { id: string; date: string; title: string; detail: string; delta: number; warn?: boolean; del?: () => Promise<void> }
+  const rows: Row[] = []
+  for (const b of data.batches) {
+    if (b.stable !== stable) continue
+    rows.push({ id: 'b' + b.id, date: b.start_date, title: 'Einstallung', delta: b.animal_count,
+      detail: [b.start_weight_kg ? `${num(b.start_weight_kg, 1)} kg` : '', b.supplier ?? ''].filter(Boolean).join(' · ') })
+  }
+  for (const e of data.events) {
+    const incoming = e.kind === 'umstallung' && e.to_stable === stable
+    if (e.stable !== stable && !incoming) continue
+    const title = e.kind === 'umstallung' ? (incoming ? `Umstallung aus ${stableTitle(e.stable)}` : `Umstallung nach ${e.to_stable ? stableTitle(e.to_stable) : '?'}`) : KIND_TITLE[e.kind]
+    const detail = [
+      e.size_class ? SIZE_CLASSES.find((c) => c.id === e.size_class)?.title : '',
+      e.weight_kg ? `${kgText(e.weight_kg)} (Ø ${num(e.weight_kg / e.count, 1)} kg)` : '',
+      e.partner ?? '', e.note ?? '', e.created_by,
+    ].filter(Boolean).join(' · ')
+    rows.push({ id: e.id, date: e.event_date, title, detail, delta: incoming ? e.count : -e.count, warn: e.kind === 'verlust',
+      del: async () => { await api.deleteEvent(e.id); reload() } })
+  }
+  rows.sort((a, b) => b.date.localeCompare(a.date))
+  const shown = all ? rows : rows.slice(0, 5)
+  return (
+    <>
+      <h3>Tierbewegungen</h3>
+      {rows.length === 0 ? <Empty>Noch keine Tierbewegungen.</Empty> : (
+        <ul className="list">
+          {shown.map((r) => (
+            <li key={r.id} className="row">
+              <div>
+                <div className="row-title">{r.title}</div>
+                <div className="muted small">{fmtDate(r.date)}{r.detail ? ` · ${r.detail}` : ''}</div>
+              </div>
+              <div className="row-end">
+                <strong className={r.warn ? 'warn-text' : ''}>{r.delta > 0 ? '+' : '−'}{num(Math.abs(r.delta))}</strong>
+                {r.del && <ConfirmButton className="link danger-text small" label="Löschen" onConfirm={r.del} />}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      {rows.length > 5 && <button className="link small" onClick={() => setAll(!all)}>{all ? 'Weniger zeigen' : `Alle ${rows.length} zeigen`}</button>}
     </>
   )
 }

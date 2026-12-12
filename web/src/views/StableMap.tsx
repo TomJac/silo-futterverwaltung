@@ -16,9 +16,9 @@ function perPen(total: number) {
 }
 
 /** Schema eines Stalls: 4 Abteile mit je 4 Buchten, Futtergang; Notizen je Bucht markiert. */
-export function StableMap({ ctx, stable, title, alive, onAddNote, children, actions }: {
+export function StableMap({ ctx, stable, title, alive, onAddNote, children, actions, footer }: {
   ctx: Ctx; stable: BatchStable; title: string; alive: number; onAddNote: (s: Stable, spot: Spot) => void
-  children?: ReactNode; actions?: ReactNode
+  children?: ReactNode; actions?: ReactNode; footer?: ReactNode
 }) {
   const { data, api, reload } = ctx
   const [sel, setSel] = useState<Spot>(null)
@@ -96,12 +96,13 @@ export function StableMap({ ctx, stable, title, alive, onAddNote, children, acti
         </ul>
       )}
       {shown.length > 5 && <button className="link" onClick={() => setAll(!all)}>{all ? 'Weniger anzeigen' : `Alle ${shown.length} anzeigen`}</button>}
+      {footer}
     </section>
   )
 }
 
 /** Tenne: 4 Buchten (2 × 2 wie in den Ställen), Notizen je Bucht. */
-export function TenneNotes({ ctx, alive, onAddNote, children, actions }: { ctx: Ctx; alive: number; onAddNote: (s: Stable, spot: Spot) => void; children?: ReactNode; actions?: ReactNode }) {
+export function TenneNotes({ ctx, alive, onAddNote, children, actions, footer }: { ctx: Ctx; alive: number; onAddNote: (s: Stable, spot: Spot) => void; children?: ReactNode; actions?: ReactNode; footer?: ReactNode }) {
   const { data, api, reload } = ctx
   const [pen, setPen] = useState<number | null>(null)
   const [all, setAll] = useState(false)
@@ -150,6 +151,7 @@ export function TenneNotes({ ctx, alive, onAddNote, children, actions }: { ctx: 
         ))}</ul>
       )}
       {shown.length > 5 && <button className="link" onClick={() => setAll(!all)}>{all ? 'Weniger anzeigen' : `Alle ${shown.length} anzeigen`}</button>}
+      {footer}
     </section>
   )
 }
