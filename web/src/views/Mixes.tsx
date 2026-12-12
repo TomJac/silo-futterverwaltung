@@ -67,6 +67,10 @@ export default function Mixes({ ctx }: { ctx: Ctx }) {
   )
 }
 
+/** Übliche Mischungsgrößen pro Silo und Standard-Zusatzstoffe des Betriebs */
+const MIX_PRESETS = [500, 1000]
+const STANDARD_ADDITIVES = ['OC12', 'Vitamine']
+
 const Fragment2 = ({ k, v }: { k: string; v: string }) => <><dt>{k}</dt><dd>{v}</dd></>
 
 function MixForm({ ctx, onClose }: { ctx: Ctx; onClose: () => void }) {
@@ -105,9 +109,18 @@ function MixForm({ ctx, onClose }: { ctx: Ctx; onClose: () => void }) {
       <h3>Entnahme in den Mischer</h3>
       <p className="hint">Gewicht laut Mischerwaage. Bei Mischungen aus beiden Silos beide Werte eintragen.</p>
       {data.silos.map((s) => (
-        <div key={s.id} className="form-row">
-          <div><div>{s.name}</div><div className="muted small">Bestand {kgText(stockAt(s.id, data))}</div></div>
-          <NumberField value={amounts[s.id] ?? null} onChange={(v) => setAmounts({ ...amounts, [s.id]: v })} label={`Menge ${s.name}`} />
+        <div key={s.id} className="silo-input">
+          <div className="form-row">
+            <div><div>{s.name}</div><div className="muted small">Bestand {kgText(stockAt(s.id, data))}</div></div>
+            <NumberField value={amounts[s.id] ?? null} onChange={(v) => setAmounts({ ...amounts, [s.id]: v })} aria={`Menge ${s.name}`} />
+          </div>
+          <div className="quick">
+            {MIX_PRESETS.map((kg) => (
+              <button key={kg} className={amounts[s.id] === kg ? 'chip active' : 'chip'} onClick={() => setAmounts({ ...amounts, [s.id]: amounts[s.id] === kg ? null : kg })}>
+                {kg.toLocaleString('de-DE')} kg
+              </button>
+            ))}
+          </div>
         </div>
       ))}
       <div className="form-row total"><span>Gesamt</span><strong>{kgText(total)}</strong></div>
@@ -125,11 +138,16 @@ function MixForm({ ctx, onClose }: { ctx: Ctx; onClose: () => void }) {
           </div>
         )
       })}
-      <button onClick={() => setAdditives([...additives, { name: '', amount: null, unit: 'kg', batch: '' }])}>+ Zusatzstoff</button>
+      <div className="quick">
+        {STANDARD_ADDITIVES.filter((n) => !additives.some((a) => a.name === n)).map((n) => (
+          <button key={n} className="chip" onClick={() => setAdditives([...additives, { name: n, amount: null, unit: 'kg', batch: '' }])}>+ {n}</button>
+        ))}
+        <button className="chip" onClick={() => setAdditives([...additives, { name: '', amount: null, unit: 'kg', batch: '' }])}>+ Anderer Zusatzstoff</button>
+      </div>
 
       <h3>Fütterung</h3>
-      <div className="form-row"><span>Alter Stall</span><NumberField value={alt} onChange={setAlt} label="Alter Stall" /></div>
-      <div className="form-row"><span>Neuer Stall</span><NumberField value={neu} onChange={setNeu} label="Neuer Stall" /></div>
+      <div className="form-row"><span>Alter Stall</span><NumberField value={alt} onChange={setAlt} aria="Alter Stall" /></div>
+      <div className="form-row"><span>Neuer Stall</span><NumberField value={neu} onChange={setNeu} aria="Neuer Stall" /></div>
       <div className="quick">
         <button onClick={() => { setAlt(total || null); setNeu(null) }}>Alles Alter Stall</button>
         <button onClick={() => { setNeu(total || null); setAlt(null) }}>Alles Neuer Stall</button>

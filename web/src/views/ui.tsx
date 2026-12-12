@@ -18,8 +18,10 @@ export function Sheet({ title, onClose, children, footer }: { title: string; onC
 }
 
 /** Zahlenfeld, das deutsches Komma akzeptiert. */
-export function NumberField({ value, onChange, unit = 'kg', placeholder = '0', label }: {
+export function NumberField({ value, onChange, unit = 'kg', placeholder = '0', label, aria }: {
   value: number | null; onChange: (v: number | null) => void; unit?: string; placeholder?: string; label?: string
+  /** Nur Bezeichnung für Screenreader/Tests, ohne sichtbare Beschriftung */
+  aria?: string
 }) {
   const [text, setText] = useState(value == null ? '' : String(value).replace('.', ','))
   useEffect(() => {
@@ -29,7 +31,7 @@ export function NumberField({ value, onChange, unit = 'kg', placeholder = '0', l
   }, [value])
   const input = (
     <div className="num">
-      <input inputMode="decimal" placeholder={placeholder} value={text} aria-label={label}
+      <input inputMode="decimal" placeholder={placeholder} value={text} aria-label={label ?? aria}
         onChange={(e) => { setText(e.target.value); onChange(parseNum(e.target.value)) }} />
       {unit && <span className="unit">{unit}</span>}
     </div>

@@ -124,3 +124,6 @@ dd.big { font-weight: 700; font-size: 1.05rem; }
 .curve { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: .5rem; }
 .curve label { margin: 0; }
 .curve .num input { width: 70px; }
+.silo-input { border-bottom: 1px solid var(--line); padding-bottom: .4rem; margin-bottom: .2rem; }
+button.chip { min-height: 40px; padding: .4rem .85rem; border-radius: 999px; font-size: .95rem; }
+button.chip.active { background: var(--green); border-color: var(--green); color: #fff; }

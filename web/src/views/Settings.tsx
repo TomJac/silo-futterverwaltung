@@ -86,7 +86,8 @@ function SiloSettings({ silo, ctx }: { silo: Silo; ctx: Ctx }) {
       <h3>Inventur / Anfangsbestand</h3>
       <p className="hint">Berechneter Bestand: {kgText(stockAt(silo.id, data))}. Mit einem gemessenen Wert wird der Bestand ab jetzt neu gezählt, z. B. beim Start oder wenn das Silo leer ist.</p>
       <div className="form-row">
-        <NumberField label="Gemessener Bestand" value={measured} onChange={setMeasured} />
+        <span>Gemessener Bestand</span>
+        <NumberField aria="Gemessener Bestand" value={measured} onChange={setMeasured} />
         <button disabled={measured == null} onClick={async () => {
           await api.addCorrection({ silo_id: silo.id, measured_at: new Date().toISOString(), measured_kg: measured!, note: null, created_by: api.userName })
           setMeasured(null); reload()
