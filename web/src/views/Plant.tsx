@@ -104,8 +104,6 @@ export default function Plant({ ctx, compact = false }: { ctx: Ctx; compact?: bo
 
         {/* Innensilo → Schnecke direkt in den Mischer */}
         <path d="M812 345 L768 345 L672 150 L640 150" className="p-pipe flow" markerEnd="url(#arr)" />
-        <path d="M905 30 L905 125" className="p-pipe" />
-        <text x="912" y="28" className="p-sub" textAnchor="start">Befüllung</text>
         <g className="p-click" onClick={() => ctx.go('feed', inner ? `new-delivery:${inner.id}` : 'new-delivery')}>
           <path className="p-body" d={shapePath(740, 125, 180, 160)} />
           {fill(shapePath(740, 125, 180, 160), 125, 330, 740, 180, i.ratio, 'clip-in', i.warn)}
