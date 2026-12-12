@@ -30,12 +30,11 @@ export function StableMap({ ctx, stable, title, alive, onAddNote }: {
   const list = all ? shown : shown.slice(0, 5)
   const count = perPen(alive)
 
-  // Maße: Abteile nebeneinander (schmale Bildschirme: 2 × 2), je 2 × 2 Buchten, Futtergang unten
-  const cols = typeof window !== 'undefined' && window.innerWidth < 640 ? 2 : 4
-  const cw = 230, gap = 14, penW = 102, penH = 90, rowH = 260
-  const W = 20 + cols * cw + (cols - 1) * gap
-  const rows = Math.ceil(COMPARTMENTS / cols)
-  const H = rows * rowH + 40
+  // Grundriss: Mittelgang zwischen linker und rechter Seite; unten links Abteil 1, unten rechts 2, oben links 3, oben rechts 4
+  const cw = 230, aisle = 70, penW = 102, penH = 90, rowH = 250
+  const W = 20 + 2 * cw + aisle
+  const H = 2 * rowH + 20
+  const pos = (c: number) => ({ col: (c - 1) % 2, row: c <= 2 ? 1 : 0 })
   return (
     <section className="card stable-map">
       <div className="page-head small-head">
@@ -45,8 +44,9 @@ export function StableMap({ ctx, stable, title, alive, onAddNote }: {
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Schema ${title}`}>
         {Array.from({ length: COMPARTMENTS }, (_, ci) => {
           const c = ci + 1
-          const x = 10 + (ci % cols) * (cw + gap)
-          const top = 40 + Math.floor(ci / cols) * rowH
+          const { col, row } = pos(c)
+          const x = 10 + col * (cw + aisle)
+          const top = 40 + row * rowH
           const cSel = sel?.compartment === c && sel.pen == null
           return (
             <g key={c}>
@@ -71,8 +71,8 @@ export function StableMap({ ctx, stable, title, alive, onAddNote }: {
             </g>
           )
         })}
-        <rect x="10" y={H - 40} width={W - 20} height="30" rx="6" className="sm-aisle" />
-        <text x={W / 2} y={H - 20} className="sm-aisle-t">Futtergang</text>
+        <rect x={10 + cw + 10} y="10" width={aisle - 20} height={H - 20} rx="6" className="sm-aisle" />
+        <text x={W / 2} y={H / 2} className="sm-aisle-t" transform={`rotate(-90 ${W / 2} ${H / 2})`} dominantBaseline="middle">Mittelgang</text>
       </svg>
       <p className="hint">{alive ? `Ca. ${Math.round(alive / (COMPARTMENTS * PENS))} Ferkel je Bucht (gleichmäßig verteilt). ` : ''}Abteil oder Bucht antippen: Notizen dazu anzeigen. Punkt = Notiz der letzten 14 Tage.</p>
       <h3>Notizen {sel ? `· ${spotText({ compartment: sel.compartment, pen: sel.pen })}` : ''} {sel && <button className="link small" onClick={() => setSel(null)}>alle zeigen</button>}</h3>

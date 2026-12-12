@@ -100,10 +100,12 @@ export default function Animals({ ctx }: { ctx: Ctx }) {
         </section>
       </div>
       <h2 className="section-title">Ställe und Notizen</h2>
+      <div className="grid">
       {BATCH_STABLES.map((st) => (
         <StableMap key={st.id} ctx={ctx} stable={st.id} title={st.title} alive={activeBatch(st.id, data.batches, Date.now(), data.growth, data.events)?.totalAlive ?? 0}
           onAddNote={(s, spot) => setForm({ kind: 'notiz', stable: s, spot })} />
       ))}
+      </div>
       <TenneNotes ctx={ctx} onAddNote={(s) => setForm({ kind: 'notiz', stable: s })} />
       <section className="card">
         <h2>Tierbewegungen</h2>
