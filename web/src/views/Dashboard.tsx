@@ -1,3 +1,5 @@
+import { useState } from 'react'
+import { RoundCard, RoundSheet, type RoundKind } from './Round'
 import type { Ctx } from '../App'
 import { activeBatch, weightFromFeed, expectedStableDemand, intakeFor, kgText, stableDemand, tenneState, weightFor } from '../domain'
 import { BATCH_STABLES } from '../types'
@@ -7,6 +9,7 @@ import { openTasks } from './Tasks'
 
 export default function Dashboard({ ctx }: { ctx: Ctx }) {
   const { data } = ctx
+  const [round, setRound] = useState<RoundKind | null>(null)
   const recent = [...data.mixes].sort(byNewest).slice(0, 5)
   const siloName = (id: string) => data.silos.find((s) => s.id === id)?.name ?? '?'
   return (
@@ -18,6 +21,8 @@ export default function Dashboard({ ctx }: { ctx: Ctx }) {
           <button className="primary" onClick={() => ctx.go('feed', 'new-mix')}>+ Mischung</button>
         </div>
       </div>
+      <RoundCard ctx={ctx} onStart={setRound} />
+      {round && <RoundSheet ctx={ctx} kind={round} onClose={() => setRound(null)} />}
       <section className="card feed-summary">
         <div className="page-head small-head"><h2 style={{ margin: 0 }}>Futter</h2><button className="link" onClick={() => ctx.go('feed')}>Zur Anlage</button></div>
         <ul className="list">

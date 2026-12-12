@@ -92,7 +92,7 @@ const STANDARD_ADDITIVES = ['OC12', 'Vitamine']
 
 const Fragment2 = ({ k, v }: { k: string; v: string }) => <><dt>{k}</dt><dd>{v}</dd></>
 
-function MixForm({ ctx, onClose }: { ctx: Ctx; onClose: () => void }) {
+export function MixForm({ ctx, onClose }: { ctx: Ctx; onClose: () => void }) {
   const { data, api, reload } = ctx
   const [when, setWhen] = useState(localInput())
   const [amounts, setAmounts] = useState<Record<string, number | null>>({})

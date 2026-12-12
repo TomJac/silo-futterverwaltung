@@ -23,7 +23,7 @@ export function StableMap({ ctx, stable, title, alive, onAddNote, children, acti
   const { data, api, reload } = ctx
   const [sel, setSel] = useState<Spot>(null)
   const [all, setAll] = useState(false)
-  const notes = [...data.journal].filter((j) => j.stable === stable)
+  const notes = [...data.journal].filter((j) => j.stable === stable && !isRoutine(j))
     .sort((a, b) => b.entry_date.localeCompare(a.entry_date) || (b.created_at ?? '').localeCompare(a.created_at ?? ''))
   const recent = (c: number, p?: number) => notes.filter((j) => j.compartment === c && (p === undefined || j.pen === p)
     && Date.now() - new Date(j.entry_date).getTime() < 14 * 86_400_000).length
@@ -105,7 +105,7 @@ export function TenneNotes({ ctx, alive, onAddNote, children, actions }: { ctx: 
   const { data, api, reload } = ctx
   const [pen, setPen] = useState<number | null>(null)
   const [all, setAll] = useState(false)
-  const notes = [...data.journal].filter((j) => j.stable === 'tenne')
+  const notes = [...data.journal].filter((j) => j.stable === 'tenne' && !isRoutine(j))
     .sort((a, b) => b.entry_date.localeCompare(a.entry_date) || (b.created_at ?? '').localeCompare(a.created_at ?? ''))
   const recent = (p: number) => notes.filter((j) => j.pen === p && Date.now() - new Date(j.entry_date).getTime() < 14 * 86_400_000).length
   const shown = notes.filter((j) => !pen || j.pen === pen)
@@ -153,3 +153,6 @@ export function TenneNotes({ ctx, alive, onAddNote, children, actions }: { ctx: 
     </section>
   )
 }
+
+/** Rundgang ohne Befund: steht im Tagebuch, aber nicht bei den Notizen am Stallplan */
+const isRoutine = (j: { category: string | null; text: string }) => j.category === 'Rundgang' && /in Ordnung\.?$/.test(j.text)
