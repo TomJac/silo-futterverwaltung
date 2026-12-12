@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { Ctx } from '../App'
-import { JOURNAL_CATEGORIES, STABLES, stableTitle, type Stable } from '../types'
+import { COMPARTMENTS, JOURNAL_CATEGORIES, PENS, STABLES, stableTitle, type Stable } from '../types'
 import { ConfirmButton, Empty, Sheet, fmtDate } from './ui'
 
 /** Bestandstagebuch: Notizen pro Stall, filterbar, neueste zuerst */
@@ -43,7 +43,9 @@ export function Journal({ ctx, onAdd }: { ctx: Ctx; onAdd: (s: Stable) => void }
   )
 }
 
-export function JournalForm({ ctx, stable: initial, onClose }: { ctx: Ctx; stable: Stable; onClose: () => void }) {
+export function JournalForm({ ctx, stable: initial, spot, onClose }: { ctx: Ctx; stable: Stable; spot?: { compartment: number; pen: number | null } | null; onClose: () => void }) {
+  const [compartment, setCompartment] = useState<number | null>(spot?.compartment ?? null)
+  const [pen, setPen] = useState<number | null>(spot?.pen ?? null)
   const { api, reload } = ctx
   const [stable, setStable] = useState<Stable>(initial)
   const [date, setDate] = useState(() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` })
@@ -54,13 +56,29 @@ export function JournalForm({ ctx, stable: initial, onClose }: { ctx: Ctx; stabl
     <Sheet title="Notiz ins Tagebuch" onClose={onClose} footer={
       <button className="primary wide" disabled={!text.trim() || busy} onClick={async () => {
         setBusy(true)
-        await api.addJournal({ stable, entry_date: date, category, text: text.trim(), created_by: api.userName })
+        await api.addJournal({ stable, entry_date: date, category, text: text.trim(), compartment: stable === 'tenne' ? null : compartment, pen: stable === 'tenne' || !compartment ? null : pen, created_by: api.userName })
         await reload(); onClose()
       }}>Speichern</button>}>
       <div className="form-row">
         <span>Stall</span>
         <div className="segmented">{STABLES.map((s) => <button key={s.id} className={stable === s.id ? 'active' : ''} onClick={() => setStable(s.id)}>{s.title}</button>)}</div>
       </div>
+      {stable !== 'tenne' && <>
+        <div className="form-row">
+          <span>Abteil</span>
+          <div className="segmented">
+            <button className={!compartment ? 'active' : ''} onClick={() => { setCompartment(null); setPen(null) }}>Ganzer Stall</button>
+            {Array.from({ length: COMPARTMENTS }, (_, i) => <button key={i} className={compartment === i + 1 ? 'active' : ''} onClick={() => setCompartment(i + 1)}>{i + 1}</button>)}
+          </div>
+        </div>
+        {compartment && <div className="form-row">
+          <span>Bucht</span>
+          <div className="segmented">
+            <button className={!pen ? 'active' : ''} onClick={() => setPen(null)}>Ganzes Abteil</button>
+            {Array.from({ length: PENS }, (_, i) => <button key={i} className={pen === i + 1 ? 'active' : ''} onClick={() => setPen(i + 1)}>{i + 1}</button>)}
+          </div>
+        </div>}
+      </>}
       <label>Datum<input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></label>
       <div className="quick">
         {JOURNAL_CATEGORIES.map((c) => <button key={c} className={'chip' + (category === c ? ' active' : '')} onClick={() => setCategory(category === c ? null : c)}>{c}</button>)}

@@ -114,9 +114,16 @@ export interface JournalEntry {
   entry_date: string // yyyy-mm-dd
   category: string | null
   text: string
+  /** Abteil 1–4 (leer = ganzer Stall) */
+  compartment?: number | null
+  /** Bucht 1–4 im Abteil */
+  pen?: number | null
   created_by: string
   created_at?: string
 }
+/** Aufbau der Ställe: Abteile je Stall und Buchten je Abteil */
+export const COMPARTMENTS = 4
+export const PENS = 4
 export const JOURNAL_CATEGORIES = ['Beobachtung', 'Behandlung', 'Tierarzt', 'Futter/Wasser', 'Technik/Lüftung', 'Reinigung']
 
 /** Aufgabe auf der TODO-Liste */

@@ -3,7 +3,7 @@ import { DEFAULT_GROWTH, intakeFor } from '../domain'
 import { DEFAULT_MIX_PLAN } from '../mixplan'
 import { uid, type Api } from './api'
 
-const KEY = 'silo-demo-data-v10'
+const KEY = 'silo-demo-data-v11'
 const DAY = 86_400_000
 
 /** Beispieldaten: 3 Wochen Betrieb, damit Statistik und Prognose etwas zeigen. */
@@ -59,7 +59,9 @@ function seed(): FarmData {
     { id: uid(), stable: 'tenne' as const, event_date: dateAgo(1), kind: 'verlust' as const, size_class: 'klein' as const, count: 1, weight_kg: 18, partner: null, note: 'Kümmerer', created_by: 'Lukas' },
   ]
   const journal = [
-    { id: uid(), stable: 'alt' as const, entry_date: dateAgo(21), category: 'Behandlung', text: '12 Ferkel mit Durchfall behandelt (Bucht 3 und 4).', created_by: 'Lukas' },
+    { id: uid(), stable: 'alt' as const, entry_date: dateAgo(21), category: 'Behandlung', compartment: 2, pen: 3, text: '12 Ferkel mit Durchfall behandelt.', created_by: 'Lukas' },
+    { id: uid(), stable: 'alt' as const, entry_date: dateAgo(3), category: 'Futter/Wasser', compartment: 4, pen: 1, text: 'Tränke tropft, Nippel getauscht.', created_by: 'Lukas' },
+    { id: uid(), stable: 'neu' as const, entry_date: dateAgo(2), category: 'Beobachtung', compartment: 1, pen: 2, text: 'Zwei Ferkel mit Husten, beobachten.', created_by: 'Thomas' },
     { id: uid(), stable: 'neu' as const, entry_date: dateAgo(5), category: 'Technik/Lüftung', text: 'Lüftung auf 24 °C nachgeregelt, Tiere liegen ruhig.', created_by: 'Thomas' },
     { id: uid(), stable: 'tenne' as const, entry_date: dateAgo(1), category: 'Beobachtung', text: 'Restferkel fressen gut, zwei Kümmerer separat beobachten.', created_by: 'Thomas' },
   ]

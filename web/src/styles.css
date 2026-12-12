@@ -211,3 +211,19 @@ label.check input { width: 22px; min-height: 22px; margin: 0; }
 .plant-silo.order { border-color: var(--warn); background: var(--warn-bg); }
 .plant-silo .silo-head { margin-bottom: .3rem; }
 .p-order { fill: var(--warn); }
+.stable-map svg { width: 100%; height: auto; display: block; margin: .4rem 0; }
+.sm-comp { fill: var(--bg); stroke: var(--line); stroke-width: 2; cursor: pointer; }
+.sm-comp.sel { stroke: var(--green); stroke-width: 4; }
+.sm-comp-t { fill: var(--text); font-size: 17px; font-weight: 700; cursor: pointer; }
+.sm-note-count { fill: var(--warn); font-size: 15px; font-weight: 700; text-anchor: end; }
+.sm-pen-g { cursor: pointer; }
+.sm-pen { fill: var(--card); stroke: var(--muted); stroke-width: 1.5; }
+.sm-pen.occ { fill: #e9dcc0; }
+.sm-pen.sel { stroke: var(--green); stroke-width: 4; }
+.sm-pen-t { fill: var(--muted); font-size: 13px; }
+.sm-pen-n { fill: var(--text); font-size: 24px; font-weight: 800; text-anchor: middle; }
+.sm-dot { fill: var(--warn); }
+.sm-aisle { fill: var(--green-2); }
+.sm-aisle-t { fill: var(--green); font-size: 14px; font-weight: 600; text-anchor: middle; }
+@media (prefers-color-scheme: dark) { .sm-pen.occ { fill: #4a3f2a; } }
+.section-title { margin: 1.4rem 0 .7rem; font-size: 1.25rem; }

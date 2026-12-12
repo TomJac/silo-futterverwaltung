@@ -3,7 +3,8 @@ import type { Ctx } from '../App'
 import { BATCH_STABLES, SIZE_CLASSES, STABLES, stableTitle, type AnimalEvent, type BatchStable, type SizeClass, type Stable } from '../types'
 import { activeBatch, batchStock, groupsAt, kgText, tenneState, weightFor, weightFromFeed } from '../domain'
 import { ConfirmButton, Empty, NumberField, Sheet, fmtDate } from './ui'
-import { Journal, JournalForm } from './Journal'
+import { JournalForm } from './Journal'
+import { StableMap, TenneNotes, type Spot } from './StableMap'
 
 const num = (n: number, d = 0) => n.toLocaleString('de-DE', { maximumFractionDigits: d, minimumFractionDigits: d })
 type Kind = AnimalEvent['kind']
@@ -11,7 +12,7 @@ const KIND_TITLE: Record<Kind, string> = { verkauf: 'Verkauf', verlust: 'Verlust
 
 export default function Animals({ ctx }: { ctx: Ctx }) {
   const { data, api, reload } = ctx
-  const [form, setForm] = useState<{ kind: Kind | 'einstallung' | 'notiz'; stable: Stable } | null>(null)
+  const [form, setForm] = useState<{ kind: Kind | 'einstallung' | 'notiz'; stable: Stable; spot?: Spot } | null>(null)
   const events = [...data.events].sort((a, b) => b.event_date.localeCompare(a.event_date))
   const tn = tenneState(data, data.batches, data.growth, Date.now())
   const tenneWeight = tn.curveDay != null && data.growth.weight?.length ? weightFor({ ...data.growth, start_day: tn.curveDay }, 0) : null
@@ -98,7 +99,12 @@ export default function Animals({ ctx }: { ctx: Ctx }) {
           {buttons('tenne')}
         </section>
       </div>
-      <Journal ctx={ctx} onAdd={(s) => setForm({ kind: 'notiz', stable: s })} />
+      <h2 className="section-title">Ställe und Notizen</h2>
+      {BATCH_STABLES.map((st) => (
+        <StableMap key={st.id} ctx={ctx} stable={st.id} title={st.title} alive={activeBatch(st.id, data.batches, Date.now(), data.growth, data.events)?.totalAlive ?? 0}
+          onAddNote={(s, spot) => setForm({ kind: 'notiz', stable: s, spot })} />
+      ))}
+      <TenneNotes ctx={ctx} onAddNote={(s) => setForm({ kind: 'notiz', stable: s })} />
       <section className="card">
         <h2>Tierbewegungen</h2>
         {events.length === 0 ? <Empty>Noch keine Verkäufe, Verluste oder Umstallungen erfasst.</Empty> : (
@@ -123,7 +129,7 @@ export default function Animals({ ctx }: { ctx: Ctx }) {
           </ul>
         )}
       </section>
-      {form?.kind === 'notiz' && <JournalForm ctx={ctx} stable={form.stable} onClose={() => setForm(null)} />}
+      {form?.kind === 'notiz' && <JournalForm ctx={ctx} stable={form.stable} spot={form.spot ?? null} onClose={() => setForm(null)} />}
       {form && form.kind !== 'einstallung' && form.kind !== 'notiz' && <EventForm ctx={ctx} kind={form.kind} stable={form.stable} onClose={() => setForm(null)} />}
       {form?.kind === 'einstallung' && <BatchForm ctx={ctx} onClose={() => setForm(null)} />}
     </>

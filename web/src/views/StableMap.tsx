@@ -1,0 +1,117 @@
+import { useState } from 'react'
+import type { Ctx } from '../App'
+import { COMPARTMENTS, PENS, type BatchStable, type JournalEntry, type Stable } from '../types'
+import { ConfirmButton, Empty, fmtDate } from './ui'
+
+export type Spot = { compartment: number; pen: number | null } | null
+
+export const spotText = (j: Pick<JournalEntry, 'compartment' | 'pen'>) =>
+  j.compartment ? `Abteil ${j.compartment}${j.pen ? ` · Bucht ${j.pen}` : ''}` : ''
+
+/** Tiere auf die Buchten verteilen (gleichmäßig, Rest auf die ersten Buchten). */
+function perPen(total: number) {
+  const n = COMPARTMENTS * PENS
+  const base = Math.floor(total / n), extra = total % n
+  return (c: number, p: number) => base + (((c - 1) * PENS + (p - 1)) < extra ? 1 : 0)
+}
+
+/** Schema eines Stalls: 4 Abteile mit je 4 Buchten, Futtergang; Notizen je Bucht markiert. */
+export function StableMap({ ctx, stable, title, alive, onAddNote }: {
+  ctx: Ctx; stable: BatchStable; title: string; alive: number; onAddNote: (s: Stable, spot: Spot) => void
+}) {
+  const { data, api, reload } = ctx
+  const [sel, setSel] = useState<Spot>(null)
+  const [all, setAll] = useState(false)
+  const notes = [...data.journal].filter((j) => j.stable === stable)
+    .sort((a, b) => b.entry_date.localeCompare(a.entry_date) || (b.created_at ?? '').localeCompare(a.created_at ?? ''))
+  const recent = (c: number, p?: number) => notes.filter((j) => j.compartment === c && (p === undefined || j.pen === p)
+    && Date.now() - new Date(j.entry_date).getTime() < 14 * 86_400_000).length
+  const shown = notes.filter((j) => !sel || (j.compartment === sel.compartment && (sel.pen == null || j.pen === sel.pen)))
+  const list = all ? shown : shown.slice(0, 5)
+  const count = perPen(alive)
+
+  // Maße: Abteile nebeneinander (schmale Bildschirme: 2 × 2), je 2 × 2 Buchten, Futtergang unten
+  const cols = typeof window !== 'undefined' && window.innerWidth < 640 ? 2 : 4
+  const cw = 230, gap = 14, penW = 102, penH = 90, rowH = 260
+  const W = 20 + cols * cw + (cols - 1) * gap
+  const rows = Math.ceil(COMPARTMENTS / cols)
+  const H = rows * rowH + 40
+  return (
+    <section className="card stable-map">
+      <div className="page-head small-head">
+        <h2 style={{ margin: 0 }}>{title}</h2>
+        <button className="primary" onClick={() => onAddNote(stable, sel)}>+ Notiz{sel ? ` (${spotText({ compartment: sel.compartment, pen: sel.pen })})` : ''}</button>
+      </div>
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Schema ${title}`}>
+        {Array.from({ length: COMPARTMENTS }, (_, ci) => {
+          const c = ci + 1
+          const x = 10 + (ci % cols) * (cw + gap)
+          const top = 40 + Math.floor(ci / cols) * rowH
+          const cSel = sel?.compartment === c && sel.pen == null
+          return (
+            <g key={c}>
+              <rect x={x} y={top - 30} width={cw} height={240} rx="8" className={`sm-comp ${cSel ? 'sel' : ''}`}
+                onClick={() => setSel(cSel ? null : { compartment: c, pen: null })} />
+              <text x={x + 10} y={top - 10} className="sm-comp-t" onClick={() => setSel(cSel ? null : { compartment: c, pen: null })}>Abteil {c}</text>
+              {recent(c) > 0 && <text x={x + cw - 10} y={top - 10} className="sm-note-count">✎ {recent(c)}</text>}
+              {Array.from({ length: PENS }, (_, pi) => {
+                const p = pi + 1
+                const px = x + 10 + (pi % 2) * (penW + 5), py = top + 5 + Math.floor(pi / 2) * (penH + 5)
+                const pSel = sel?.compartment === c && sel.pen === p
+                const n = count(c, p)
+                return (
+                  <g key={p} className="sm-pen-g" onClick={() => setSel(pSel ? null : { compartment: c, pen: p })}>
+                    <rect x={px} y={py} width={penW} height={penH} rx="6" className={`sm-pen ${pSel ? 'sel' : ''} ${n ? 'occ' : ''}`} />
+                    <text x={px + 8} y={py + 20} className="sm-pen-t">Bucht {p}</text>
+                    <text x={px + penW / 2} y={py + 60} className="sm-pen-n">{n || '–'}</text>
+                    {recent(c, p) > 0 && <circle cx={px + penW - 12} cy={py + 14} r="7" className="sm-dot" />}
+                  </g>
+                )
+              })}
+            </g>
+          )
+        })}
+        <rect x="10" y={H - 40} width={W - 20} height="30" rx="6" className="sm-aisle" />
+        <text x={W / 2} y={H - 20} className="sm-aisle-t">Futtergang</text>
+      </svg>
+      <p className="hint">{alive ? `Ca. ${Math.round(alive / (COMPARTMENTS * PENS))} Ferkel je Bucht (gleichmäßig verteilt). ` : ''}Abteil oder Bucht antippen: Notizen dazu anzeigen. Punkt = Notiz der letzten 14 Tage.</p>
+      <h3>Notizen {sel ? `· ${spotText({ compartment: sel.compartment, pen: sel.pen })}` : ''} {sel && <button className="link small" onClick={() => setSel(null)}>alle zeigen</button>}</h3>
+      {list.length === 0 ? <Empty>Keine Notizen{sel ? ' für diese Stelle' : ''}.</Empty> : (
+        <ul className="list">
+          {list.map((j) => (
+            <li key={j.id} className="row journal-row">
+              <div>
+                <div className="muted small">{fmtDate(j.entry_date)}{j.compartment ? ` · ${spotText(j)}` : ' · ganzer Stall'}{j.category ? ` · ${j.category}` : ''} · {j.created_by}</div>
+                <div className="journal-text">{j.text}</div>
+              </div>
+              <ConfirmButton className="link danger-text small" label="Löschen" onConfirm={async () => { await api.deleteJournal(j.id); reload() }} />
+            </li>
+          ))}
+        </ul>
+      )}
+      {shown.length > 5 && <button className="link" onClick={() => setAll(!all)}>{all ? 'Weniger anzeigen' : `Alle ${shown.length} anzeigen`}</button>}
+    </section>
+  )
+}
+
+/** Notizen der Tenne (ohne Buchten). */
+export function TenneNotes({ ctx, onAddNote }: { ctx: Ctx; onAddNote: (s: Stable, spot: Spot) => void }) {
+  const { data, api, reload } = ctx
+  const notes = [...data.journal].filter((j) => j.stable === 'tenne').sort((a, b) => b.entry_date.localeCompare(a.entry_date))
+  return (
+    <section className="card">
+      <div className="page-head small-head">
+        <h2 style={{ margin: 0 }}>Tenne · Notizen</h2>
+        <button className="primary" onClick={() => onAddNote('tenne', null)}>+ Notiz</button>
+      </div>
+      {notes.length === 0 ? <Empty>Keine Notizen.</Empty> : (
+        <ul className="list">{notes.slice(0, 10).map((j) => (
+          <li key={j.id} className="row journal-row">
+            <div><div className="muted small">{fmtDate(j.entry_date)}{j.category ? ` · ${j.category}` : ''} · {j.created_by}</div><div className="journal-text">{j.text}</div></div>
+            <ConfirmButton className="link danger-text small" label="Löschen" onConfirm={async () => { await api.deleteJournal(j.id); reload() }} />
+          </li>
+        ))}</ul>
+      )}
+    </section>
+  )
+}
