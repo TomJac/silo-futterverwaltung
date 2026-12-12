@@ -97,7 +97,7 @@ export function StableMap({ ctx, stable, title, alive, onAddNote }: {
   )
 }
 
-/** Tenne: 4 Buchten nebeneinander, Notizen je Bucht. */
+/** Tenne: 4 Buchten (2 × 2 wie in den Ställen), Notizen je Bucht. */
 export function TenneNotes({ ctx, alive, onAddNote }: { ctx: Ctx; alive: number; onAddNote: (s: Stable, spot: Spot) => void }) {
   const { data, api, reload } = ctx
   const [pen, setPen] = useState<number | null>(null)
@@ -108,7 +108,9 @@ export function TenneNotes({ ctx, alive, onAddNote }: { ctx: Ctx; alive: number;
   const shown = notes.filter((j) => !pen || j.pen === pen)
   const list = all ? shown : shown.slice(0, 5)
   const base = Math.floor(alive / TENNE_PENS), extra = alive % TENNE_PENS
-  const cols = typeof window !== 'undefined' && window.innerWidth < 640 ? 2 : TENNE_PENS
+  // Anordnung wie in den Ställen: oben Bucht 4 | 2, unten 3 | 1
+  const cols = 2
+  const order = [4, 2, 3, 1]
   const penW = 225, penH = 110, gap = 10
   const W = 20 + cols * penW + (cols - 1) * gap
   const H = Math.ceil(TENNE_PENS / cols) * (penH + gap) + 10
@@ -120,8 +122,8 @@ export function TenneNotes({ ctx, alive, onAddNote }: { ctx: Ctx; alive: number;
       </div>
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Schema Tenne" className="tenne-svg">
         {Array.from({ length: TENNE_PENS }, (_, i) => {
-          const p = i + 1, x = 10 + (i % cols) * (penW + gap), y = 10 + Math.floor(i / cols) * (penH + gap), sel = pen === p
-          const n = base + (i < extra ? 1 : 0)
+          const p = order[i], x = 10 + (i % cols) * (penW + gap), y = 10 + Math.floor(i / cols) * (penH + gap), sel = pen === p
+          const n = base + (p - 1 < extra ? 1 : 0)
           return (
             <g key={p} className="sm-pen-g" onClick={() => setPen(sel ? null : p)}>
               <rect x={x} y={y} width={penW} height={penH} rx="8" className={`sm-pen ${sel ? 'sel' : ''} ${n ? 'occ' : ''}`} />

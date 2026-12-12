@@ -228,4 +228,4 @@ label.check input { width: 22px; min-height: 22px; margin: 0; }
 @media (prefers-color-scheme: dark) { .sm-pen.occ { fill: #4a3f2a; } }
 .section-title { margin: 1.4rem 0 .7rem; font-size: 1.25rem; }
 .stable-map svg { max-width: 560px; margin: .4rem auto; }
-.stable-map svg.tenne-svg { max-width: 760px; }
+.stable-map svg.tenne-svg { max-width: 460px; }
