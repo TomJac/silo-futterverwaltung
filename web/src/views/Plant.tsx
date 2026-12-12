@@ -66,7 +66,7 @@ export default function Plant({ ctx }: { ctx: Ctx }) {
           {fill(cylPath(35, 70, 94, 240, 50), 62, 370, 35, 94, o.ratio, 'clip-out', o.warn)}
           <path className="p-outline" d={cylPath(35, 70, 94, 240, 50)} />
           <line x1="45" y1="360" x2="45" y2="430" className="p-leg" /><line x1="119" y1="360" x2="119" y2="430" className="p-leg" />
-          <text x="82" y="200" className="p-pct">{Math.round(o.ratio * 100)} %</text>
+          <text x="82" y="198" className="p-pct">{tons(o.stock)}</text><text x="82" y="220" className="p-sub">{Math.round(o.ratio * 100)} %</text>
           {o.warn && <><rect x="40" y="100" width="84" height="24" rx="12" className="p-order" /><text x="82" y="117" className="p-btn-t">Bestellen</text></>}
           <text x="82" y="448" className="p-label">{outer?.name ?? 'Außensilo'}</text>
           <text x="82" y="464" className="p-sub">{tons(o.stock)}</text>
@@ -111,7 +111,7 @@ export default function Plant({ ctx }: { ctx: Ctx }) {
           {fill(shapePath(740, 125, 180, 160), 125, 330, 740, 180, i.ratio, 'clip-in', i.warn)}
           <path className="p-outline" d={shapePath(740, 125, 180, 160)} />
           <line x1="750" y1="285" x2="750" y2="430" className="p-leg" /><line x1="910" y1="285" x2="910" y2="430" className="p-leg" />
-          <text x="830" y="215" className="p-pct">{Math.round(i.ratio * 100)} %</text>
+          <text x="830" y="212" className="p-pct">{tons(i.stock)}</text><text x="830" y="234" className="p-sub">{Math.round(i.ratio * 100)} %</text>
           {i.warn && <><rect x="788" y="140" width="84" height="24" rx="12" className="p-order" /><text x="830" y="157" className="p-btn-t">Bestellen</text></>}
           <text x="830" y="448" className="p-label">{inner?.name ?? 'Innensilo'}</text>
           <text x="830" y="464" className="p-sub">{tons(i.stock)}</text>
