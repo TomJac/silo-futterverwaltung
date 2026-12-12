@@ -142,3 +142,21 @@ label.check input { width: 22px; min-height: 22px; margin: 0; }
 .row-end { display: flex; flex-direction: column; align-items: flex-end; gap: .1rem; }
 .row-end button { min-height: 0; padding: .2rem; font-size: .8rem; }
 @media (max-width: 420px) { .tabs button { font-size: .62rem; } }
+.small-head { margin-bottom: .6rem; }
+.small-head h2 { margin: 0; }
+.journal-filter { display: flex; gap: .6rem; flex-wrap: wrap; align-items: center; margin-bottom: .6rem; }
+.journal-filter input { flex: 1; min-width: 160px; width: auto; }
+.journal-filter .segmented { overflow-x: auto; }
+.journal-row { align-items: flex-start; }
+.journal-text { white-space: pre-wrap; margin-top: .15rem; }
+.last-note { background: var(--green-2); border-radius: 10px; padding: .5rem .7rem; margin: .6rem 0 .2rem; font-size: .92rem; }
+
+.rest-group { background: var(--bg-soft, #f4f1ea); border-radius: 10px; padding: .5rem .7rem; margin: .5rem 0; }
+.list.tasks .task { align-items: flex-start; gap: .7rem; justify-content: flex-start; }
+.task .check { flex: none; width: 34px; height: 34px; min-height: 34px; border-radius: 50%; border: 2px solid var(--line); background: var(--card); padding: 0; font-weight: 800; color: #fff; }
+.task .check.on { background: var(--green); border-color: var(--green); }
+.task-body { flex: 1; cursor: pointer; min-width: 0; }
+.task.done .row-title { text-decoration: line-through; color: var(--muted); }
+.task-details { margin-top: .2rem; white-space: pre-wrap; }
+.badge.prio { background: var(--warn-bg); color: var(--warn); font-size: .72rem; padding: .1rem .45rem; }
+.tabs .count { background: var(--warn); color: #fff; border-radius: 999px; font-size: .65rem; padding: 0 .35rem; margin-left: .2rem; font-weight: 700; }

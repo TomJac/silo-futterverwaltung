@@ -131,7 +131,7 @@ describe('Selbstlernende Kurve', () => {
   })
 })
 
-import { aliveAt, batchStock } from './domain'
+import { groupsAt, batchStock } from './domain'
 describe('Ferkelbestand', () => {
   const g = DEFAULT_GROWTH
   const batch = { stable: 'alt' as const, start_date: '2026-11-01', animal_count: 840, start_weight_kg: 7 }
@@ -142,9 +142,9 @@ describe('Ferkelbestand', () => {
   ]
   const mixes = [{ mixed_at: '2026-11-15T07:00:00', components: [], feed_alt_kg: 37000, feed_neu_kg: 0 }]
   it('zieht Verluste und Verkäufe vom Bestand ab', () => {
-    const b = { start: new Date('2026-11-01T00:00').getTime(), animals: 840, projected: false }
-    expect(aliveAt('alt', b, events, new Date('2026-11-20').getTime())).toBe(835)
-    expect(aliveAt('alt', b, events, new Date('2026-12-21').getTime())).toBe(0)
+    const alive = (d: string) => groupsAt('alt', [batch], events, new Date(d).getTime(), g).reduce((s, x) => s + x.alive, 0)
+    expect(alive('2026-11-20')).toBe(835)
+    expect(alive('2026-12-21')).toBe(0)
   })
   it('berechnet Verlustrate und Futterverwertung', () => {
     const s = batchStock('alt', batch, { deliveries: [], mixes, corrections: [], events }, g, new Date('2026-12-22').getTime())
@@ -176,5 +176,39 @@ describe('Tenne und Umstallung', () => {
     const without = stableDemand('neu', { ...data, events: [] }, batches, new Date('2026-12-11T12:00').getTime(), g)
     expect(withMove / without).toBeCloseTo(810 / 840)
     expect(stableDemand('tenne', data, batches, day, g)).toBeGreaterThan(28 * 1.4)
+  })
+})
+
+describe('Neue Ferkel und Restferkel im selben Stall', () => {
+  const g = DEFAULT_GROWTH
+  const batches = [
+    { id: 'b1', stable: 'alt' as const, start_date: '2026-10-01', animal_count: 840, start_weight_kg: 7 },
+    { id: 'b2', stable: 'alt' as const, start_date: '2026-11-26', animal_count: 840, start_weight_kg: 7 },
+  ]
+  const events = [
+    { stable: 'alt' as const, event_date: '2026-11-20', kind: 'verkauf' as const, count: 780, weight_kg: 780 * 31 },
+    { stable: 'alt' as const, event_date: '2026-12-01', kind: 'verlust' as const, count: 2 },
+    { stable: 'alt' as const, event_date: '2026-12-02', kind: 'verlust' as const, count: 1, batch_id: 'b2' },
+  ]
+  const day = new Date('2026-12-05T12:00').getTime()
+  it('führt beide Gruppen mit eigenem Alter', () => {
+    const gs = groupsAt('alt', batches, events, day, g)
+    expect(gs.map((x) => [x.batch?.id, x.alive, x.rest])).toEqual([['b1', 58, true], ['b2', 839, false]])
+    expect(gs[0].dayInBatch).toBeGreaterThan(gs[1].dayInBatch)
+  })
+  it('Bedarf ist die Summe beider Gruppen', () => {
+    const both = expectedStableDemand('alt', batches, day, g, undefined, events)
+    const onlyNew = expectedStableDemand('alt', [batches[1]], day, g, undefined, [events[2]])
+    expect(both).toBeGreaterThan(onlyNew + 58 * 1)
+  })
+  it('Restgruppe endet, wenn alle Tiere draußen sind', () => {
+    const ev2 = [...events, { stable: 'alt' as const, event_date: '2026-12-08', kind: 'umstallung' as const, count: 58, to_stable: 'tenne' as const }]
+    const gs = groupsAt('alt', batches, ev2, new Date('2026-12-09T12:00').getTime(), g)
+    expect(gs.map((x) => x.batch?.id)).toEqual(['b2'])
+    expect(batchStock('alt', batches[0], { deliveries: [], mixes: [], corrections: [], events: ev2, batches }, g, day + 5 * 86400000).alive).toBe(0)
+  })
+  it('ohne Verkauf endet der alte Durchgang nach der Haltungsdauer', () => {
+    const gs = groupsAt('alt', batches, [], day, g)
+    expect(gs.map((x) => x.batch?.id)).toEqual(['b2'])
   })
 })

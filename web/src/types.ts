@@ -98,12 +98,45 @@ export interface AnimalEvent {
   to_stable?: Stable | null
   /** Größenklasse bei Verlusten */
   size_class?: SizeClass | null
+  /** Betroffener Durchgang, wenn im Stall mehrere Gruppen stehen (sonst automatisch: Restferkel zuerst) */
+  batch_id?: string | null
   partner: string | null   // Abnehmer
   note: string | null      // z. B. Verlustursache
   created_by: string
 }
 
+/** Eintrag im Bestandstagebuch */
+export interface JournalEntry {
+  id: string
+  stable: Stable
+  entry_date: string // yyyy-mm-dd
+  category: string | null
+  text: string
+  created_by: string
+  created_at?: string
+}
+export const JOURNAL_CATEGORIES = ['Beobachtung', 'Behandlung', 'Tierarzt', 'Futter/Wasser', 'Technik/Lüftung', 'Reinigung']
+
+/** Aufgabe auf der TODO-Liste */
+export interface Task {
+  id: string
+  title: string
+  details: string | null
+  area: string | null
+  priority: 'hoch' | 'normal' | 'niedrig'
+  due_date: string | null
+  assignee: string | null
+  done: boolean
+  done_by: string | null
+  done_at: string | null
+  created_by: string
+  created_at?: string
+}
+export const TASK_AREAS = ['Allgemein', 'Alter Stall', 'Neuer Stall', 'Tenne', 'Silos', 'Mischer', 'Fütterung', 'Hof/Maschinen']
+
 export interface FarmData {
+  tasks: Task[]
+  journal: JournalEntry[]
   events: AnimalEvent[]
   batches: Batch[]
   growth: GrowthSettings

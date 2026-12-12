@@ -38,7 +38,7 @@ export function createCloudApi(farmId: string, userName: string): Api {
     mode: 'cloud',
     userName,
     async load(): Promise<FarmData> {
-      const [silos, deliveries, mixes, corrections, batches, farm, events] = await Promise.all([
+      const [silos, deliveries, mixes, corrections, batches, farm, events, journal, tasks] = await Promise.all([
         fetchAll<any>(() => db.from('silos').select('*').eq('farm_id', farmId).order('sort_index')),
         fetchAll<any>(() => db.from('deliveries').select('*').eq('farm_id', farmId).order('delivered_at')),
         fetchAll<any>(() => db.from('mixes').select('*').eq('farm_id', farmId).order('mixed_at')),
@@ -46,6 +46,8 @@ export function createCloudApi(farmId: string, userName: string): Api {
         fetchAll<any>(() => db.from('batches').select('*').eq('farm_id', farmId).order('start_date')),
         db.from('farms').select('growth, mix_plan').eq('id', farmId).single(),
         fetchAll<any>(() => db.from('animal_events').select('*').eq('farm_id', farmId).order('event_date')),
+        fetchAll<any>(() => db.from('journal_entries').select('*').eq('farm_id', farmId).order('entry_date')),
+        fetchAll<any>(() => db.from('tasks').select('*').eq('farm_id', farmId).order('created_at')),
       ])
       return {
         silos: silos.map((s) => num(s, ['capacity_kg', 'reorder_threshold_kg', 'lead_time_days', 'sort_index'])),
@@ -55,6 +57,8 @@ export function createCloudApi(farmId: string, userName: string): Api {
         batches: batches.map((b) => ({ ...num(b, ['animal_count']), start_weight_kg: b.start_weight_kg == null ? null : Number(b.start_weight_kg) })),
         growth: farm.data?.growth ?? structuredClone(DEFAULT_GROWTH),
         mixPlan: farm.data?.mix_plan ?? structuredClone(DEFAULT_MIX_PLAN),
+        journal,
+        tasks,
         events: events.map((e) => ({ ...num(e, ['count']), weight_kg: e.weight_kg == null ? null : Number(e.weight_kg) })),
       }
     },
@@ -62,7 +66,7 @@ export function createCloudApi(farmId: string, userName: string): Api {
       let timer: number | undefined
       const ping = () => { clearTimeout(timer); timer = window.setTimeout(cb, 300) }
       const ch = db.channel('farm-' + farmId)
-      for (const table of ['silos', 'deliveries', 'mixes', 'stock_corrections', 'batches', 'animal_events'])
+      for (const table of ['silos', 'deliveries', 'mixes', 'stock_corrections', 'batches', 'animal_events', 'journal_entries', 'tasks'])
         ch.on('postgres_changes', { event: '*', schema: 'public', table, filter: `farm_id=eq.${farmId}` }, ping)
       ch.subscribe()
       return () => { db.removeChannel(ch) }
@@ -84,6 +88,13 @@ export function createCloudApi(farmId: string, userName: string): Api {
     async addMix(m) { check(await db.from('mixes').insert({ ...m, farm_id: farmId })) },
     async deleteMix(id) { check(await db.from('mixes').delete().eq('id', id)) },
     async addCorrection(c) { check(await db.from('stock_corrections').insert({ ...c, farm_id: farmId })) },
+    async saveTask(t) {
+      const { id, ...rest } = t
+      check(id ? await db.from('tasks').update(rest).eq('id', id) : await db.from('tasks').insert({ ...rest, farm_id: farmId }))
+    },
+    async deleteTask(id) { check(await db.from('tasks').delete().eq('id', id)) },
+    async addJournal(j) { check(await db.from('journal_entries').insert({ ...j, farm_id: farmId })) },
+    async deleteJournal(id) { check(await db.from('journal_entries').delete().eq('id', id)) },
     async addEvent(e) { check(await db.from('animal_events').insert({ ...e, farm_id: farmId })) },
     async deleteEvent(id) { check(await db.from('animal_events').delete().eq('id', id)) },
     async addBatch(b) { check(await db.from('batches').insert({ ...b, farm_id: farmId })) },

@@ -32,8 +32,8 @@ Deno.serve(async () => {
       fetchAll(() => db.from('deliveries').select('silo_id, delivered_at, amount_kg').eq('farm_id', farm.id).order('delivered_at')),
       fetchAll(() => db.from('mixes').select('mixed_at, components, feed_alt_kg, feed_neu_kg, feed_tenne_kg').eq('farm_id', farm.id).order('mixed_at')),
       fetchAll(() => db.from('stock_corrections').select('silo_id, measured_at, measured_kg').eq('farm_id', farm.id)),
-      fetchAll(() => db.from('batches').select('stable, start_date, animal_count').eq('farm_id', farm.id)),
-      fetchAll(() => db.from('animal_events').select('stable, event_date, kind, count, weight_kg, to_stable').eq('farm_id', farm.id)),
+      fetchAll(() => db.from('batches').select('id, stable, start_date, animal_count, start_weight_kg').eq('farm_id', farm.id)),
+      fetchAll(() => db.from('animal_events').select('stable, event_date, kind, count, weight_kg, to_stable, batch_id').eq('farm_id', farm.id)),
       fetchAll(() => db.from('push_subscriptions').select('*').eq('farm_id', farm.id)),
     ])
     const data = { deliveries, mixes, corrections, events }

@@ -3,7 +3,7 @@ import { DEFAULT_GROWTH, intakeFor } from '../domain'
 import { DEFAULT_MIX_PLAN } from '../mixplan'
 import { uid, type Api } from './api'
 
-const KEY = 'silo-demo-data-v5'
+const KEY = 'silo-demo-data-v8'
 const DAY = 86_400_000
 
 /** Beispieldaten: 3 Wochen Betrieb, damit Statistik und Prognose etwas zeigen. */
@@ -26,7 +26,8 @@ function seed(): FarmData {
     // Ställe versetzt belegt: Alter Stall vor 23 Tagen, Neuer Stall vor 51 Tagen eingestallt
     const g = DEFAULT_GROWTH
     const jitter = 1.03 + ((n * 37) % 10) / 100 // Betrieb frisst etwas mehr als die Lieferantenkurve
-    const alt = Math.round(840 * intakeFor(g, 23 - n, 7) * jitter)
+    // Im Alten Stall stehen noch 28 Restferkel vom vorherigen Durchgang neben den neuen Ferkeln
+    const alt = Math.round((840 * intakeFor(g, 23 - n, 7) + 28 * 1.9) * jitter)
     const neu = Math.round(840 * intakeFor(g, 51 - n, 7.2) * jitter)
     // Restferkel in der Tenne seit 2 Tagen
     const tenneKg = n <= 1 ? 34 * 1.3 : 0
@@ -41,11 +42,15 @@ function seed(): FarmData {
     })
   }
   const dateAgo = (n: number) => new Date(now - n * DAY).toISOString().slice(0, 10)
+  const prevAlt = uid()
   const batches = [
+    { id: prevAlt, stable: 'alt' as const, start_date: dateAgo(79), animal_count: 840, start_weight_kg: 7, supplier: 'Ferkelerzeuger Meyer', note: null },
     { id: uid(), stable: 'alt' as const, start_date: dateAgo(23), animal_count: 840, start_weight_kg: 7, supplier: 'Ferkelerzeuger Meyer', note: null },
     { id: uid(), stable: 'neu' as const, start_date: dateAgo(51), animal_count: 840, start_weight_kg: 7.2, supplier: 'Ferkelerzeuger Meyer', note: null },
   ]
   const events = [
+    { id: uid(), stable: 'alt' as const, event_date: dateAgo(62), kind: 'verlust' as const, size_class: 'mittel' as const, count: 6, weight_kg: null, partner: null, note: null, created_by: 'Thomas', batch_id: prevAlt },
+    { id: uid(), stable: 'alt' as const, event_date: dateAgo(25), kind: 'verkauf' as const, count: 806, weight_kg: 806 * 31.5, partner: 'Mäster Schulte', note: null, created_by: 'Thomas', batch_id: prevAlt },
     { id: uid(), stable: 'alt' as const, event_date: dateAgo(20), kind: 'verlust' as const, size_class: 'klein' as const, count: 2, weight_kg: 16, partner: null, note: 'Durchfall', created_by: 'Lukas' },
     { id: uid(), stable: 'alt' as const, event_date: dateAgo(9), kind: 'verlust' as const, count: 1, weight_kg: null, partner: null, note: null, created_by: 'Thomas' },
     { id: uid(), stable: 'neu' as const, event_date: dateAgo(40), kind: 'verlust' as const, count: 4, weight_kg: null, partner: null, note: 'Kümmerer', created_by: 'Thomas' },
@@ -53,7 +58,20 @@ function seed(): FarmData {
     { id: uid(), stable: 'neu' as const, event_date: dateAgo(2), kind: 'umstallung' as const, to_stable: 'tenne' as const, count: 35, weight_kg: 35 * 27, partner: null, note: 'Restferkel', created_by: 'Thomas' },
     { id: uid(), stable: 'tenne' as const, event_date: dateAgo(1), kind: 'verlust' as const, size_class: 'klein' as const, count: 1, weight_kg: 18, partner: null, note: 'Kümmerer', created_by: 'Lukas' },
   ]
-  return { events, silos, deliveries, mixes, corrections: [], batches, growth: structuredClone(DEFAULT_GROWTH), mixPlan: structuredClone(DEFAULT_MIX_PLAN) }
+  const journal = [
+    { id: uid(), stable: 'alt' as const, entry_date: dateAgo(21), category: 'Behandlung', text: '12 Ferkel mit Durchfall behandelt (Bucht 3 und 4).', created_by: 'Lukas' },
+    { id: uid(), stable: 'neu' as const, entry_date: dateAgo(5), category: 'Technik/Lüftung', text: 'Lüftung auf 24 °C nachgeregelt, Tiere liegen ruhig.', created_by: 'Thomas' },
+    { id: uid(), stable: 'tenne' as const, entry_date: dateAgo(1), category: 'Beobachtung', text: 'Restferkel fressen gut, zwei Kümmerer separat beobachten.', created_by: 'Thomas' },
+  ]
+  const task = (title: string, area: string, priority: 'hoch' | 'normal' | 'niedrig', due: number | null, assignee: string | null, details: string | null = null) =>
+    ({ id: uid(), title, details, area, priority, due_date: due == null ? null : dateAgo(-due), assignee, done: false, done_by: null, done_at: null, created_by: 'Thomas', created_at: new Date(now).toISOString() })
+  const tasks = [
+    task('Tränkenippel Bucht 5 tropft', 'Alter Stall', 'hoch', 1, 'Lukas'),
+    task('Förderschnecke Innensilo abschmieren', 'Silos', 'normal', 5, null),
+    task('Waage am Mischer kalibrieren lassen', 'Mischer', 'normal', 14, 'Thomas', 'Termin mit Service vereinbaren'),
+    { ...task('Lampe Futtergang ersetzen', 'Tenne', 'niedrig', null, 'Lukas'), done: true, done_by: 'Lukas', done_at: new Date(now - 2 * DAY).toISOString() },
+  ]
+  return { tasks, journal, events, silos, deliveries, mixes, corrections: [], batches, growth: structuredClone(DEFAULT_GROWTH), mixPlan: structuredClone(DEFAULT_MIX_PLAN) }
 }
 
 export function createDemoApi(userName: string): Api {
@@ -62,6 +80,8 @@ export function createDemoApi(userName: string): Api {
   data.growth ??= structuredClone(DEFAULT_GROWTH)
   data.mixPlan ??= structuredClone(DEFAULT_MIX_PLAN)
   data.events ??= []
+  data.journal ??= []
+  data.tasks ??= []
   const scans = new Map<string, string>()
   const save = () => localStorage.setItem(KEY, JSON.stringify(data))
   save()
@@ -80,6 +100,14 @@ export function createDemoApi(userName: string): Api {
     async addMix(m) { data.mixes.push({ ...m, id: uid(), created_at: new Date().toISOString() }); save() },
     async deleteMix(id) { data.mixes = data.mixes.filter((m) => m.id !== id); save() },
     async addCorrection(c) { data.corrections.push({ ...c, id: uid() }); save() },
+    async saveTask(t) {
+      if (t.id) data.tasks = data.tasks.map((x) => (x.id === t.id ? { ...x, ...t } as typeof x : x))
+      else data.tasks.push({ ...t, id: uid(), created_at: new Date().toISOString() })
+      save()
+    },
+    async deleteTask(id) { data.tasks = data.tasks.filter((x) => x.id !== id); save() },
+    async addJournal(j) { data.journal.push({ ...j, id: uid(), created_at: new Date().toISOString() }); save() },
+    async deleteJournal(id) { data.journal = data.journal.filter((j) => j.id !== id); save() },
     async addEvent(e) { data.events.push({ ...e, id: uid() }); save() },
     async deleteEvent(id) { data.events = data.events.filter((e) => e.id !== id); save() },
     async addBatch(b) { data.batches.push({ ...b, id: uid() }); save() },

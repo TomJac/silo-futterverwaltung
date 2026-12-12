@@ -1,0 +1,71 @@
+import { useState } from 'react'
+import type { Ctx } from '../App'
+import { JOURNAL_CATEGORIES, STABLES, stableTitle, type Stable } from '../types'
+import { ConfirmButton, Empty, Sheet, fmtDate } from './ui'
+
+/** Bestandstagebuch: Notizen pro Stall, filterbar, neueste zuerst */
+export function Journal({ ctx, onAdd }: { ctx: Ctx; onAdd: (s: Stable) => void }) {
+  const { data, api, reload } = ctx
+  const [filter, setFilter] = useState<Stable | 'alle'>('alle')
+  const [query, setQuery] = useState('')
+  const q = query.trim().toLowerCase()
+  const entries = [...data.journal]
+    .filter((j) => filter === 'alle' || j.stable === filter)
+    .filter((j) => !q || j.text.toLowerCase().includes(q) || (j.category ?? '').toLowerCase().includes(q))
+    .sort((a, b) => b.entry_date.localeCompare(a.entry_date) || (b.created_at ?? '').localeCompare(a.created_at ?? ''))
+  return (
+    <section className="card">
+      <div className="page-head small-head">
+        <h2>Bestandstagebuch</h2>
+        <button className="primary" onClick={() => onAdd(filter === 'alle' ? 'alt' : filter)}>+ Notiz</button>
+      </div>
+      <div className="journal-filter">
+        <div className="segmented">
+          <button className={filter === 'alle' ? 'active' : ''} onClick={() => setFilter('alle')}>Alle</button>
+          {STABLES.map((s) => <button key={s.id} className={filter === s.id ? 'active' : ''} onClick={() => setFilter(s.id)}>{s.title}</button>)}
+        </div>
+        <input type="search" placeholder="Suchen" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Tagebuch durchsuchen" />
+      </div>
+      {entries.length === 0 ? <Empty>Noch keine Einträge.</Empty> : (
+        <ul className="list">
+          {entries.map((j) => (
+            <li key={j.id} className="row journal-row">
+              <div>
+                <div className="muted small">{fmtDate(j.entry_date)} · {stableTitle(j.stable)}{j.category ? ` · ${j.category}` : ''} · {j.created_by}</div>
+                <div className="journal-text">{j.text}</div>
+              </div>
+              <ConfirmButton className="link danger-text small" label="Löschen" onConfirm={async () => { await api.deleteJournal(j.id); reload() }} />
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  )
+}
+
+export function JournalForm({ ctx, stable: initial, onClose }: { ctx: Ctx; stable: Stable; onClose: () => void }) {
+  const { api, reload } = ctx
+  const [stable, setStable] = useState<Stable>(initial)
+  const [date, setDate] = useState(() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` })
+  const [category, setCategory] = useState<string | null>(null)
+  const [text, setText] = useState('')
+  const [busy, setBusy] = useState(false)
+  return (
+    <Sheet title="Notiz ins Tagebuch" onClose={onClose} footer={
+      <button className="primary wide" disabled={!text.trim() || busy} onClick={async () => {
+        setBusy(true)
+        await api.addJournal({ stable, entry_date: date, category, text: text.trim(), created_by: api.userName })
+        await reload(); onClose()
+      }}>Speichern</button>}>
+      <div className="form-row">
+        <span>Stall</span>
+        <div className="segmented">{STABLES.map((s) => <button key={s.id} className={stable === s.id ? 'active' : ''} onClick={() => setStable(s.id)}>{s.title}</button>)}</div>
+      </div>
+      <label>Datum<input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></label>
+      <div className="quick">
+        {JOURNAL_CATEGORIES.map((c) => <button key={c} className={'chip' + (category === c ? ' active' : '')} onClick={() => setCategory(category === c ? null : c)}>{c}</button>)}
+      </div>
+      <label>Notiz<textarea rows={5} value={text} onChange={(e) => setText(e.target.value)} autoFocus /></label>
+    </Sheet>
+  )
+}

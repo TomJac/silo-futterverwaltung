@@ -9,13 +9,15 @@ import Mixes from './views/Mixes'
 import Statistics from './views/Statistics'
 import Animals from './views/Animals'
 import Settings from './views/Settings'
+import Tasks, { openTasks } from './views/Tasks'
 
-export type Tab = 'overview' | 'mixes' | 'deliveries' | 'animals' | 'stats' | 'settings'
+export type Tab = 'overview' | 'mixes' | 'deliveries' | 'animals' | 'tasks' | 'stats' | 'settings'
 const TABS: { id: Tab; title: string; icon: string }[] = [
   { id: 'overview', title: 'Übersicht', icon: '◉' },
   { id: 'mixes', title: 'Mischungen', icon: '⇄' },
   { id: 'deliveries', title: 'Lieferungen', icon: '▤' },
   { id: 'animals', title: 'Ferkel', icon: '◍' },
+  { id: 'tasks', title: 'Aufgaben', icon: '☑' },
   { id: 'stats', title: 'Statistik', icon: '▥' },
   { id: 'settings', title: 'Einstellungen', icon: '⚙' },
 ]
@@ -70,13 +72,15 @@ export default function App({ api, onLeaveDemo }: { api: Api; onLeaveDemo?: () =
   const ctx: Ctx = { api, data, reload, windowDays, forecasts, learned, setWindowDays, action, clearAction: () => setAction(null), onLeaveDemo,
     go: (t, a) => { setTab(t); setAction(a ?? null) } }
 
+  const todayIso = new Date().toLocaleDateString('sv-SE')
+  const urgent = data ? openTasks(data.tasks).filter((t) => t.priority === 'hoch' || (t.due_date != null && t.due_date <= todayIso)).length : 0
   return (
     <div className="app">
       <nav className="tabs">
         <div className="brand">Silo</div>
         {TABS.map((t) => (
           <button key={t.id} className={tab === t.id ? 'active' : ''} onClick={() => { setTab(t.id); setAction(null) }}>
-            <span className="icon" aria-hidden>{t.icon}</span><span>{t.title}</span>
+            <span className="icon" aria-hidden>{t.icon}</span><span>{t.title}{t.id === 'tasks' && urgent > 0 && <span className="count">{urgent}</span>}</span>
           </button>
         ))}
       </nav>
@@ -92,6 +96,7 @@ export default function App({ api, onLeaveDemo }: { api: Api; onLeaveDemo?: () =
         {tab === 'mixes' && <Mixes ctx={ctx} />}
         {tab === 'deliveries' && <Deliveries ctx={ctx} />}
         {tab === 'animals' && <Animals ctx={ctx} />}
+        {tab === 'tasks' && <Tasks ctx={ctx} />}
         {tab === 'stats' && <Statistics ctx={ctx} />}
         {tab === 'settings' && <Settings ctx={ctx} />}
       </main>
