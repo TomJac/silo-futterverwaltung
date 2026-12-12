@@ -206,3 +206,8 @@ label.check input { width: 22px; min-height: 22px; margin: 0; }
 .p-btn { fill: var(--green); }
 .p-btn-t { fill: #fff; font-size: 13px; font-weight: 700; text-anchor: middle; }
 .segmented.wide-seg { margin-bottom: .7rem; }
+.plant-info { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: .8rem; margin-top: .6rem; }
+.plant-silo { border: 1px solid var(--line); border-radius: 12px; padding: .7rem .9rem; }
+.plant-silo.order { border-color: var(--warn); background: var(--warn-bg); }
+.plant-silo .silo-head { margin-bottom: .3rem; }
+.p-order { fill: var(--warn); }

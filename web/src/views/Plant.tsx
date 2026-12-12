@@ -67,6 +67,7 @@ export default function Plant({ ctx }: { ctx: Ctx }) {
           <path className="p-outline" d={cylPath(35, 70, 94, 240, 50)} />
           <line x1="45" y1="360" x2="45" y2="430" className="p-leg" /><line x1="119" y1="360" x2="119" y2="430" className="p-leg" />
           <text x="82" y="200" className="p-pct">{Math.round(o.ratio * 100)} %</text>
+          {o.warn && <><rect x="40" y="100" width="84" height="24" rx="12" className="p-order" /><text x="82" y="117" className="p-btn-t">Bestellen</text></>}
           <text x="82" y="448" className="p-label">{outer?.name ?? 'Außensilo'}</text>
           <text x="82" y="464" className="p-sub">{tons(o.stock)}</text>
         </g>
@@ -111,12 +112,33 @@ export default function Plant({ ctx }: { ctx: Ctx }) {
           <path className="p-outline" d={shapePath(740, 125, 180, 160)} />
           <line x1="750" y1="285" x2="750" y2="430" className="p-leg" /><line x1="910" y1="285" x2="910" y2="430" className="p-leg" />
           <text x="830" y="215" className="p-pct">{Math.round(i.ratio * 100)} %</text>
+          {i.warn && <><rect x="788" y="140" width="84" height="24" rx="12" className="p-order" /><text x="830" y="157" className="p-btn-t">Bestellen</text></>}
           <text x="830" y="448" className="p-label">{inner?.name ?? 'Innensilo'}</text>
           <text x="830" y="464" className="p-sub">{tons(i.stock)}</text>
         </g>
       </svg>
+      <div className="plant-info">
+        {[outer, inner].filter((x): x is Silo => !!x).map((s) => {
+          const f = forecasts[s.id]
+          if (!f) return null
+          return (
+            <div key={s.id} className={`plant-silo ${f.needsOrderNow ? 'order' : ''}`}>
+              <div className="silo-head">
+                <div><strong>{s.name}</strong>{s.feed_type && <span className="muted small"> · {s.feed_type}</span>}</div>
+                {f.needsOrderNow && <span className="badge warn">Bestellen</span>}
+              </div>
+              <dl>
+                <dt>Bestand</dt><dd><strong>{kgText(f.stockKg)}</strong> von {kgText(s.capacity_kg)}</dd>
+                <dt>{f.method === 'wachstum' ? 'Bedarf/Tag' : 'Verbrauch/Tag'}</dt><dd>{f.avgDailyKg ? kgText(f.avgDailyKg) : '–'}</dd>
+                <dt>Leer am</dt><dd className="big">{f.emptyDate ? <>{fmtDate(f.emptyDate)} <span className="muted">({Math.floor(f.daysLeft!)} Tage)</span></> : '–'}</dd>
+                <dt>Bestellen bis</dt><dd className={f.needsOrderNow ? 'warn-text' : ''}>{f.orderByDate ? (f.needsOrderNow ? 'jetzt' : fmtDate(f.orderByDate)) : '–'}</dd>
+              </dl>
+            </div>
+          )
+        })}
+      </div>
       {convey && <ConveySheet ctx={ctx} mix={convey} onClose={() => setConvey(null)} />}
-      <p className="hint">Antippen: Silo → Lieferungen, Mischer → {inMix > 0 ? 'fördern' : 'neue Mischung'}. Fütterungssilos: Inhalt aus den Förderungen minus berechnetem Verbrauch{fl.alt.emptyAt ? `; Alter Stall leer ca. ${fmtWhen(fl.alt.emptyAt)}` : ''}{fl.neu.emptyAt ? `, Neuer Stall ca. ${fmtWhen(fl.neu.emptyAt)}` : ''}. Die Tenne wird per Mehlkarre aus dem Mischer versorgt. Gefördert heute: Alter Stall {kgText(fedToday('feed_alt_kg'))}, Neuer Stall {kgText(fedToday('feed_neu_kg'))}{tenneToday ? `, Tenne ${kgText(tenneToday)}` : ''}.</p>
+      <p className="hint">Prognose nach Ferkelwachstum, abgeglichen mit dem tatsächlichen Verbrauch. Antippen: Silo → Lieferungen, Mischer → {inMix > 0 ? 'fördern' : 'neue Mischung'}. Fütterungssilos: Inhalt aus den Förderungen minus berechnetem Verbrauch{fl.alt.emptyAt ? `; Alter Stall leer ca. ${fmtWhen(fl.alt.emptyAt)}` : ''}{fl.neu.emptyAt ? `, Neuer Stall ca. ${fmtWhen(fl.neu.emptyAt)}` : ''}. Die Tenne wird per Mehlkarre aus dem Mischer versorgt. Gefördert heute: Alter Stall {kgText(fedToday('feed_alt_kg'))}, Neuer Stall {kgText(fedToday('feed_neu_kg'))}{tenneToday ? `, Tenne ${kgText(tenneToday)}` : ''}.</p>
     </section>
   )
 }

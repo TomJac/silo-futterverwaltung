@@ -7,7 +7,7 @@ import { openTasks } from './Tasks'
 import Plant from './Plant'
 
 export default function Dashboard({ ctx }: { ctx: Ctx }) {
-  const { data, windowDays } = ctx
+  const { data } = ctx
   const recent = [...data.mixes].sort(byNewest).slice(0, 5)
   const siloName = (id: string) => data.silos.find((s) => s.id === id)?.name ?? '?'
   return (
@@ -20,33 +20,6 @@ export default function Dashboard({ ctx }: { ctx: Ctx }) {
         </div>
       </div>
       <Plant ctx={ctx} />
-      <div className="grid">
-        {data.silos.map((s) => {
-          const f = ctx.forecasts[s.id]
-          const ratio = s.capacity_kg > 0 ? Math.min(1, f.stockKg / s.capacity_kg) : 0
-          const level = ratio < 0.25 ? 'low' : ratio < 0.5 ? 'mid' : 'ok'
-          return (
-            <section key={s.id} className="card silo">
-              <div className="silo-head">
-                <div><h2>{s.name}</h2>{s.feed_type && <div className="muted">{s.feed_type}</div>}</div>
-                {f.needsOrderNow && <span className="badge warn">Bestellen</span>}
-              </div>
-              <div className="silo-body">
-                <div className={`tank ${level}`}><div className="fill" style={{ height: `${ratio * 100}%` }} /><span>{Math.round(ratio * 100)} %</span></div>
-                <dl>
-                  <dt>Bestand</dt><dd><strong>{kgText(f.stockKg)}</strong> von {kgText(s.capacity_kg)}</dd>
-                  <dt>{f.method === 'wachstum' ? 'Bedarf/Tag' : 'Verbrauch/Tag'}</dt><dd>{f.avgDailyKg ? kgText(f.avgDailyKg) : '–'}</dd>
-                  <dt>Leer am</dt><dd className="big">{f.emptyDate ? <>{fmtDate(f.emptyDate)} <span className="muted">({Math.floor(f.daysLeft!)} Tage)</span></> : '–'}</dd>
-                  <dt>Bestellen bis</dt><dd className={f.needsOrderNow ? 'warn-text' : ''}>{f.orderByDate ? (f.needsOrderNow ? 'jetzt' : fmtDate(f.orderByDate)) : '–'}</dd>
-                </dl>
-              </div>
-              <p className="hint">{f.method === 'wachstum'
-                ? 'Prognose nach Ferkelwachstum, abgeglichen mit dem tatsächlichen Verbrauch'
-                : `Prognose aus dem Ø-Verbrauch der letzten ${windowDays} Tage`}</p>
-            </section>
-          )
-        })}
-      </div>
       {data.batches.length > 0 && (
         <div className="grid">
           {BATCH_STABLES.map((st) => {
