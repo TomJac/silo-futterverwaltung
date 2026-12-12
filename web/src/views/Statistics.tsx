@@ -1,0 +1,87 @@
+import { useMemo, useState } from 'react'
+import { Bar, BarChart, CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import type { Ctx } from '../App'
+import { dailyPerStable, forecast, kgText, stockAt } from '../domain'
+import { fmtDate } from './ui'
+
+const COLORS = { alt: '#a0672b', neu: '#2b7a8a' }
+const SILO_COLORS = ['#2f5d3a', '#c48a1b', '#6a4c93']
+const DAY = 86_400_000
+
+export default function Statistics({ ctx }: { ctx: Ctx }) {
+  const { data, windowDays } = ctx
+  const [days, setDays] = useState(14)
+  const daily = useMemo(() => dailyPerStable(data, days), [data, days])
+  const sumAlt = daily.reduce((s, r) => s + r.alt, 0)
+  const sumNeu = daily.reduce((s, r) => s + r.neu, 0)
+
+  // Bestandsverlauf (Vergangenheit) und Prognose bis leer (max. 60 Tage)
+  const stockSeries = useMemo(() => {
+    const now = Date.now()
+    const fc = Object.fromEntries(data.silos.map((s) => [s.id, forecast(s, data, windowDays, now)]))
+    const horizon = Math.min(60, Math.max(7, ...data.silos.map((s) => Math.ceil(fc[s.id].daysLeft ?? 7) + 1)))
+    const rows: Record<string, number | string | null>[] = []
+    for (let i = -days; i <= horizon; i++) {
+      const t = now + i * DAY
+      const row: Record<string, number | string | null> = { label: fmtDate(new Date(t)).slice(0, 6) }
+      for (const s of data.silos) {
+        if (i <= 0) row[s.name] = Math.round(stockAt(s.id, data, t))
+        if (i >= 0) row[`${s.name} (Prognose)`] = fc[s.id].avgDailyKg > 0 ? Math.max(0, Math.round(fc[s.id].stockKg - fc[s.id].avgDailyKg * i)) : null
+      }
+      rows.push(row)
+    }
+    return rows
+  }, [data, days, windowDays])
+
+  return (
+    <>
+      <div className="page-head">
+        <h1>Statistik</h1>
+        <div className="segmented">
+          {[7, 14, 30, 90].map((d) => <button key={d} className={d === days ? 'active' : ''} onClick={() => setDays(d)}>{d} Tage</button>)}
+        </div>
+      </div>
+      <div className="grid">
+        <section className="card kpi"><div className="muted">Alter Stall</div><div className="kpi-value">{kgText(sumAlt)}</div><div className="small">Ø {kgText(sumAlt / days)} pro Tag</div></section>
+        <section className="card kpi"><div className="muted">Neuer Stall</div><div className="kpi-value">{kgText(sumNeu)}</div><div className="small">Ø {kgText(sumNeu / days)} pro Tag</div></section>
+      </div>
+      <section className="card">
+        <h2>Fütterung pro Tag</h2>
+        <div className="chart">
+          <ResponsiveContainer width="100%" height={260}>
+            <BarChart data={daily} margin={{ left: 0, right: 8 }}>
+              <CartesianGrid strokeDasharray="3 3" vertical={false} />
+              <XAxis dataKey="label" fontSize={12} />
+              <YAxis fontSize={12} tickFormatter={axisKg} width={44} />
+              <Tooltip formatter={(v) => kgText(Number(v))} />
+              <Legend />
+              <Bar dataKey="alt" name="Alter Stall" stackId="s" fill={COLORS.alt} />
+              <Bar dataKey="neu" name="Neuer Stall" stackId="s" fill={COLORS.neu} radius={[3, 3, 0, 0]} />
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
+      </section>
+      <section className="card">
+        <h2>Silobestand und Prognose</h2>
+        <div className="chart">
+          <ResponsiveContainer width="100%" height={280}>
+            <LineChart data={stockSeries} margin={{ left: 0, right: 8 }}>
+              <CartesianGrid strokeDasharray="3 3" vertical={false} />
+              <XAxis dataKey="label" fontSize={12} minTickGap={24} />
+              <YAxis fontSize={12} tickFormatter={axisKg} width={44} />
+              <Tooltip formatter={(v) => kgText(Number(v))} />
+              <Legend />
+              {data.silos.flatMap((s, i) => [
+                <Line key={s.id} dataKey={s.name} stroke={SILO_COLORS[i % 3]} strokeWidth={2} dot={false} connectNulls={false} />,
+                <Line key={s.id + 'p'} dataKey={`${s.name} (Prognose)`} stroke={SILO_COLORS[i % 3]} strokeWidth={2} strokeDasharray="6 4" dot={false} legendType="none" />,
+              ])}
+            </LineChart>
+          </ResponsiveContainer>
+        </div>
+        <p className="hint">Gestrichelt: Prognose aus dem Ø-Verbrauch der letzten {windowDays} Tage.</p>
+      </section>
+    </>
+  )
+}
+
+const axisKg = (v: number) => (v >= 1000 ? `${(v / 1000).toLocaleString('de-DE', { maximumFractionDigits: 1 })} t` : v.toLocaleString('de-DE'))

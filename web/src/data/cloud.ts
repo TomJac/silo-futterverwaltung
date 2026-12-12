@@ -1,0 +1,98 @@
+import { createClient, type SupabaseClient } from '@supabase/supabase-js'
+import type { FarmData } from '../types'
+import { uid, type Api, type Member } from './api'
+
+const url = import.meta.env.VITE_SUPABASE_URL as string | undefined
+const key = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined
+export const cloudConfigured = Boolean(url && key)
+export const supabase: SupabaseClient | null = cloudConfigured ? createClient(url!, key!) : null
+
+// Supabase liefert max. 1000 Zeilen pro Abfrage, daher seitenweise laden.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function fetchAll<T>(q: () => any): Promise<T[]> {
+  const rows: T[] = []
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await q().range(from, from + 999)
+    if (error) throw error
+    rows.push(...data)
+    if (data.length < 1000) return rows
+  }
+}
+
+const num = <T extends Record<string, unknown>>(row: T, keys: (keyof T)[]) => {
+  for (const k of keys) (row as Record<string, unknown>)[k as string] = Number(row[k] ?? 0)
+  return row
+}
+
+export async function myFarm(): Promise<{ farmId: string; displayName: string } | null> {
+  const { data } = await supabase!.from('farm_members').select('farm_id, display_name').limit(1).maybeSingle()
+  return data ? { farmId: data.farm_id, displayName: data.display_name } : null
+}
+
+export function createCloudApi(farmId: string, userName: string): Api {
+  const db = supabase!
+  const check = ({ error }: { error: unknown }) => { if (error) throw error }
+  return {
+    mode: 'cloud',
+    userName,
+    async load(): Promise<FarmData> {
+      const [silos, deliveries, mixes, corrections] = await Promise.all([
+        fetchAll<any>(() => db.from('silos').select('*').eq('farm_id', farmId).order('sort_index')),
+        fetchAll<any>(() => db.from('deliveries').select('*').eq('farm_id', farmId).order('delivered_at')),
+        fetchAll<any>(() => db.from('mixes').select('*').eq('farm_id', farmId).order('mixed_at')),
+        fetchAll<any>(() => db.from('stock_corrections').select('*').eq('farm_id', farmId).order('measured_at')),
+      ])
+      return {
+        silos: silos.map((s) => num(s, ['capacity_kg', 'reorder_threshold_kg', 'lead_time_days', 'sort_index'])),
+        deliveries: deliveries.map((d) => num(d, ['amount_kg'])),
+        mixes: mixes.map((m) => num(m, ['feed_alt_kg', 'feed_neu_kg'])),
+        corrections: corrections.map((c) => num(c, ['measured_kg'])),
+      }
+    },
+    subscribe(cb) {
+      let timer: number | undefined
+      const ping = () => { clearTimeout(timer); timer = window.setTimeout(cb, 300) }
+      const ch = db.channel('farm-' + farmId)
+      for (const table of ['silos', 'deliveries', 'mixes', 'stock_corrections'])
+        ch.on('postgres_changes', { event: '*', schema: 'public', table, filter: `farm_id=eq.${farmId}` }, ping)
+      ch.subscribe()
+      return () => { db.removeChannel(ch) }
+    },
+    async updateSilo(s) {
+      check(await db.from('silos').update({ name: s.name, capacity_kg: s.capacity_kg, reorder_threshold_kg: s.reorder_threshold_kg,
+        lead_time_days: s.lead_time_days, feed_type: s.feed_type }).eq('id', s.id))
+    },
+    async addDelivery(d, scan) {
+      const id = uid()
+      let scan_path: string | null = null
+      if (scan) {
+        scan_path = `${farmId}/${id}.jpg`
+        check(await db.storage.from('delivery-notes').upload(scan_path, scan, { contentType: 'image/jpeg' }))
+      }
+      check(await db.from('deliveries').insert({ ...d, id, scan_path, farm_id: farmId }))
+    },
+    async deleteDelivery(id) { check(await db.from('deliveries').delete().eq('id', id)) },
+    async addMix(m) { check(await db.from('mixes').insert({ ...m, farm_id: farmId })) },
+    async deleteMix(id) { check(await db.from('mixes').delete().eq('id', id)) },
+    async addCorrection(c) { check(await db.from('stock_corrections').insert({ ...c, farm_id: farmId })) },
+    async scanUrl(path) {
+      const { data } = await db.storage.from('delivery-notes').createSignedUrl(path, 3600)
+      return data?.signedUrl ?? null
+    },
+    async farmInfo() {
+      const [{ data: farm }, { data: members }, { data: user }] = await Promise.all([
+        db.from('farms').select('name, invite_code').eq('id', farmId).single(),
+        db.from('farm_members').select('user_id, display_name, role').eq('farm_id', farmId),
+        db.auth.getUser(),
+      ])
+      const list = (members ?? []) as Member[]
+      return { name: farm?.name ?? '', invite_code: farm?.invite_code ?? '', members: list,
+               isOwner: list.some((m) => m.user_id === user.user?.id && m.role === 'owner') }
+    },
+    async savePushSubscription(sub) {
+      check(await db.from('push_subscriptions').upsert({ endpoint: sub.endpoint, farm_id: farmId,
+        p256dh: sub.keys?.p256dh, auth: sub.keys?.auth }))
+    },
+    async signOut() { await db.auth.signOut() },
+  }
+}

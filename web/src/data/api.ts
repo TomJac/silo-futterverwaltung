@@ -1,0 +1,29 @@
+import type { Delivery, FarmData, Mix, Silo, StockCorrection } from '../types'
+
+export type NewDelivery = Omit<Delivery, 'id' | 'scan_path' | 'created_at'>
+export type NewMix = Omit<Mix, 'id' | 'created_at'>
+export type NewCorrection = Omit<StockCorrection, 'id'>
+
+export interface Member { user_id: string; display_name: string; role: 'owner' | 'member' }
+
+/** Gemeinsame Schnittstelle für Demo-Modus (Browser-Speicher) und Supabase. */
+export interface Api {
+  mode: 'demo' | 'cloud'
+  userName: string
+  load(): Promise<FarmData>
+  /** Ruft `cb` auf, wenn andere Geräte etwas geändert haben. Gibt eine Abmeldefunktion zurück. */
+  subscribe(cb: () => void): () => void
+  updateSilo(silo: Silo): Promise<void>
+  addDelivery(d: NewDelivery, scan?: Blob): Promise<void>
+  deleteDelivery(id: string): Promise<void>
+  addMix(m: NewMix): Promise<void>
+  deleteMix(id: string): Promise<void>
+  addCorrection(c: NewCorrection): Promise<void>
+  scanUrl(path: string): Promise<string | null>
+  // Mehrbenutzer (nur Cloud)
+  farmInfo?(): Promise<{ name: string; invite_code: string; members: Member[]; isOwner: boolean }>
+  savePushSubscription?(sub: PushSubscriptionJSON): Promise<void>
+  signOut?(): Promise<void>
+}
+
+export const uid = () => crypto.randomUUID()

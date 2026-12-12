@@ -1,0 +1,89 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import type { Api } from './data/api'
+import type { FarmData } from './types'
+import { forecast } from './domain'
+import { checkLocalReminder } from './reminders'
+import Dashboard from './views/Dashboard'
+import Deliveries from './views/Deliveries'
+import Mixes from './views/Mixes'
+import Statistics from './views/Statistics'
+import Settings from './views/Settings'
+
+export type Tab = 'overview' | 'mixes' | 'deliveries' | 'stats' | 'settings'
+const TABS: { id: Tab; title: string; icon: string }[] = [
+  { id: 'overview', title: 'Übersicht', icon: '◉' },
+  { id: 'mixes', title: 'Mischungen', icon: '⇄' },
+  { id: 'deliveries', title: 'Lieferungen', icon: '▤' },
+  { id: 'stats', title: 'Statistik', icon: '▥' },
+  { id: 'settings', title: 'Einstellungen', icon: '⚙' },
+]
+
+export interface Ctx {
+  api: Api
+  data: FarmData
+  reload: () => Promise<void>
+  windowDays: number
+  setWindowDays: (n: number) => void
+  go: (t: Tab, action?: 'new') => void
+  action: 'new' | null
+  clearAction: () => void
+  onLeaveDemo?: () => void
+}
+
+export default function App({ api, onLeaveDemo }: { api: Api; onLeaveDemo?: () => void }) {
+  const [data, setData] = useState<FarmData | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [tab, setTab] = useState<Tab>('overview')
+  const [action, setAction] = useState<'new' | null>(null)
+  const [windowDays, setWindowDaysState] = useState(Number(localStorage.getItem('silo-window-days') ?? 14))
+  const setWindowDays = (n: number) => { localStorage.setItem('silo-window-days', String(n)); setWindowDaysState(n) }
+
+  const reload = useCallback(async () => {
+    try { setData(await api.load()); setError(null) } catch (e) { setError(String((e as Error).message ?? e)) }
+  }, [api])
+
+  useEffect(() => { reload(); return api.subscribe(reload) }, [api, reload])
+  useEffect(() => {
+    const onVisible = () => { if (document.visibilityState === 'visible') reload() }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => document.removeEventListener('visibilitychange', onVisible)
+  }, [reload])
+
+  const orderAlerts = useMemo(() => (data
+    ? data.silos.map((s) => ({ silo: s, f: forecast(s, data, windowDays) })).filter((x) => x.f.needsOrderNow)
+    : []), [data, windowDays])
+
+  useEffect(() => { if (data) checkLocalReminder(orderAlerts) }, [data, orderAlerts])
+
+  if (!data) return <div className="centered"><p className="muted">{error ? `Fehler beim Laden: ${error}` : 'Lädt …'}</p></div>
+
+  const ctx: Ctx = { api, data, reload, windowDays, setWindowDays, action, clearAction: () => setAction(null), onLeaveDemo,
+    go: (t, a) => { setTab(t); setAction(a ?? null) } }
+
+  return (
+    <div className="app">
+      <nav className="tabs">
+        <div className="brand">Silo</div>
+        {TABS.map((t) => (
+          <button key={t.id} className={tab === t.id ? 'active' : ''} onClick={() => { setTab(t.id); setAction(null) }}>
+            <span className="icon" aria-hidden>{t.icon}</span><span>{t.title}</span>
+          </button>
+        ))}
+      </nav>
+      <main>
+        {api.mode === 'demo' && <div className="demo-bar">Demo-Modus · Daten nur in diesem Browser</div>}
+        {error && <div className="notice">Verbindungsproblem: {error}</div>}
+        {orderAlerts.length > 0 && tab !== 'settings' && (
+          <div className="alert">
+            <strong>Futter bestellen:</strong> {orderAlerts.map((a) => a.silo.name).join(', ')}
+          </div>
+        )}
+        {tab === 'overview' && <Dashboard ctx={ctx} />}
+        {tab === 'mixes' && <Mixes ctx={ctx} />}
+        {tab === 'deliveries' && <Deliveries ctx={ctx} />}
+        {tab === 'stats' && <Statistics ctx={ctx} />}
+        {tab === 'settings' && <Settings ctx={ctx} />}
+      </main>
+    </div>
+  )
+}

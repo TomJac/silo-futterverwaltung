@@ -1,0 +1,160 @@
+import { useEffect, useState } from 'react'
+import type { Ctx } from '../App'
+import type { Additive, Mix } from '../types'
+import { kgText, stockAt } from '../domain'
+import { Empty, NumberField, Sheet, fmtDate, localInput } from './ui'
+
+export function MixRow({ mix, siloName }: { mix: Mix; siloName: (id: string) => string }) {
+  const total = mix.components.reduce((s, c) => s + c.kg, 0)
+  const feeds = [mix.feed_alt_kg > 0 && `Alter Stall ${kgText(mix.feed_alt_kg)}`, mix.feed_neu_kg > 0 && `Neuer Stall ${kgText(mix.feed_neu_kg)}`].filter(Boolean)
+  return (
+    <div className="row">
+      <div>
+        <div className="row-title">{fmtDate(mix.mixed_at, true)}</div>
+        <div>{mix.components.map((c) => `${siloName(c.silo_id)} ${kgText(c.kg)}`).join(' + ')}</div>
+        <div className="muted small">
+          {feeds.join(' · ')}
+          {mix.additives.length > 0 && ` · Zusatz: ${mix.additives.map((a) => `${a.name} ${a.amount.toLocaleString('de-DE')} ${a.unit}`).join(', ')}`}
+          {` · ${mix.created_by}`}
+        </div>
+      </div>
+      <strong>{kgText(total)}</strong>
+    </div>
+  )
+}
+
+export default function Mixes({ ctx }: { ctx: Ctx }) {
+  const { data, api, reload } = ctx
+  const [showNew, setShowNew] = useState(ctx.action === 'new')
+  const [detail, setDetail] = useState<Mix | null>(null)
+  useEffect(() => { if (ctx.action === 'new') { setShowNew(true); ctx.clearAction() } }, [ctx])
+  const siloName = (id: string) => data.silos.find((s) => s.id === id)?.name ?? '?'
+  const mixes = [...data.mixes].sort((a, b) => b.mixed_at.localeCompare(a.mixed_at))
+
+  return (
+    <>
+      <div className="page-head">
+        <h1>Mischprotokoll</h1>
+        <div className="actions">
+          <button onClick={() => exportCsv(mixes, siloName)} disabled={!mixes.length}>CSV-Export</button>
+          <button className="primary" onClick={() => setShowNew(true)}>+ Neue Mischung</button>
+        </div>
+      </div>
+      <section className="card">
+        {mixes.length === 0 ? <Empty>Noch keine Mischungen erfasst.</Empty> : (
+          <ul className="list">
+            {mixes.map((m) => <li key={m.id}><button className="row-btn" onClick={() => setDetail(m)}><MixRow mix={m} siloName={siloName} /></button></li>)}
+          </ul>
+        )}
+      </section>
+      {showNew && <MixForm ctx={ctx} onClose={() => setShowNew(false)} />}
+      {detail && (
+        <Sheet title="Mischung" onClose={() => setDetail(null)} footer={
+          <button className="danger" onClick={async () => { if (confirmDelete()) { await api.deleteMix(detail.id); setDetail(null); reload() } }}>Mischung löschen</button>
+        }>
+          <dl className="details">
+            <dt>Zeitpunkt</dt><dd>{fmtDate(detail.mixed_at, true)}</dd>
+            <dt>Erfasst von</dt><dd>{detail.created_by}</dd>
+            {detail.components.map((c) => <Fragment2 key={c.silo_id} k={siloName(c.silo_id)} v={kgText(c.kg)} />)}
+            <dt>Alter Stall</dt><dd>{kgText(detail.feed_alt_kg)}</dd>
+            <dt>Neuer Stall</dt><dd>{kgText(detail.feed_neu_kg)}</dd>
+            {detail.additives.map((a, i) => <Fragment2 key={i} k={`Zusatz: ${a.name}`} v={`${a.amount.toLocaleString('de-DE')} ${a.unit}${a.batch ? ` · Charge ${a.batch}` : ''}`} />)}
+            {detail.note && <><dt>Notiz</dt><dd>{detail.note}</dd></>}
+          </dl>
+        </Sheet>
+      )}
+    </>
+  )
+}
+
+const Fragment2 = ({ k, v }: { k: string; v: string }) => <><dt>{k}</dt><dd>{v}</dd></>
+// window.confirm ist auf iPhone/iPad als Web-App zuverlässig verfügbar.
+const confirmDelete = () => window.confirm('Wirklich löschen?')
+
+function MixForm({ ctx, onClose }: { ctx: Ctx; onClose: () => void }) {
+  const { data, api, reload } = ctx
+  const [when, setWhen] = useState(localInput())
+  const [amounts, setAmounts] = useState<Record<string, number | null>>({})
+  const [additives, setAdditives] = useState<(Omit<Additive, 'amount'> & { amount: number | null })[]>([])
+  const [alt, setAlt] = useState<number | null>(null)
+  const [neu, setNeu] = useState<number | null>(null)
+  const [note, setNote] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState<string | null>(null)
+
+  const total = Object.values(amounts).reduce<number>((s, v) => s + (v ?? 0), 0)
+  const fed = (alt ?? 0) + (neu ?? 0)
+  const valid = total > 0 && fed > 0
+
+  const save = async () => {
+    setBusy(true); setErr(null)
+    try {
+      await api.addMix({
+        mixed_at: new Date(when).toISOString(),
+        components: data.silos.filter((s) => (amounts[s.id] ?? 0) > 0).map((s) => ({ silo_id: s.id, kg: amounts[s.id]! })),
+        additives: additives.filter((a) => a.name.trim()).map((a) => ({ name: a.name.trim(), amount: a.amount ?? 0, unit: a.unit, ...(a.batch ? { batch: a.batch } : {}) })),
+        feed_alt_kg: alt ?? 0, feed_neu_kg: neu ?? 0,
+        note: note.trim() || null, created_by: api.userName,
+      })
+      await reload(); onClose()
+    } catch (e) { setErr(String((e as Error).message ?? e)); setBusy(false) }
+  }
+
+  return (
+    <Sheet title="Neue Mischung" onClose={onClose} footer={<button className="primary wide" disabled={!valid || busy} onClick={save}>{busy ? 'Speichert …' : 'Mischung speichern'}</button>}>
+      <label>Zeitpunkt<input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} /></label>
+
+      <h3>Entnahme in den Mischer</h3>
+      <p className="hint">Gewicht laut Mischerwaage. Bei Mischungen aus beiden Silos beide Werte eintragen.</p>
+      {data.silos.map((s) => (
+        <div key={s.id} className="form-row">
+          <div><div>{s.name}</div><div className="muted small">Bestand {kgText(stockAt(s.id, data))}</div></div>
+          <NumberField value={amounts[s.id] ?? null} onChange={(v) => setAmounts({ ...amounts, [s.id]: v })} label={`Menge ${s.name}`} />
+        </div>
+      ))}
+      <div className="form-row total"><span>Gesamt</span><strong>{kgText(total)}</strong></div>
+
+      <h3>Zusatzstoffe <span className="muted small">(optional)</span></h3>
+      {additives.map((a, i) => {
+        const upd = (p: Partial<typeof a>) => setAdditives(additives.map((x, j) => (j === i ? { ...x, ...p } : x)))
+        return (
+          <div key={i} className="additive">
+            <input placeholder="Bezeichnung" value={a.name} onChange={(e) => upd({ name: e.target.value })} />
+            <NumberField value={a.amount} onChange={(v) => upd({ amount: v })} unit="" />
+            <select value={a.unit} onChange={(e) => upd({ unit: e.target.value })}>{['kg', 'g', 'l', 'ml'].map((u) => <option key={u}>{u}</option>)}</select>
+            <input placeholder="Charge" value={a.batch ?? ''} onChange={(e) => upd({ batch: e.target.value })} />
+            <button className="link danger-text" aria-label="Entfernen" onClick={() => setAdditives(additives.filter((_, j) => j !== i))}>✕</button>
+          </div>
+        )
+      })}
+      <button onClick={() => setAdditives([...additives, { name: '', amount: null, unit: 'kg', batch: '' }])}>+ Zusatzstoff</button>
+
+      <h3>Fütterung</h3>
+      <div className="form-row"><span>Alter Stall</span><NumberField value={alt} onChange={setAlt} label="Alter Stall" /></div>
+      <div className="form-row"><span>Neuer Stall</span><NumberField value={neu} onChange={setNeu} label="Neuer Stall" /></div>
+      <div className="quick">
+        <button onClick={() => { setAlt(total || null); setNeu(null) }}>Alles Alter Stall</button>
+        <button onClick={() => { setNeu(total || null); setAlt(null) }}>Alles Neuer Stall</button>
+        <button onClick={() => { const h = Math.round(total / 2); setAlt(h || null); setNeu(total - h || null) }}>Halb/Halb</button>
+      </div>
+      {fed > 0 && Math.abs(fed - total) > 1 && <p className="warn-text small">Gefüttert {kgText(fed)}, gemischt {kgText(total)}.</p>}
+
+      <label>Notiz<textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} /></label>
+      {err && <p className="notice">{err}</p>}
+    </Sheet>
+  )
+}
+
+function exportCsv(mixes: Mix[], siloName: (id: string) => string) {
+  const rows = [['Zeitpunkt', 'Entnahme', 'Gesamt kg', 'Alter Stall kg', 'Neuer Stall kg', 'Zusatzstoffe', 'Erfasst von', 'Notiz']]
+  for (const m of mixes) {
+    rows.push([fmtDate(m.mixed_at, true), m.components.map((c) => `${siloName(c.silo_id)} ${c.kg}`).join(' + '),
+      String(m.components.reduce((s, c) => s + c.kg, 0)), String(m.feed_alt_kg), String(m.feed_neu_kg),
+      m.additives.map((a) => `${a.name} ${a.amount} ${a.unit}${a.batch ? ` Charge ${a.batch}` : ''}`).join('; '), m.created_by, m.note ?? ''])
+  }
+  const csv = '﻿' + rows.map((r) => r.map((c) => `"${c.replace(/"/g, '""')}"`).join(';')).join('\n')
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }))
+  a.download = `mischprotokoll-${new Date().toISOString().slice(0, 10)}.csv`
+  a.click()
+}
