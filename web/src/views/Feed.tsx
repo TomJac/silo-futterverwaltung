@@ -3,10 +3,11 @@ import { isDeliveryAction, type Ctx } from '../App'
 import Plant from './Plant'
 import Mixes from './Mixes'
 import Deliveries from './Deliveries'
+import { WithdrawalLog } from './Withdrawals'
 
 /** Futter: Schema der Anlage, Mischprotokoll und Lieferungen auf einer Seite. */
 export default function Feed({ ctx }: { ctx: Ctx }) {
-  const [view, setView] = useState<'mixes' | 'deliveries'>(isDeliveryAction(ctx.action) ? 'deliveries' : 'mixes')
+  const [view, setView] = useState<'mixes' | 'deliveries' | 'withdrawals'>(isDeliveryAction(ctx.action) ? 'deliveries' : 'mixes')
   useEffect(() => { if (isDeliveryAction(ctx.action)) setView('deliveries'); else if (ctx.action === 'new-mix') setView('mixes') }, [ctx.action])
   const go = (v: 'mixes' | 'deliveries', action: 'new-mix' | 'new-delivery') => { setView(v); ctx.go('feed', action) }
   return (
@@ -22,8 +23,11 @@ export default function Feed({ ctx }: { ctx: Ctx }) {
       <div className="segmented feed-switch">
         <button className={view === 'mixes' ? 'active' : ''} onClick={() => setView('mixes')}>Mischungen</button>
         <button className={view === 'deliveries' ? 'active' : ''} onClick={() => setView('deliveries')}>Lieferungen</button>
+        <button className={view === 'withdrawals' ? 'active' : ''} onClick={() => setView('withdrawals')}>Entnahmen</button>
       </div>
-      {view === 'mixes' ? <Mixes ctx={ctx} /> : <Deliveries ctx={ctx} />}
+      {view === 'mixes' && <Mixes ctx={ctx} />}
+      {view === 'deliveries' && <Deliveries ctx={ctx} />}
+      {view === 'withdrawals' && <WithdrawalLog ctx={ctx} />}
     </>
   )
 }

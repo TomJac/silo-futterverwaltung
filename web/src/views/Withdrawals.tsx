@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type { Ctx } from '../App'
 import type { Silo } from '../types'
 import { kgText } from '../domain'
+import { Empty, MoreButton, fmtDate } from './ui'
 
 const pad = (n: number) => String(n).padStart(2, '0')
 const dayKey = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
@@ -49,5 +50,45 @@ export function Withdrawals({ ctx, silos }: { ctx: Ctx; silos: Silo[] }) {
         </tfoot>
       </table>
     </div>
+  )
+}
+
+/** Protokoll: jede Entnahme aus Außen- oder Innensilo (aus den Mischungen), neueste zuerst */
+export function WithdrawalLog({ ctx }: { ctx: Ctx }) {
+  const { data } = ctx
+  const [silo, setSilo] = useState<string | 'alle'>('alle')
+  const [all, setAll] = useState(false)
+  const name = (id: string) => data.silos.find((s) => s.id === id)?.name ?? '?'
+  const rows = data.mixes
+    .flatMap((m) => m.components.filter((c) => c.kg > 0).map((c) => ({ key: m.id + c.silo_id, at: m.mixed_at, silo: c.silo_id, kg: c.kg, by: m.created_by, step: m.plan_step })))
+    .filter((r) => silo === 'alle' || r.silo === silo)
+    .sort((a, b) => b.at.localeCompare(a.at))
+  const shown = all ? rows : rows.slice(0, 10)
+  return (
+    <>
+      <div className="page-head small-head">
+        <h2 style={{ margin: 0 }}>Entnahmeprotokoll</h2>
+        <div className="segmented">
+          <button className={silo === 'alle' ? 'active' : ''} onClick={() => setSilo('alle')}>Alle</button>
+          {data.silos.map((s) => <button key={s.id} className={silo === s.id ? 'active' : ''} onClick={() => setSilo(s.id)}>{s.name}</button>)}
+        </div>
+      </div>
+      <section className="card">
+        {rows.length === 0 ? <Empty>Noch keine Entnahmen.</Empty> : (<>
+          <ul className="list">
+            {shown.map((r) => (
+              <li key={r.key} className="row">
+                <div>
+                  <div className="row-title">{name(r.silo)}</div>
+                  <div className="muted small">{fmtDate(r.at, true)}{r.step ? ` · ${r.step}` : ''} · {r.by}</div>
+                </div>
+                <strong>{kgText(r.kg)}</strong>
+              </li>
+            ))}
+          </ul>
+          <MoreButton total={rows.length} shown={10} all={all} onToggle={() => setAll(!all)} />
+        </>)}
+      </section>
+    </>
   )
 }
