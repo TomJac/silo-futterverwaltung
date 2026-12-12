@@ -1,6 +1,7 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import type { FarmData } from '../types'
 import { uid, type Api, type Member } from './api'
+import { DEFAULT_GROWTH } from '../domain'
 
 const url = import.meta.env.VITE_SUPABASE_URL as string | undefined
 const key = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined
@@ -36,24 +37,28 @@ export function createCloudApi(farmId: string, userName: string): Api {
     mode: 'cloud',
     userName,
     async load(): Promise<FarmData> {
-      const [silos, deliveries, mixes, corrections] = await Promise.all([
+      const [silos, deliveries, mixes, corrections, batches, farm] = await Promise.all([
         fetchAll<any>(() => db.from('silos').select('*').eq('farm_id', farmId).order('sort_index')),
         fetchAll<any>(() => db.from('deliveries').select('*').eq('farm_id', farmId).order('delivered_at')),
         fetchAll<any>(() => db.from('mixes').select('*').eq('farm_id', farmId).order('mixed_at')),
         fetchAll<any>(() => db.from('stock_corrections').select('*').eq('farm_id', farmId).order('measured_at')),
+        fetchAll<any>(() => db.from('batches').select('*').eq('farm_id', farmId).order('start_date')),
+        db.from('farms').select('growth').eq('id', farmId).single(),
       ])
       return {
         silos: silos.map((s) => num(s, ['capacity_kg', 'reorder_threshold_kg', 'lead_time_days', 'sort_index'])),
         deliveries: deliveries.map((d) => num(d, ['amount_kg'])),
         mixes: mixes.map((m) => num(m, ['feed_alt_kg', 'feed_neu_kg'])),
         corrections: corrections.map((c) => num(c, ['measured_kg'])),
+        batches: batches.map((b) => num(b, ['animal_count'])),
+        growth: farm.data?.growth ?? structuredClone(DEFAULT_GROWTH),
       }
     },
     subscribe(cb) {
       let timer: number | undefined
       const ping = () => { clearTimeout(timer); timer = window.setTimeout(cb, 300) }
       const ch = db.channel('farm-' + farmId)
-      for (const table of ['silos', 'deliveries', 'mixes', 'stock_corrections'])
+      for (const table of ['silos', 'deliveries', 'mixes', 'stock_corrections', 'batches'])
         ch.on('postgres_changes', { event: '*', schema: 'public', table, filter: `farm_id=eq.${farmId}` }, ping)
       ch.subscribe()
       return () => { db.removeChannel(ch) }
@@ -75,6 +80,9 @@ export function createCloudApi(farmId: string, userName: string): Api {
     async addMix(m) { check(await db.from('mixes').insert({ ...m, farm_id: farmId })) },
     async deleteMix(id) { check(await db.from('mixes').delete().eq('id', id)) },
     async addCorrection(c) { check(await db.from('stock_corrections').insert({ ...c, farm_id: farmId })) },
+    async addBatch(b) { check(await db.from('batches').insert({ ...b, farm_id: farmId })) },
+    async deleteBatch(id) { check(await db.from('batches').delete().eq('id', id)) },
+    async updateGrowth(g) { check(await db.from('farms').update({ growth: g }).eq('id', farmId)) },
     async scanUrl(path) {
       const { data } = await db.storage.from('delivery-notes').createSignedUrl(path, 3600)
       return data?.signedUrl ?? null

@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Bar, BarChart, CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import type { Ctx } from '../App'
-import { dailyPerStable, forecast, kgText, stockAt } from '../domain'
+import { dailyPerStable, kgText, stockAt } from '../domain'
 import { fmtDate } from './ui'
 
 const COLORS = { alt: '#a0672b', neu: '#2b7a8a' }
@@ -18,20 +18,21 @@ export default function Statistics({ ctx }: { ctx: Ctx }) {
   // Bestandsverlauf (Vergangenheit) und Prognose bis leer (max. 60 Tage)
   const stockSeries = useMemo(() => {
     const now = Date.now()
-    const fc = Object.fromEntries(data.silos.map((s) => [s.id, forecast(s, data, windowDays, now)]))
-    const horizon = Math.min(60, Math.max(7, ...data.silos.map((s) => Math.ceil(fc[s.id].daysLeft ?? 7) + 1)))
+    const fc = ctx.forecasts
+    const horizon = Math.min(60, Math.max(7, ...data.silos.map((s) => fc[s.id].series.length - 1)))
     const rows: Record<string, number | string | null>[] = []
     for (let i = -days; i <= horizon; i++) {
       const t = now + i * DAY
       const row: Record<string, number | string | null> = { label: fmtDate(new Date(t)).slice(0, 6) }
       for (const s of data.silos) {
         if (i <= 0) row[s.name] = Math.round(stockAt(s.id, data, t))
-        if (i >= 0) row[`${s.name} (Prognose)`] = fc[s.id].avgDailyKg > 0 ? Math.max(0, Math.round(fc[s.id].stockKg - fc[s.id].avgDailyKg * i)) : null
+        if (i === 0) row[`${s.name} (Prognose)`] = Math.round(fc[s.id].stockKg)
+        else if (i > 0) { const p = fc[s.id].series[i]; row[`${s.name} (Prognose)`] = p ? Math.round(p.stockKg) : null }
       }
       rows.push(row)
     }
     return rows
-  }, [data, days, windowDays])
+  }, [data, days, ctx.forecasts])
 
   return (
     <>
@@ -78,7 +79,7 @@ export default function Statistics({ ctx }: { ctx: Ctx }) {
             </LineChart>
           </ResponsiveContainer>
         </div>
-        <p className="hint">Gestrichelt: Prognose aus dem Ø-Verbrauch der letzten {windowDays} Tage.</p>
+        <p className="hint">Gestrichelt: Prognose {data.batches.length ? 'nach Ferkelwachstum' : `aus dem Ø-Verbrauch der letzten ${windowDays} Tage`}.</p>
       </section>
     </>
   )

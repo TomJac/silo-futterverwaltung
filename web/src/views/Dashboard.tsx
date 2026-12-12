@@ -1,5 +1,6 @@
 import type { Ctx } from '../App'
-import { forecast, kgText } from '../domain'
+import { activeBatch, kgText } from '../domain'
+import { STABLES } from '../types'
 import { fmtDate } from './ui'
 import { MixRow } from './Mixes'
 
@@ -18,7 +19,7 @@ export default function Dashboard({ ctx }: { ctx: Ctx }) {
       </div>
       <div className="grid">
         {data.silos.map((s) => {
-          const f = forecast(s, data, windowDays)
+          const f = ctx.forecasts[s.id]
           const ratio = s.capacity_kg > 0 ? Math.min(1, f.stockKg / s.capacity_kg) : 0
           const level = ratio < 0.25 ? 'low' : ratio < 0.5 ? 'mid' : 'ok'
           return (
@@ -31,16 +32,38 @@ export default function Dashboard({ ctx }: { ctx: Ctx }) {
                 <div className={`tank ${level}`}><div className="fill" style={{ height: `${ratio * 100}%` }} /><span>{Math.round(ratio * 100)} %</span></div>
                 <dl>
                   <dt>Bestand</dt><dd><strong>{kgText(f.stockKg)}</strong> von {kgText(s.capacity_kg)}</dd>
-                  <dt>Verbrauch/Tag</dt><dd>{f.avgDailyKg ? kgText(f.avgDailyKg) : '–'}</dd>
+                  <dt>{f.method === 'wachstum' ? 'Bedarf/Tag' : 'Verbrauch/Tag'}</dt><dd>{f.avgDailyKg ? kgText(f.avgDailyKg) : '–'}</dd>
                   <dt>Leer am</dt><dd className="big">{f.emptyDate ? <>{fmtDate(f.emptyDate)} <span className="muted">({Math.floor(f.daysLeft!)} Tage)</span></> : '–'}</dd>
                   <dt>Bestellen bis</dt><dd className={f.needsOrderNow ? 'warn-text' : ''}>{f.orderByDate ? (f.needsOrderNow ? 'jetzt' : fmtDate(f.orderByDate)) : '–'}</dd>
                 </dl>
               </div>
-              <p className="hint">Prognose aus dem Ø-Verbrauch der letzten {windowDays} Tage</p>
+              <p className="hint">{f.method === 'wachstum'
+                ? 'Prognose nach Ferkelwachstum, abgeglichen mit dem tatsächlichen Verbrauch'
+                : `Prognose aus dem Ø-Verbrauch der letzten ${windowDays} Tage`}</p>
             </section>
           )
         })}
       </div>
+      {data.batches.length > 0 && (
+        <div className="grid">
+          {STABLES.map((st) => {
+            const b = activeBatch(st.id, data.batches, Date.now(), data.growth)
+            const weeks = Math.ceil(data.growth.duration_days / 7)
+            return (
+              <section key={st.id} className="card stable">
+                <h2>{st.title}</h2>
+                {!b ? <p className="muted">Kein Durchgang eingetragen</p>
+                  : b.empty ? <p>Leerstand · nächste Einstallung am {fmtDate(new Date(b.start + data.growth.cycle_days * 86_400_000))}</p>
+                  : <>
+                      <p><strong>{b.animals} Ferkel</strong> · Woche {Math.floor(b.dayInBatch / 7) + 1} von {weeks} (Tag {b.dayInBatch + 1})</p>
+                      <div className="weekbar" style={{ ['--p' as string]: `${(b.dayInBatch / data.growth.duration_days) * 100}%` }} />
+                      <p className="muted small">Eingestallt am {fmtDate(new Date(b.start))}{b.projected ? ' (angenommen, 8-Wochen-Rhythmus)' : ''}</p>
+                    </>}
+              </section>
+            )
+          })}
+        </div>
+      )}
       <section className="card">
         <h2>Letzte Mischungen</h2>
         {recent.length === 0 ? <p className="muted">Noch keine Mischungen erfasst.</p>

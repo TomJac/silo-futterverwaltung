@@ -3,7 +3,7 @@
 // Secrets: VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT (z. B. mailto:adresse)
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import webpush from 'npm:web-push@3'
-import { forecast, kgText } from '../_shared/domain.ts'
+import { DEFAULT_GROWTH, growthForecast, kgText } from '../_shared/domain.ts'
 
 const WINDOW_DAYS = 14
 
@@ -23,21 +23,22 @@ Deno.serve(async () => {
   const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!)
   webpush.setVapidDetails(Deno.env.get('VAPID_SUBJECT')!, Deno.env.get('VAPID_PUBLIC_KEY')!, Deno.env.get('VAPID_PRIVATE_KEY')!)
 
-  const { data: farms } = await db.from('farms').select('id')
+  const { data: farms } = await db.from('farms').select('id, growth')
   let sent = 0
 
   for (const farm of farms ?? []) {
-    const [silos, deliveries, mixes, corrections, subs] = await Promise.all([
+    const [silos, deliveries, mixes, corrections, batches, subs] = await Promise.all([
       fetchAll(() => db.from('silos').select('*').eq('farm_id', farm.id)),
       fetchAll(() => db.from('deliveries').select('silo_id, delivered_at, amount_kg').eq('farm_id', farm.id).order('delivered_at')),
       fetchAll(() => db.from('mixes').select('mixed_at, components, feed_alt_kg, feed_neu_kg').eq('farm_id', farm.id).order('mixed_at')),
       fetchAll(() => db.from('stock_corrections').select('silo_id, measured_at, measured_kg').eq('farm_id', farm.id)),
+      fetchAll(() => db.from('batches').select('stable, start_date, animal_count').eq('farm_id', farm.id)),
       fetchAll(() => db.from('push_subscriptions').select('*').eq('farm_id', farm.id)),
     ])
     const data = { deliveries, mixes, corrections }
 
     for (const silo of silos) {
-      const f = forecast(silo, data, WINDOW_DAYS)
+      const f = growthForecast(silo, silos.map((x) => x.id), data, batches, farm.growth ?? DEFAULT_GROWTH, WINDOW_DAYS)
       if (!f.needsOrderNow) continue
       const body = f.emptyDate
         ? `Bestand ${kgText(f.stockKg)}, voraussichtlich leer am ${f.emptyDate.toLocaleDateString('de-DE')}.`

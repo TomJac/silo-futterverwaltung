@@ -1,4 +1,4 @@
-import type { Delivery, FarmData, Mix, Silo, StockCorrection } from '../types'
+import type { Batch, Delivery, FarmData, GrowthSettings, Mix, Silo, StockCorrection } from '../types'
 
 export type NewDelivery = Omit<Delivery, 'id' | 'scan_path' | 'created_at'>
 export type NewMix = Omit<Mix, 'id' | 'created_at'>
@@ -19,6 +19,9 @@ export interface Api {
   addMix(m: NewMix): Promise<void>
   deleteMix(id: string): Promise<void>
   addCorrection(c: NewCorrection): Promise<void>
+  addBatch(b: Omit<Batch, 'id'>): Promise<void>
+  deleteBatch(id: string): Promise<void>
+  updateGrowth(g: GrowthSettings): Promise<void>
   scanUrl(path: string): Promise<string | null>
   // Mehrbenutzer (nur Cloud)
   farmInfo?(): Promise<{ name: string; invite_code: string; members: Member[]; isOwner: boolean }>

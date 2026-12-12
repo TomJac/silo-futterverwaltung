@@ -51,7 +51,19 @@ export interface StockCorrection {
   created_by: string
 }
 
+export interface Batch {
+  id: string
+  stable: Stable
+  start_date: string // yyyy-mm-dd
+  animal_count: number
+  note: string | null
+}
+
+export interface GrowthSettings { curve: number[]; duration_days: number; cycle_days: number }
+
 export interface FarmData {
+  batches: Batch[]
+  growth: GrowthSettings
   silos: Silo[]
   deliveries: Delivery[]
   mixes: Mix[]

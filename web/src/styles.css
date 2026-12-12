@@ -118,3 +118,9 @@ dd.big { font-weight: 700; font-size: 1.05rem; }
 .centered-box h1 { margin-bottom: .6rem; }
 .row > strong { white-space: nowrap; }
 @media (min-width: 820px) { .tabs { align-self: start; } }
+.weekbar { height: 10px; border-radius: 6px; background: var(--green-2); position: relative; overflow: hidden; margin: .4rem 0; }
+.weekbar::after { content: ''; position: absolute; inset: 0 auto 0 0; width: var(--p); background: var(--green); border-radius: 6px; }
+.stable p { margin: .25rem 0; }
+.curve { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: .5rem; }
+.curve label { margin: 0; }
+.curve .num input { width: 70px; }

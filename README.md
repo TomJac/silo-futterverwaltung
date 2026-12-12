@@ -1,0 +1,60 @@
+# Silo – Futterverwaltung (Web-App)
+
+Web-App für iPhone, iPad und PC zur Verwaltung von zwei Futtersilos (Außensilo 30 t, Innensilo 3,5 t), dem Mischer mit Waage und der Fütterung in Altem und Neuem Stall. Sie lässt sich auf dem Home-Bildschirm installieren und verhält sich dann wie eine App.
+
+## Funktionen
+
+- **Übersicht:** Füllstand je Silo, Bedarf pro Tag, voraussichtliches Leer-Datum, „Bestellen bis“, Hinweis bei Bestellbedarf, aktueller Durchgang je Stall
+- **Mischungen:** Entnahme laut Mischerwaage aus einem oder beiden Silos, optionale Zusatzstoffe (Menge, Einheit, Charge), Aufteilung auf Alten und Neuen Stall, Protokoll mit Zeitpunkt und Benutzer, CSV-Export
+- **Lieferungen:** Silo, Futtersorte, Menge, Lieferdatum. Optional den Lieferschein fotografieren, die Texterkennung trägt Menge (Netto), Datum, Sorte, Nummer und Lieferant vor. Das Foto wird gespeichert.
+- **Statistik:** Fütterung pro Stall und Tag (7/14/30/90 Tage), Bestandsverlauf mit Prognose
+- **Bestell-Erinnerung:** Mitteilung jeden Morgen um 7 Uhr per Web-Push, solange bestellt werden muss, zusätzlich beim Öffnen der App
+- **Mehrbenutzer:** Anmeldung mit E-Mail und Passwort, Mitarbeiter treten mit einem Einladungscode bei, Änderungen erscheinen sofort auf allen Geräten
+- **Demo-Modus:** Ohne Server-Konfiguration läuft die App mit Beispieldaten im Browser
+
+## Prognose nach Ferkelwachstum
+
+Jeder Stall wird in Durchgängen belegt (840 Ferkel, ca. 7 kg, 7,5 Wochen Haltung, alle 8 Wochen neu, Ställe versetzt). Eine Futterkurve gibt je Haltungswoche die Aufnahme in kg pro Tier und Tag an (Standard 0,20 → 1,20 kg, rund 36 kg pro Tier und Durchgang). Die App
+
+1. berechnet für jeden kommenden Tag den Bedarf beider Ställe aus Tierzahl und Alter,
+2. gleicht die Kurve mit dem tatsächlich gefütterten Verbrauch der letzten 7 Tage ab (Faktor 0,6–1,6),
+3. verteilt den Bedarf nach dem bisherigen Entnahmeanteil auf die Silos,
+4. simuliert den Bestand Tag für Tag, einschließlich Leerstand zwischen den Durchgängen.
+
+Daraus ergeben sich Leer-Datum und „Bestellen bis“ (Meldebestand erreicht oder Leer-Datum minus Lieferzeit, das frühere). Ohne Durchgänge rechnet die App mit dem Durchschnitt der letzten Tage. Kurve, Haltungsdauer und Rhythmus sind unter **Einstellungen** änderbar.
+
+## Einrichtung
+
+### 1. Supabase (Datenbank, Anmeldung, Speicher)
+1. Kostenloses Projekt auf [supabase.com](https://supabase.com) anlegen (Region Frankfurt).
+2. Im SQL-Editor nacheinander `supabase/migrations/001_schema.sql` und `003_growth.sql` ausführen.
+3. Unter *Project Settings → API* die *Project URL* und den *anon key* notieren.
+
+### 2. Web-App veröffentlichen (z. B. Vercel)
+1. Auf [vercel.com](https://vercel.com) das GitHub-Repo importieren, *Root Directory* = `web`.
+2. Umgebungsvariablen setzen: `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_VAPID_PUBLIC_KEY`.
+3. Deploy. Die Adresse auf iPhone/iPad in Safari öffnen → *Teilen* → *Zum Home-Bildschirm*.
+
+### 3. Bestell-Erinnerung per Push
+1. Schlüssel erzeugen: `npx web-push generate-vapid-keys`
+2. Edge Function deployen: `supabase functions deploy reorder-check` und Secrets setzen: `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` (z. B. `mailto:…`).
+3. Im Dashboard die Extensions `pg_cron` und `pg_net` aktivieren und `002_reminder_cron.sql` mit Projekt-Ref und Service-Role-Key ausführen.
+4. In der App unter *Einstellungen → Mitteilungen aktivieren* tippen (auf dem iPhone erst nach dem Hinzufügen zum Home-Bildschirm möglich).
+
+### 4. Erste Schritte in der App
+1. Konto erstellen → *Neuen Betrieb einrichten* (legt Außen- und Innensilo an).
+2. *Einstellungen:* Einstalldatum und Tierzahl beider Ställe eintragen, Anfangsbestand der Silos per Inventur setzen.
+3. Einladungscode an die Mitarbeiter geben.
+
+## Entwicklung
+
+```bash
+cd web
+npm install
+npm run dev     # Demo-Modus ohne .env
+npm test        # Rechenlogik und Lieferschein-Parser
+npm run build
+```
+Nach Änderungen an `web/src/domain.ts`: `npm run sync-shared`, damit die Push-Funktion gleich rechnet.
+
+Der Ordner `ios-native-SiloApp` enthält den ersten Entwurf als native SwiftUI-App und wird nicht weiterentwickelt.

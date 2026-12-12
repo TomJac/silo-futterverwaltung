@@ -49,3 +49,36 @@ describe('Bestand und Prognose', () => {
     expect(rows.reduce((s, r) => s + r.alt, 0)).toBe(700 * 6)
   })
 })
+
+import { growthForecast, intakePerAnimal, activeBatch, DEFAULT_GROWTH } from './domain'
+
+describe('Wachstumsprognose', () => {
+  const g = DEFAULT_GROWTH
+  it('Futterkurve steigt mit dem Alter und ist außerhalb des Durchgangs 0', () => {
+    expect(intakePerAnimal(g.curve, 0, 53)).toBeCloseTo(0.2)
+    expect(intakePerAnimal(g.curve, 24, 53)).toBeGreaterThan(intakePerAnimal(g.curve, 10, 53))
+    expect(intakePerAnimal(g.curve, 53, 53)).toBe(0)
+  })
+  it('schreibt Durchgänge im 8-Wochen-Rhythmus fort', () => {
+    const b = activeBatch('alt', [{ stable: 'alt', start_date: '2026-10-01', animal_count: 840 }], new Date('2026-12-01T10:00').getTime(), g)
+    expect(b?.projected).toBe(true)
+    expect(b?.dayInBatch).toBe(5) // 01.10. + 56 Tage = 26.11.
+    expect(b?.animals).toBe(840)
+  })
+  it('steigender Verbrauch: Leer-Datum früher als bei konstantem Durchschnitt', () => {
+    // Durchgang gerade begonnen, bisher geringer Verbrauch – die Kurve sagt steigenden Bedarf voraus
+    const now = new Date('2026-12-12T12:00').getTime()
+    const s = { id: 'a', capacity_kg: 30000, reorder_threshold_kg: 7500, lead_time_days: 2 }
+    const batches = [{ stable: 'alt' as const, start_date: '2026-12-05', animal_count: 840 }, { stable: 'neu' as const, start_date: '2026-12-05', animal_count: 840 }]
+    const mixes = Array.from({ length: 7 }, (_, i) => {
+      const kg = 2 * 840 * intakePerAnimal(g.curve, i, 53)
+      return { mixed_at: new Date(new Date('2026-12-05T07:00').getTime() + i * DAY).toISOString(), components: [{ silo_id: 'a', kg }], feed_alt_kg: kg / 2, feed_neu_kg: kg / 2 }
+    })
+    const data = { deliveries: [{ silo_id: 'a', delivered_at: '2026-12-04T10:00:00Z', amount_kg: 25000 }], mixes, corrections: [] }
+    const gf = growthForecast(s, ['a'], data, batches, g, 14, now)
+    const simple = growthForecast(s, ['a'], data, [], g, 14, now)
+    expect(gf.method).toBe('wachstum')
+    expect(gf.emptyDate!.getTime()).toBeLessThan(simple.emptyDate!.getTime())
+    expect(gf.series[10].demandKg).toBeGreaterThan(gf.series[1].demandKg)
+  })
+})

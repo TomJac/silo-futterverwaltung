@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { Api } from './data/api'
 import type { FarmData } from './types'
-import { forecast } from './domain'
+import { growthForecast, type GrowthForecast } from './domain'
 import { checkLocalReminder } from './reminders'
 import Dashboard from './views/Dashboard'
 import Deliveries from './views/Deliveries'
@@ -23,6 +23,7 @@ export interface Ctx {
   data: FarmData
   reload: () => Promise<void>
   windowDays: number
+  forecasts: Record<string, GrowthForecast>
   setWindowDays: (n: number) => void
   go: (t: Tab, action?: 'new') => void
   action: 'new' | null
@@ -49,15 +50,20 @@ export default function App({ api, onLeaveDemo }: { api: Api; onLeaveDemo?: () =
     return () => document.removeEventListener('visibilitychange', onVisible)
   }, [reload])
 
+  const forecasts = useMemo(() => {
+    if (!data) return {} as Record<string, GrowthForecast>
+    const ids = data.silos.map((s) => s.id)
+    return Object.fromEntries(data.silos.map((s) => [s.id, growthForecast(s, ids, data, data.batches, data.growth, windowDays)]))
+  }, [data, windowDays])
   const orderAlerts = useMemo(() => (data
-    ? data.silos.map((s) => ({ silo: s, f: forecast(s, data, windowDays) })).filter((x) => x.f.needsOrderNow)
-    : []), [data, windowDays])
+    ? data.silos.map((s) => ({ silo: s, f: forecasts[s.id] })).filter((x) => x.f?.needsOrderNow)
+    : []), [data, forecasts])
 
   useEffect(() => { if (data) checkLocalReminder(orderAlerts) }, [data, orderAlerts])
 
   if (!data) return <div className="centered"><p className="muted">{error ? `Fehler beim Laden: ${error}` : 'Lädt …'}</p></div>
 
-  const ctx: Ctx = { api, data, reload, windowDays, setWindowDays, action, clearAction: () => setAction(null), onLeaveDemo,
+  const ctx: Ctx = { api, data, reload, windowDays, forecasts, setWindowDays, action, clearAction: () => setAction(null), onLeaveDemo,
     go: (t, a) => { setTab(t); setAction(a ?? null) } }
 
   return (
