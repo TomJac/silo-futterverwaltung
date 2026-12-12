@@ -96,7 +96,7 @@ export function RoundSheet({ ctx, kind, onClose }: { ctx: Ctx; kind: RoundKind; 
         const c = checks[s.id]
         if (c.losses > 0) {
           await api.addEvent({ stable: s.id, event_date: today, kind: 'verlust', count: c.losses,
-            weight_kg: s.weight ? Math.round(s.weight * c.losses * 10) / 10 : null, size_class: c.size,
+            weight_kg: null, size_class: c.size,
             partner: null, note: c.note.trim() || `${kind}rundgang`, created_by: api.userName })
         }
         const parts = [`${kind}rundgang:`]

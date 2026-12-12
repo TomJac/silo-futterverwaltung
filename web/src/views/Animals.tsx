@@ -192,6 +192,7 @@ function EventForm({ ctx, kind, stable: initial, onClose }: { ctx: Ctx; kind: Ki
           <div className="segmented">{SIZE_CLASSES.map((c) => <button key={c.id} className={size === c.id ? 'active' : ''} onClick={() => setSize(size === c.id ? null : c.id)}>{c.title}</button>)}</div>
         </div>
       )}
+{kind !== 'verlust' && <>
       <div className="form-row">
         <span>Gewicht {kind !== 'verkauf' && <span className="muted small">(optional)</span>}</span>
         <div className="segmented">
@@ -201,6 +202,7 @@ function EventForm({ ctx, kind, stable: initial, onClose }: { ctx: Ctx; kind: Ki
       </div>
       <NumberField label={weightMode === 'gesamt' ? 'Gesamtgewicht' : 'Ø Gewicht pro Tier'} value={weight} onChange={setWeight} />
       {total != null && count ? <p className="hint">{kgText(total)} gesamt · Ø {num(total / count, 1)} kg pro Tier</p> : null}
+      </>}
       {kind === 'umstallung' && <p className="hint">Mit Gewicht schätzt die App Futterbedarf und Gewicht in der Tenne genauer; ohne Gewicht nimmt sie das Alter aus dem Herkunfts-Durchgang.</p>}
       {kind === 'verkauf' && <label>Abnehmer<input value={partner} onChange={(e) => setPartner(e.target.value)} /></label>}
       {kind === 'verlust'
