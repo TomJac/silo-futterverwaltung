@@ -102,3 +102,31 @@ describe('Tageskurve und Gewicht', () => {
     expect(w).toBeLessThan(45)
   })
 })
+
+import { learnCurve, expectedStableDemand } from './domain'
+describe('Selbstlernende Kurve', () => {
+  const g = DEFAULT_GROWTH
+  const DAYMS = 86_400_000
+  const start = new Date('2026-09-01T00:00').getTime()
+  const batches = [{ stable: 'alt' as const, start_date: '2026-09-01', animal_count: 840, start_weight_kg: 7 }]
+  // Ein kompletter Durchgang, tatsächlich 20 % mehr als die Kurve, Mischung alle 2 Tage für 2 Tage
+  const mixes = []
+  for (let d = 0; d < 53; d += 2) {
+    const kg = 1.2 * 840 * (intakeFor(g, d, 7) + intakeFor(g, d + 1, 7))
+    mixes.push({ mixed_at: new Date(start + d * DAYMS + 7 * 3600_000).toISOString(), components: [], feed_alt_kg: kg, feed_neu_kg: 0 })
+  }
+  const data = { deliveries: [], mixes, corrections: [] }
+  it('lernt den Mehrverbrauch je Haltungstag', () => {
+    const now = new Date('2026-10-30T12:00').getTime()
+    const l = learnCurve(data, batches, g, now)
+    expect(l.days).toBeGreaterThan(50)
+    expect(l.factors[20]).toBeGreaterThan(1.1)
+    expect(l.factors[20]).toBeLessThan(1.25)
+    // nächster Durchgang (fortgeschrieben) wird mit gelerntem Faktor vorhergesagt
+    const day = new Date('2026-11-16T12:00').getTime() // Tag 20 des Folgedurchgangs
+    expect(expectedStableDemand('alt', batches, day, g, l.factors) / expectedStableDemand('alt', batches, day, g)).toBeCloseTo(l.factors[20])
+  })
+  it('lässt sich abschalten', () => {
+    expect(learnCurve(data, batches, { ...g, learning: false }).factors.every((f) => f === 1)).toBe(true)
+  })
+})

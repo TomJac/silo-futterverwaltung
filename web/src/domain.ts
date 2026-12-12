@@ -119,6 +119,8 @@ export interface GrowthSettings {
   weight?: number[]
   /** Aufzuchttag der Kurve, der dem Einstalltag entspricht (z. B. 10 ≙ 7 kg) */
   start_day?: number
+  /** Selbstlernend: Kurve je Haltungstag an den tatsächlichen Verbrauch früherer Tage anpassen (Standard: an) */
+  learning?: boolean
   curve: number[]          // Wochenwerte, nur ohne Tageskurve: kg pro Tier und Tag, Index 0 = Woche 1
   duration_days: number    // Haltungsdauer pro Durchgang
   cycle_days: number       // Abstand zwischen zwei Einstallungen
@@ -162,11 +164,13 @@ export function activeBatch(stable: StableId, batches: DBatch[], day: number, g:
   let projected = false
   // Über den letzten bekannten Durchgang hinaus im Rhythmus fortschreiben
   const nextKnown = list.find((b) => dateMs(b.start_date) > start)
-  while (start + g.cycle_days * DAY <= day && (!nextKnown || start + g.cycle_days * DAY < dateMs(nextKnown.start_date))) {
-    start += g.cycle_days * DAY
+  // Kalendertage addieren (sommer-/winterzeitfest)
+  const addDays = (ms: number, n: number) => startOfDay(ms + n * DAY + DAY / 2)
+  while (addDays(start, g.cycle_days) <= day && (!nextKnown || addDays(start, g.cycle_days) < dateMs(nextKnown.start_date))) {
+    start = addDays(start, g.cycle_days)
     projected = true
   }
-  const dayInBatch = Math.floor((startOfDay(day) - startOfDay(start)) / DAY)
+  const dayInBatch = Math.round((startOfDay(day) - startOfDay(start)) / DAY)
   const startWeight = known.start_weight_kg ?? null
   if (dayInBatch >= g.duration_days) return { start, dayInBatch, animals: 0, projected, empty: true, startWeight }
   return { start, dayInBatch, animals: known.animal_count, projected, empty: false, startWeight }
@@ -209,20 +213,80 @@ export function weightFor(g: GrowthSettings, day: number, startWeight?: number |
   return startWeight ? startWeight + 0.5 * day : null
 }
 
-/** Erwarteter Tagesbedarf eines Stalls laut Kurve (ohne Korrekturfaktor). */
-export function expectedStableDemand(stable: StableId, batches: DBatch[], day: number, g: GrowthSettings): number {
+/** Erwarteter Tagesbedarf eines Stalls laut Kurve, optional mit gelernten Faktoren je Haltungstag. */
+export function expectedStableDemand(stable: StableId, batches: DBatch[], day: number, g: GrowthSettings, factors?: number[]): number {
   const b = activeBatch(stable, batches, day, g)
   if (!b || b.empty) return 0
-  return b.animals * intakeFor(g, b.dayInBatch, b.startWeight)
+  return b.animals * intakeFor(g, b.dayInBatch, b.startWeight) * (factors?.[b.dayInBatch] ?? 1)
+}
+
+export interface LearnedCurve {
+  /** Faktor je Haltungstag (1 = wie Lieferantenkurve) */
+  factors: number[]
+  /** Anzahl Stall-Tage mit Fütterungsdaten, aus denen gelernt wurde */
+  days: number
+}
+
+/** Selbstlernende Kurve: vergleicht für alle vergangenen Tage (alle Durchgänge, beide Ställe) die gefütterte
+ *  Menge mit der Kurve und bildet je Haltungstag einen Faktor. Weil eine Mischung oft für mehrere Tage reicht,
+ *  wird über ±3 Tage gemittelt; wenige Daten werden zur Lieferantenkurve hin gewichtet (Faktor 0,5–1,8). */
+export function learnCurve(data: DData, batches: DBatch[], g: GrowthSettings, now = Date.now()): LearnedCurve {
+  const n = g.duration_days
+  const ones = { factors: Array(n).fill(1), days: 0 }
+  if (g.learning === false || batches.length === 0 || data.mixes.length === 0) return ones
+  // Eine Mischung reicht oft mehrere Tage: Menge gleichmäßig bis zur nächsten Mischung des Stalls verteilen (max. 4 Tage).
+  const fed: Record<StableId, Map<number, number>> = { alt: new Map(), neu: new Map() }
+  let first = Infinity
+  for (const st of ['alt', 'neu'] as StableId[]) {
+    const byDay = new Map<number, number>()
+    for (const m of data.mixes) {
+      const kg = st === 'alt' ? m.feed_alt_kg : m.feed_neu_kg
+      if (!kg) continue
+      const d = startOfDay(t(m.mixed_at))
+      byDay.set(d, (byDay.get(d) ?? 0) + kg)
+    }
+    const daysList = [...byDay.keys()].sort((x, y) => x - y)
+    daysList.forEach((d, i) => {
+      first = Math.min(first, d)
+      const prevGap = i > 0 ? Math.round((d - daysList[i - 1]) / DAY) : 1
+      const gap = Math.max(1, Math.min(4, i + 1 < daysList.length ? Math.round((daysList[i + 1] - d) / DAY) : prevGap))
+      const share = byDay.get(d)! / gap
+      for (let k = 0; k < gap; k++) { const dk = startOfDay(d + k * DAY + DAY / 2); fed[st].set(dk, (fed[st].get(dk) ?? 0) + share) }
+    })
+  }
+  if (first === Infinity) return ones
+  const A = Array(n).fill(0), E = Array(n).fill(0)
+  let days = 0
+  const today = startOfDay(now)
+  for (const st of ['alt', 'neu'] as StableId[]) {
+    for (let d = first; d < today; d = startOfDay(d + DAY + DAY / 2)) {
+      const b = activeBatch(st, batches, d, g)
+      if (!b || b.empty || b.dayInBatch >= n) continue
+      const exp = b.animals * intakeFor(g, b.dayInBatch, b.startWeight)
+      if (exp <= 0) continue
+      A[b.dayInBatch] += fed[st].get(d) ?? 0
+      E[b.dayInBatch] += exp
+      days++
+    }
+  }
+  if (days === 0) return ones
+  const factors = Array.from({ length: n }, (_, d) => {
+    let a = 0, e = 0
+    for (let k = Math.max(0, d - 3); k <= Math.min(n - 1, d + 3); k++) { a += A[k]; e += E[k] }
+    if (e <= 0) return 1
+    const prior = e / 7 * 3 // entspricht 3 Tagen „wie Kurve“
+    return Math.max(0.5, Math.min(1.8, (a + prior) / (e + prior)))
+  })
+  return { factors, days }
 }
 
 /** Verhältnis Ist-Fütterung zu Kurve der letzten `days` Tage, auf 0,6–1,6 begrenzt. */
-export function calibrationFactor(stable: StableId, data: DData, batches: DBatch[], g: GrowthSettings, days: number, now = Date.now()): number {
+export function calibrationFactor(stable: StableId, data: DData, batches: DBatch[], g: GrowthSettings, days: number, now = Date.now(), factors?: number[]): number {
   let actual = 0, expected = 0
   const today = startOfDay(now)
   for (let i = 1; i <= days; i++) {
     const day = today - i * DAY
-    expected += expectedStableDemand(stable, batches, day, g)
+    expected += expectedStableDemand(stable, batches, day, g, factors)
   }
   const from = today - days * DAY
   for (const m of data.mixes) {
@@ -262,7 +326,8 @@ export function growthForecast(silo: DSilo, allSiloIds: string[], data: DData, b
     return { ...simple, method: 'durchschnitt', series }
   }
   const stables: StableId[] = ['alt', 'neu']
-  const factor = Object.fromEntries(stables.map((s) => [s, calibrationFactor(s, data, batches, g, Math.min(windowDays, 7), now)]))
+  const learned = learnCurve(data, batches, g, now).factors
+  const factor = Object.fromEntries(stables.map((s) => [s, calibrationFactor(s, data, batches, g, Math.min(windowDays, 7), now, learned)]))
   const share = siloShare(silo.id, allSiloIds, data, windowDays, now)
   let stock = simple.stockKg
   const today = startOfDay(now)
@@ -272,7 +337,7 @@ export function growthForecast(silo: DSilo, allSiloIds: string[], data: DData, b
   // Heute anteilig (Rest des Tages), danach volle Tage
   for (let i = 0; i <= horizonDays; i++) {
     const day = today + i * DAY
-    const demand = stables.reduce((s, st) => s + expectedStableDemand(st, batches, day, g) * factor[st], 0) * share
+    const demand = stables.reduce((s, st) => s + expectedStableDemand(st, batches, day, g, learned) * factor[st], 0) * share
     const portion = i === 0 ? Math.max(0, (today + DAY - now) / DAY) : 1
     const use = demand * portion
     const before = stock

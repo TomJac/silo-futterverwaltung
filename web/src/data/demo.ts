@@ -25,7 +25,7 @@ function seed(): FarmData {
   for (let n = 21; n >= 0; n--) {
     // Ställe versetzt belegt: Alter Stall vor 23 Tagen, Neuer Stall vor 51 Tagen eingestallt
     const g = DEFAULT_GROWTH
-    const jitter = 0.95 + ((n * 37) % 10) / 100
+    const jitter = 1.03 + ((n * 37) % 10) / 100 // Betrieb frisst etwas mehr als die Lieferantenkurve
     const alt = Math.round(840 * intakeFor(g, 23 - n, 7) * jitter)
     const neu = Math.round(840 * intakeFor(g, 51 - n, 7.2) * jitter)
     const total = alt + neu

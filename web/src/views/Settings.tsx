@@ -3,6 +3,7 @@ import type { Ctx } from '../App'
 import { STABLES, type Silo, type Stable } from '../types'
 import type { Member } from '../data/api'
 import { activeBatch, DEFAULT_GROWTH, intakeFor, kgText, stockAt, weightFor } from '../domain'
+import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { resetDemo } from '../data/demo'
 import { enableNotifications, isStandalone } from '../reminders'
 import { ConfirmButton, NumberField, fmtDate, parseNum } from './ui'
@@ -174,6 +175,10 @@ function GrowthCurve({ ctx }: { ctx: Ctx }) {
       </div>
       <p className="hint">Summe pro Tier und Durchgang: {kgText(perAnimal)}</p>
       </>}
+      <h3>Selbstlernend</h3>
+      <label className="check"><input type="checkbox" checked={g.learning !== false} onChange={(e) => setG({ ...g, learning: e.target.checked })} />
+        Kurve automatisch an den tatsächlichen Futterverbrauch anpassen</label>
+      {g.learning !== false && <LearnedChart ctx={ctx} />}
       <div className="actions">
         <button className="primary" disabled={!dirty} onClick={async () => { await api.updateGrowth({ ...g, curve }); await reload(); setSaved(true); setTimeout(() => setSaved(false), 2000) }}>{saved ? 'Gespeichert ✓' : 'Speichern'}</button>
         <button onClick={() => setG(structuredClone(DEFAULT_GROWTH))}>Kurve des Lieferanten</button>
@@ -219,5 +224,37 @@ function MixPlanEditor({ ctx }: { ctx: Ctx }) {
         <ConfirmButton className="" label="Plan aus Datei wiederherstellen" onConfirm={() => setPlan(structuredClone(DEFAULT_MIX_PLAN))} />
       </div>
     </section>
+  )
+}
+
+function LearnedChart({ ctx }: { ctx: Ctx }) {
+  const { data, learned } = ctx
+  const g = data.growth
+  if (!learned.days) return <p className="hint">Noch keine Fütterungsdaten zu eingetragenen Durchgängen. Sobald Mischungen mit Stall-Aufteilung erfasst sind, lernt die App mit.</p>
+  const rows = Array.from({ length: g.duration_days }, (_, d) => {
+    const base = intakeFor(g, d, 7)
+    return { tag: d + 1, Lieferant: Math.round(base * 1000) / 1000, Gelernt: Math.round(base * (learned.factors[d] ?? 1) * 1000) / 1000 }
+  })
+  const weekDiff = Array.from({ length: Math.ceil(g.duration_days / 7) }, (_, w) => {
+    const f = learned.factors.slice(w * 7, w * 7 + 7)
+    return Math.round((f.reduce((a, b) => a + b, 0) / f.length - 1) * 100)
+  })
+  return (
+    <>
+      <p className="hint">Gelernt aus {learned.days} Stall-Tagen mit Fütterungsdaten. Abweichung von der Lieferantenkurve je Woche: {weekDiff.map((p, i) => `W${i + 1} ${p > 0 ? '+' : ''}${p} %`).join(' · ')}</p>
+      <div className="chart">
+        <ResponsiveContainer width="100%" height={220}>
+          <LineChart data={rows} margin={{ left: 0, right: 8 }}>
+            <CartesianGrid strokeDasharray="3 3" vertical={false} />
+            <XAxis dataKey="tag" fontSize={12} label={{ value: 'Haltungstag', position: 'insideBottom', offset: -2, fontSize: 12 }} height={36} />
+            <YAxis fontSize={12} width={40} tickFormatter={(v) => v.toLocaleString('de-DE')} />
+            <Tooltip formatter={(v) => `${Number(v).toLocaleString('de-DE')} kg/Tier`} labelFormatter={(l) => `Tag ${l}`} />
+            <Legend />
+            <Line dataKey="Lieferant" stroke="#9aa197" strokeDasharray="5 4" dot={false} strokeWidth={2} />
+            <Line dataKey="Gelernt" stroke="#2f5d3a" dot={false} strokeWidth={2} />
+          </LineChart>
+        </ResponsiveContainer>
+      </div>
+    </>
   )
 }

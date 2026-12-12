@@ -135,3 +135,5 @@ button.chip.next { border: 2px solid var(--green); font-weight: 700; }
 .plan-table th:first-child, .plan-table td:first-child { text-align: left; }
 .plan-table input { width: 72px; min-height: 36px; padding: .3rem .4rem; text-align: right; font-size: 16px; }
 .scroll { overflow-x: auto; }
+label.check { display: flex; gap: .6rem; align-items: center; color: var(--text); font-size: 1rem; }
+label.check input { width: 22px; min-height: 22px; margin: 0; }
