@@ -124,6 +124,8 @@ export interface JournalEntry {
 /** Aufbau der Ställe: Abteile je Stall und Buchten je Abteil */
 export const COMPARTMENTS = 4
 export const PENS = 4
+/** Buchten in der Tenne */
+export const TENNE_PENS = 4
 export const JOURNAL_CATEGORIES = ['Beobachtung', 'Behandlung', 'Tierarzt', 'Futter/Wasser', 'Technik/Lüftung', 'Reinigung']
 
 /** Aufgabe auf der TODO-Liste */

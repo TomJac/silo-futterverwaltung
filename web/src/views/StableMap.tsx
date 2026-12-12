@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { Ctx } from '../App'
-import { COMPARTMENTS, PENS, type BatchStable, type JournalEntry, type Stable } from '../types'
+import { COMPARTMENTS, PENS, TENNE_PENS, type BatchStable, type JournalEntry, type Stable } from '../types'
 import { ConfirmButton, Empty, fmtDate } from './ui'
 
 export type Spot = { compartment: number; pen: number | null } | null
@@ -97,24 +97,52 @@ export function StableMap({ ctx, stable, title, alive, onAddNote }: {
   )
 }
 
-/** Notizen der Tenne (ohne Buchten). */
-export function TenneNotes({ ctx, onAddNote }: { ctx: Ctx; onAddNote: (s: Stable, spot: Spot) => void }) {
+/** Tenne: 4 Buchten nebeneinander, Notizen je Bucht. */
+export function TenneNotes({ ctx, alive, onAddNote }: { ctx: Ctx; alive: number; onAddNote: (s: Stable, spot: Spot) => void }) {
   const { data, api, reload } = ctx
-  const notes = [...data.journal].filter((j) => j.stable === 'tenne').sort((a, b) => b.entry_date.localeCompare(a.entry_date))
+  const [pen, setPen] = useState<number | null>(null)
+  const [all, setAll] = useState(false)
+  const notes = [...data.journal].filter((j) => j.stable === 'tenne')
+    .sort((a, b) => b.entry_date.localeCompare(a.entry_date) || (b.created_at ?? '').localeCompare(a.created_at ?? ''))
+  const recent = (p: number) => notes.filter((j) => j.pen === p && Date.now() - new Date(j.entry_date).getTime() < 14 * 86_400_000).length
+  const shown = notes.filter((j) => !pen || j.pen === pen)
+  const list = all ? shown : shown.slice(0, 5)
+  const base = Math.floor(alive / TENNE_PENS), extra = alive % TENNE_PENS
+  const cols = typeof window !== 'undefined' && window.innerWidth < 640 ? 2 : TENNE_PENS
+  const penW = 225, penH = 110, gap = 10
+  const W = 20 + cols * penW + (cols - 1) * gap
+  const H = Math.ceil(TENNE_PENS / cols) * (penH + gap) + 10
   return (
-    <section className="card">
+    <section className="card stable-map">
       <div className="page-head small-head">
-        <h2 style={{ margin: 0 }}>Tenne · Notizen</h2>
-        <button className="primary" onClick={() => onAddNote('tenne', null)}>+ Notiz</button>
+        <h2 style={{ margin: 0 }}>Tenne</h2>
+        <button className="primary" onClick={() => onAddNote('tenne', pen ? { compartment: 0, pen } : null)}>+ Notiz{pen ? ` (Bucht ${pen})` : ''}</button>
       </div>
-      {notes.length === 0 ? <Empty>Keine Notizen.</Empty> : (
-        <ul className="list">{notes.slice(0, 10).map((j) => (
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Schema Tenne" className="tenne-svg">
+        {Array.from({ length: TENNE_PENS }, (_, i) => {
+          const p = i + 1, x = 10 + (i % cols) * (penW + gap), y = 10 + Math.floor(i / cols) * (penH + gap), sel = pen === p
+          const n = base + (i < extra ? 1 : 0)
+          return (
+            <g key={p} className="sm-pen-g" onClick={() => setPen(sel ? null : p)}>
+              <rect x={x} y={y} width={penW} height={penH} rx="8" className={`sm-pen ${sel ? 'sel' : ''} ${n ? 'occ' : ''}`} />
+              <text x={x + 12} y={y + 24} className="sm-pen-t">Bucht {p}</text>
+              <text x={x + penW / 2} y={y + 78} className="sm-pen-n">{n || '–'}</text>
+              {recent(p) > 0 && <circle cx={x + penW - 16} cy={y + 18} r="8" className="sm-dot" />}
+            </g>
+          )
+        })}
+      </svg>
+      <p className="hint">{alive ? `${alive} Restferkel, gleichmäßig verteilt. ` : 'Zurzeit leer. '}Bucht antippen: Notizen dazu anzeigen.</p>
+      <h3>Notizen {pen ? `· Bucht ${pen}` : ''} {pen && <button className="link small" onClick={() => setPen(null)}>alle zeigen</button>}</h3>
+      {list.length === 0 ? <Empty>Keine Notizen{pen ? ' für diese Bucht' : ''}.</Empty> : (
+        <ul className="list">{list.map((j) => (
           <li key={j.id} className="row journal-row">
-            <div><div className="muted small">{fmtDate(j.entry_date)}{j.category ? ` · ${j.category}` : ''} · {j.created_by}</div><div className="journal-text">{j.text}</div></div>
+            <div><div className="muted small">{fmtDate(j.entry_date)}{j.pen ? ` · Bucht ${j.pen}` : ' · ganze Tenne'}{j.category ? ` · ${j.category}` : ''} · {j.created_by}</div><div className="journal-text">{j.text}</div></div>
             <ConfirmButton className="link danger-text small" label="Löschen" onConfirm={async () => { await api.deleteJournal(j.id); reload() }} />
           </li>
         ))}</ul>
       )}
+      {shown.length > 5 && <button className="link" onClick={() => setAll(!all)}>{all ? 'Weniger anzeigen' : `Alle ${shown.length} anzeigen`}</button>}
     </section>
   )
 }

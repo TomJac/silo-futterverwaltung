@@ -3,7 +3,7 @@ import { DEFAULT_GROWTH, intakeFor } from '../domain'
 import { DEFAULT_MIX_PLAN } from '../mixplan'
 import { uid, type Api } from './api'
 
-const KEY = 'silo-demo-data-v11'
+const KEY = 'silo-demo-data-v12'
 const DAY = 86_400_000
 
 /** Beispieldaten: 3 Wochen Betrieb, damit Statistik und Prognose etwas zeigen. */
@@ -63,7 +63,7 @@ function seed(): FarmData {
     { id: uid(), stable: 'alt' as const, entry_date: dateAgo(3), category: 'Futter/Wasser', compartment: 4, pen: 1, text: 'Tränke tropft, Nippel getauscht.', created_by: 'Lukas' },
     { id: uid(), stable: 'neu' as const, entry_date: dateAgo(2), category: 'Beobachtung', compartment: 1, pen: 2, text: 'Zwei Ferkel mit Husten, beobachten.', created_by: 'Thomas' },
     { id: uid(), stable: 'neu' as const, entry_date: dateAgo(5), category: 'Technik/Lüftung', text: 'Lüftung auf 24 °C nachgeregelt, Tiere liegen ruhig.', created_by: 'Thomas' },
-    { id: uid(), stable: 'tenne' as const, entry_date: dateAgo(1), category: 'Beobachtung', text: 'Restferkel fressen gut, zwei Kümmerer separat beobachten.', created_by: 'Thomas' },
+    { id: uid(), stable: 'tenne' as const, entry_date: dateAgo(1), category: 'Beobachtung', pen: 2, text: 'Restferkel fressen gut, zwei Kümmerer separat beobachten.', created_by: 'Thomas' },
   ]
   const task = (title: string, area: string, priority: 'hoch' | 'normal' | 'niedrig', due: number | null, assignee: string | null, details: string | null = null) =>
     ({ id: uid(), title, details, area, priority, due_date: due == null ? null : dateAgo(-due), assignee, done: false, done_by: null, done_at: null, created_by: 'Thomas', created_at: new Date(now).toISOString() })

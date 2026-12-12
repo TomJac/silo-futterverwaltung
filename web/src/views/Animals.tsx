@@ -106,7 +106,7 @@ export default function Animals({ ctx }: { ctx: Ctx }) {
           onAddNote={(s, spot) => setForm({ kind: 'notiz', stable: s, spot })} />
       ))}
       </div>
-      <TenneNotes ctx={ctx} onAddNote={(s) => setForm({ kind: 'notiz', stable: s })} />
+      <TenneNotes ctx={ctx} alive={tn.alive} onAddNote={(s, spot) => setForm({ kind: 'notiz', stable: s, spot })} />
       <section className="card">
         <h2>Tierbewegungen</h2>
         {events.length === 0 ? <Empty>Noch keine Verkäufe, Verluste oder Umstallungen erfasst.</Empty> : (
