@@ -59,7 +59,8 @@ export function WithdrawalLog({ ctx, siloId }: { ctx: Ctx; siloId: string }) {
   const [all, setAll] = useState(false)
   const name = (id: string) => data.silos.find((s) => s.id === id)?.name ?? '?'
   const rows = data.mixes
-    .flatMap((m) => m.components.filter((c) => c.kg > 0).map((c) => ({ key: m.id + c.silo_id, at: m.mixed_at, silo: c.silo_id, kg: c.kg, by: m.created_by, step: m.plan_step })))
+    .flatMap((m) => m.components.filter((c) => c.kg > 0).map((c) => ({ key: m.id + c.silo_id, at: m.mixed_at, silo: c.silo_id, kg: c.kg as number | null, by: m.created_by, step: m.plan_step as string | null | undefined })))
+    .concat(data.corrections.filter((c) => c.measured_kg === 0).map((c) => ({ key: c.id, at: c.measured_at, silo: c.silo_id, kg: null, by: c.created_by, step: 'Silo leer gemeldet' })))
     .filter((r) => r.silo === siloId)
     .sort((a, b) => b.at.localeCompare(a.at))
   const shown = all ? rows : rows.slice(0, 10)
@@ -77,7 +78,7 @@ export function WithdrawalLog({ ctx, siloId }: { ctx: Ctx; siloId: string }) {
                   <div className="row-title">{fmtDate(r.at, true)}</div>
                   <div className="muted small">{r.step ? `${r.step} · ` : ''}{r.by}</div>
                 </div>
-                <strong>{kgText(r.kg)}</strong>
+                {r.kg == null ? <span className="badge warn">leer</span> : <strong>{kgText(r.kg)}</strong>}
               </li>
             ))}
           </ul>

@@ -3,7 +3,10 @@ import type { Silo } from '../types'
 import { useState } from 'react'
 import { inMixer, kgText, type FeedSiloLevel } from '../domain'
 import { ConveySheet, mixTotal } from './Convey'
-import { fmtDate } from './ui'
+import { ConfirmButton, fmtDate } from './ui'
+
+/** Kennzeichnung einer Leermeldung (Bestand auf 0 gesetzt) */
+export const EMPTY_NOTE = 'Silo leer gemeldet'
 import { byNewest } from './Mixes'
 import { Withdrawals } from './Withdrawals'
 
@@ -136,7 +139,17 @@ export default function Plant({ ctx, compact = false }: { ctx: Ctx; compact?: bo
                 <dt>Leer am</dt><dd className="big">{f.emptyDate ? <>{fmtDate(f.emptyDate)} <span className="muted">({Math.floor(f.daysLeft!)} Tage)</span></> : '–'}</dd>
                 <dt>Bestellen bis</dt><dd className={f.needsOrderNow ? 'warn-text' : ''}>{f.orderByDate ? (f.needsOrderNow ? 'jetzt' : fmtDate(f.orderByDate)) : '–'}</dd>
               </dl>
-              <button className="wide silo-delivery" onClick={() => ctx.go('feed', `new-delivery:${s.id}`)}>+ Lieferung {s.name}</button>
+              {(() => {
+                const last = [...ctx.data.corrections].filter((c) => c.silo_id === s.id).sort((a, b) => b.measured_at.localeCompare(a.measured_at))[0]
+                return last?.note === EMPTY_NOTE && <p className="small warn-text">Leer gemeldet {fmtDate(last.measured_at, true)} von {last.created_by}</p>
+              })()}
+              <div className="silo-buttons">
+                <button className="silo-delivery" onClick={() => ctx.go('feed', `new-delivery:${s.id}`)}>+ Lieferung</button>
+                <ConfirmButton className="silo-delivery silo-empty" label="Silo leer melden" onConfirm={async () => {
+                  await ctx.api.addCorrection({ silo_id: s.id, measured_at: new Date().toISOString(), measured_kg: 0, note: EMPTY_NOTE, created_by: ctx.api.userName })
+                  await ctx.reload()
+                }} />
+              </div>
             </div>
           )
         })}

@@ -302,3 +302,6 @@ details.fold { padding-top: .6rem; padding-bottom: .6rem; }
 .feed-switch { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; width: 100%; }
 .feed-switch button { min-width: 0; padding-left: .2rem; padding-right: .2rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 480px) { .feed-switch button { font-size: .85rem; } }
+.silo-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; margin-top: .6rem; }
+.silo-buttons .silo-delivery { margin-top: 0; width: 100%; }
+.silo-empty { color: var(--danger, #b3261e); }
