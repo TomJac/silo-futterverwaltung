@@ -20,9 +20,10 @@ export default function Animals({ ctx }: { ctx: Ctx }) {
   const tenneIn = data.events.filter((e) => e.kind === 'umstallung' && e.to_stable === 'tenne').reduce((s, e) => s + e.count, 0)
 
   const buttons = (st: Stable) => (
-    <div className="quick">
+    <div className="quick stable-actions">
+      {st !== 'tenne' && <button className="chip" onClick={() => setForm({ kind: 'einstallung', stable: st })}>+ Einstallen</button>}
       <button className="chip" onClick={() => setForm({ kind: 'verlust', stable: st })}>+ Verlust</button>
-      <button className="chip" onClick={() => setForm({ kind: 'verkauf', stable: st })}>+ Verkauf</button>
+      <button className="chip" onClick={() => setForm({ kind: 'verkauf', stable: st })}>+ Verkaufen</button>
       <button className="chip" onClick={() => setForm({ kind: 'umstallung', stable: st })}>Umstallen</button>
     </div>
   )
@@ -31,10 +32,6 @@ export default function Animals({ ctx }: { ctx: Ctx }) {
     <>
       <div className="page-head">
         <h1>Ferkelbestand</h1>
-        <div className="actions">
-          <button onClick={() => setForm({ kind: 'umstallung', stable: 'alt' })}>Umstallen</button>
-          <button className="primary" onClick={() => setForm({ kind: 'einstallung', stable: 'alt' })}>+ Einstallung</button>
-        </div>
       </div>
       <div className="grid">
         {BATCH_STABLES.map((st) => {
@@ -116,7 +113,7 @@ export default function Animals({ ctx }: { ctx: Ctx }) {
       </section>
       {form?.kind === 'notiz' && <JournalForm ctx={ctx} stable={form.stable} spot={form.spot ?? null} onClose={() => setForm(null)} />}
       {form && form.kind !== 'einstallung' && form.kind !== 'notiz' && <EventForm ctx={ctx} kind={form.kind} stable={form.stable} onClose={() => setForm(null)} />}
-      {form?.kind === 'einstallung' && <BatchForm ctx={ctx} onClose={() => setForm(null)} />}
+      {form?.kind === 'einstallung' && <BatchForm ctx={ctx} stable={form.stable === 'neu' ? 'neu' : 'alt'} onClose={() => setForm(null)} />}
     </>
   )
 }
@@ -191,10 +188,10 @@ function EventForm({ ctx, kind, stable: initial, onClose }: { ctx: Ctx; kind: Ki
   )
 }
 
-function BatchForm({ ctx, onClose }: { ctx: Ctx; onClose: () => void }) {
+function BatchForm({ ctx, stable: initial, onClose }: { ctx: Ctx; stable: BatchStable; onClose: () => void }) {
   const { api, reload, data } = ctx
   const last = [...data.batches].sort((a, b) => b.start_date.localeCompare(a.start_date))[0]
-  const [stable, setStable] = useState<BatchStable>('alt')
+  const [stable, setStable] = useState<BatchStable>(initial)
   const [date, setDate] = useState(localDate())
   const [count, setCount] = useState<number | null>(last?.animal_count ?? 840)
   const [weight, setWeight] = useState<number | null>(7)

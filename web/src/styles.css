@@ -231,3 +231,4 @@ label.check input { width: 22px; min-height: 22px; margin: 0; }
 .stable-map svg.tenne-svg { max-width: 460px; }
 .tabs .t-short { display: none; }
 @media (max-width: 819px) { .tabs .t-long { display: none; } .tabs .t-short { display: inline; } .tabs button { font-size: .62rem; min-width: 0; } }
+.stable-actions { margin: .6rem 0 .2rem; }
