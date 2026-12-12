@@ -29,6 +29,7 @@ export interface Api {
   deleteBatch(id: string): Promise<void>
   updateGrowth(g: GrowthSettings): Promise<void>
   updateMixPlan(p: MixPlan): Promise<void>
+  updatePeople(people: string[], lockMinutes: number): Promise<void>
   scanUrl(path: string): Promise<string | null>
   // Mehrbenutzer (nur Cloud)
   farmInfo?(): Promise<{ name: string; invite_code: string; members: Member[]; isOwner: boolean }>

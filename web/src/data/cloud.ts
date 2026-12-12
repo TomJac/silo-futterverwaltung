@@ -38,13 +38,14 @@ export function createCloudApi(farmId: string, userName: string): Api {
     mode: 'cloud',
     userName,
     async load(): Promise<FarmData> {
-      const [silos, deliveries, mixes, corrections, batches, farm, events, journal, tasks] = await Promise.all([
+      const [silos, deliveries, mixes, corrections, batches, farm, members, events, journal, tasks] = await Promise.all([
         fetchAll<any>(() => db.from('silos').select('*').eq('farm_id', farmId).order('sort_index')),
         fetchAll<any>(() => db.from('deliveries').select('*').eq('farm_id', farmId).order('delivered_at')),
         fetchAll<any>(() => db.from('mixes').select('*').eq('farm_id', farmId).order('mixed_at')),
         fetchAll<any>(() => db.from('stock_corrections').select('*').eq('farm_id', farmId).order('measured_at')),
         fetchAll<any>(() => db.from('batches').select('*').eq('farm_id', farmId).order('start_date')),
-        db.from('farms').select('growth, mix_plan').eq('id', farmId).single(),
+        db.from('farms').select('growth, mix_plan, people, lock_minutes').eq('id', farmId).single(),
+        db.from('farm_members').select('display_name').eq('farm_id', farmId),
         fetchAll<any>(() => db.from('animal_events').select('*').eq('farm_id', farmId).order('event_date')),
         fetchAll<any>(() => db.from('journal_entries').select('*').eq('farm_id', farmId).order('entry_date')),
         fetchAll<any>(() => db.from('tasks').select('*').eq('farm_id', farmId).order('created_at')),
@@ -57,6 +58,8 @@ export function createCloudApi(farmId: string, userName: string): Api {
         batches: batches.map((b) => ({ ...num(b, ['animal_count']), start_weight_kg: b.start_weight_kg == null ? null : Number(b.start_weight_kg) })),
         growth: farm.data?.growth ?? structuredClone(DEFAULT_GROWTH),
         mixPlan: farm.data?.mix_plan ?? structuredClone(DEFAULT_MIX_PLAN),
+        people: [...new Set([...((farm.data?.people as string[] | null) ?? []), ...(members.data ?? []).map((m: { display_name: string }) => m.display_name)])],
+        lockMinutes: farm.data?.lock_minutes ?? 30,
         journal,
         tasks,
         events: events.map((e) => ({ ...num(e, ['count']), weight_kg: e.weight_kg == null ? null : Number(e.weight_kg) })),
@@ -100,6 +103,7 @@ export function createCloudApi(farmId: string, userName: string): Api {
     async addBatch(b) { check(await db.from('batches').insert({ ...b, farm_id: farmId })) },
     async deleteBatch(id) { check(await db.from('batches').delete().eq('id', id)) },
     async updateMixPlan(p) { check(await db.from('farms').update({ mix_plan: p }).eq('id', farmId)) },
+    async updatePeople(p, m) { check(await db.from('farms').update({ people: p, lock_minutes: m }).eq('id', farmId)) },
     async updateGrowth(g) { check(await db.from('farms').update({ growth: g }).eq('id', farmId)) },
     async scanUrl(path) {
       const { data } = await db.storage.from('delivery-notes').createSignedUrl(path, 3600)

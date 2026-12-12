@@ -10,6 +10,7 @@ import Statistics from './views/Statistics'
 import Animals from './views/Animals'
 import Settings from './views/Settings'
 import Tasks, { openTasks } from './views/Tasks'
+import { LockScreen, useUserLock } from './views/Lock'
 
 export type Tab = 'overview' | 'mixes' | 'deliveries' | 'animals' | 'tasks' | 'stats' | 'settings'
 const TABS: { id: Tab; title: string; icon: string }[] = [
@@ -34,6 +35,8 @@ export interface Ctx {
   action: 'new' | null
   clearAction: () => void
   onLeaveDemo?: () => void
+  /** Benutzer wechseln (zeigt den Sperrbildschirm) */
+  switchUser: () => void
 }
 
 export default function App({ api, onLeaveDemo }: { api: Api; onLeaveDemo?: () => void }) {
@@ -66,10 +69,14 @@ export default function App({ api, onLeaveDemo }: { api: Api; onLeaveDemo?: () =
     : []), [data, forecasts])
 
   useEffect(() => { if (data) checkLocalReminder(orderAlerts) }, [data, orderAlerts])
+  const { user, choose, lock } = useUserLock(api, data?.lockMinutes ?? 30)
 
   if (!data) return <div className="centered"><p className="muted">{error ? `Fehler beim Laden: ${error}` : 'Lädt …'}</p></div>
 
-  const ctx: Ctx = { api, data, reload, windowDays, forecasts, learned, setWindowDays, action, clearAction: () => setAction(null), onLeaveDemo,
+  if (!user) return <LockScreen people={data.people} current={null} onChoose={choose}
+    onAddPerson={async (n) => { await api.updatePeople([...data.people, n], data.lockMinutes); await reload() }} />
+
+  const ctx: Ctx = { switchUser: lock, api, data, reload, windowDays, forecasts, learned, setWindowDays, action, clearAction: () => setAction(null), onLeaveDemo,
     go: (t, a) => { setTab(t); setAction(a ?? null) } }
 
   const todayIso = new Date().toLocaleDateString('sv-SE')
@@ -86,6 +93,7 @@ export default function App({ api, onLeaveDemo }: { api: Api; onLeaveDemo?: () =
       </nav>
       <main>
         {api.mode === 'demo' && <div className="demo-bar">Demo-Modus · Daten nur in diesem Browser</div>}
+        <div className="userbar"><span className="who">Angemeldet: <strong>{user}</strong></span><button onClick={lock}>Benutzer wechseln</button></div>
         {error && <div className="notice">Verbindungsproblem: {error}</div>}
         {orderAlerts.length > 0 && tab !== 'settings' && (
           <div className="alert">

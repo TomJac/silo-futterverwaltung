@@ -13,17 +13,8 @@ export default function Root() {
 }
 
 function DemoRoot({ onExit }: { onExit?: () => void }) {
-  const [name, setName] = useState(localStorage.getItem('silo-demo-user') ?? '')
-  const [api, setApi] = useState<Api | null>(name ? createDemoApi(name) : null)
-  if (!api) {
-    return (
-      <Centered title="Willkommen">
-        <p className="muted">Demo-Modus: Die Daten bleiben nur in diesem Browser.</p>
-        <label>Dein Name<input value={name} onChange={(e) => setName(e.target.value)} autoFocus /></label>
-        <button className="primary" disabled={!name.trim()} onClick={() => { localStorage.setItem('silo-demo-user', name.trim()); setApi(createDemoApi(name.trim())) }}>Weiter</button>
-      </Centered>
-    )
-  }
+  // Der Benutzer wird in der App auf dem Sperrbildschirm gewählt
+  const api = useMemo(() => createDemoApi(localStorage.getItem('silo-current-user') ?? localStorage.getItem('silo-demo-user') ?? ''), [])
   return <App api={api} onLeaveDemo={onExit} />
 }
 

@@ -135,6 +135,10 @@ export interface Task {
 export const TASK_AREAS = ['Allgemein', 'Alter Stall', 'Neuer Stall', 'Tenne', 'Silos', 'Mischer', 'Fütterung', 'Hof/Maschinen']
 
 export interface FarmData {
+  /** Benutzer, die auf dem Sperrbildschirm zur Auswahl stehen */
+  people: string[]
+  /** Nach so vielen Minuten ohne Bedienung erscheint der Sperrbildschirm (0 = nie) */
+  lockMinutes: number
   tasks: Task[]
   journal: JournalEntry[]
   events: AnimalEvent[]

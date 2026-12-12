@@ -71,7 +71,7 @@ function seed(): FarmData {
     task('Waage am Mischer kalibrieren lassen', 'Mischer', 'normal', 14, 'Thomas', 'Termin mit Service vereinbaren'),
     { ...task('Lampe Futtergang ersetzen', 'Tenne', 'niedrig', null, 'Lukas'), done: true, done_by: 'Lukas', done_at: new Date(now - 2 * DAY).toISOString() },
   ]
-  return { tasks, journal, events, silos, deliveries, mixes, corrections: [], batches, growth: structuredClone(DEFAULT_GROWTH), mixPlan: structuredClone(DEFAULT_MIX_PLAN) }
+  return { people: ['Thomas', 'Lukas'], lockMinutes: 30, tasks, journal, events, silos, deliveries, mixes, corrections: [], batches, growth: structuredClone(DEFAULT_GROWTH), mixPlan: structuredClone(DEFAULT_MIX_PLAN) }
 }
 
 export function createDemoApi(userName: string): Api {
@@ -82,6 +82,8 @@ export function createDemoApi(userName: string): Api {
   data.events ??= []
   data.journal ??= []
   data.tasks ??= []
+  data.people ??= ['Thomas', 'Lukas']
+  data.lockMinutes ??= 30
   const scans = new Map<string, string>()
   const save = () => localStorage.setItem(KEY, JSON.stringify(data))
   save()
@@ -89,6 +91,7 @@ export function createDemoApi(userName: string): Api {
     mode: 'demo',
     userName,
     async load() { return structuredClone(data) },
+    async updatePeople(p, m) { data.people = p; data.lockMinutes = m; save() },
     subscribe() { return () => {} },
     async updateSilo(s) { data.silos = data.silos.map((x) => (x.id === s.id ? s : x)); save() },
     async addDelivery(d, scan) {

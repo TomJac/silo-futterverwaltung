@@ -160,3 +160,12 @@ label.check input { width: 22px; min-height: 22px; margin: 0; }
 .task-details { margin-top: .2rem; white-space: pre-wrap; }
 .badge.prio { background: var(--warn-bg); color: var(--warn); font-size: .72rem; padding: .1rem .45rem; }
 .tabs .count { background: var(--warn); color: #fff; border-radius: 999px; font-size: .65rem; padding: 0 .35rem; margin-left: .2rem; font-weight: 700; }
+.lock .centered-box { max-width: 520px; }
+.people { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: .7rem; margin: 1rem 0; }
+.person { display: flex; flex-direction: column; align-items: center; gap: .45rem; padding: 1rem .6rem; min-height: 110px; border-radius: 16px; font-size: 1.05rem; font-weight: 600; background: var(--card); border: 1px solid var(--line); }
+.person.last { border: 2px solid var(--green); }
+.person .avatar { width: 48px; height: 48px; border-radius: 50%; background: var(--green-2); color: var(--green); display: grid; place-items: center; font-size: 1.3rem; font-weight: 800; }
+.add-person { display: grid; gap: .6rem; }
+.userbar { display: flex; justify-content: flex-end; align-items: center; gap: .5rem; font-size: .9rem; margin-bottom: .4rem; }
+.userbar .who { color: var(--muted); }
+.userbar button { min-height: 34px; padding: .25rem .7rem; font-size: .85rem; }

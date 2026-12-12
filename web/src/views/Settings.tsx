@@ -51,9 +51,10 @@ export default function Settings({ ctx }: { ctx: Ctx }) {
         </section>
       )}
 
+      <PeopleSettings ctx={ctx} />
       <section className="card">
         <h2>Konto</h2>
-        <p>Angemeldet als <strong>{api.userName}</strong>{api.mode === 'demo' ? ' (Demo)' : ''}</p>
+        <p>Angemeldet als <strong>{api.userName}</strong>{api.mode === 'demo' ? ' (Demo)' : ''} <button className="link" onClick={ctx.switchUser}>Benutzer wechseln</button></p>
         {api.signOut && <button onClick={() => api.signOut!()}>Abmelden</button>}
         {api.mode === 'demo' && (
           <div className="actions">
@@ -258,5 +259,30 @@ function LearnedChart({ ctx }: { ctx: Ctx }) {
         </ResponsiveContainer>
       </div>
     </>
+  )
+}
+
+function PeopleSettings({ ctx }: { ctx: Ctx }) {
+  const { api, data, reload } = ctx
+  const [name, setName] = useState('')
+  const save = async (people: string[], minutes = data.lockMinutes) => { await api.updatePeople(people, minutes); await reload() }
+  return (
+    <section className="card">
+      <h2>Benutzer am Gerät</h2>
+      <p className="hint">Diese Namen stehen auf dem Anmeldebildschirm zur Auswahl. Einträge werden mit dem gewählten Namen protokolliert.</p>
+      <ul className="list">
+        {data.people.map((p) => (
+          <li key={p} className="row"><span>{p}{p === api.userName ? <span className="muted small"> · angemeldet</span> : ''}</span>
+            {p !== api.userName && <ConfirmButton className="link danger-text small" label="Entfernen" onConfirm={() => save(data.people.filter((x) => x !== p))} />}
+          </li>
+        ))}
+      </ul>
+      <div className="form-row">
+        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Neuer Benutzer" aria-label="Neuer Benutzer" />
+        <button disabled={!name.trim() || data.people.includes(name.trim())} onClick={async () => { await save([...data.people, name.trim()]); setName('') }}>Hinzufügen</button>
+      </div>
+      <NumberField label="Automatisch abmelden nach" unit="Min." value={data.lockMinutes} onChange={(v) => { if (v != null && v >= 0) save(data.people, Math.round(v)) }} />
+      <p className="hint">Nach dieser Zeit ohne Bedienung erscheint der Anmeldebildschirm. 0 = nie.</p>
+    </section>
   )
 }

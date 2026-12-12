@@ -15,6 +15,7 @@ Web-App für iPhone, iPad und PC zur Verwaltung von zwei Futtersilos (Außensilo
 - **Statistik:** Fütterung pro Stall und Tag (7/14/30/90 Tage), Bestandsverlauf mit Prognose
 - **Bestell-Erinnerung:** Mitteilung jeden Morgen um 7 Uhr per Web-Push, solange bestellt werden muss, zusätzlich beim Öffnen der App
 - **Mehrbenutzer:** Anmeldung mit E-Mail und Passwort, Mitarbeiter treten mit einem Einladungscode bei, Änderungen erscheinen sofort auf allen Geräten
+- **Benutzer wechseln:** Auf einem gemeinsam genutzten Gerät wählt jeder seinen Namen auf dem Anmeldebildschirm. Nach 30 Minuten ohne Bedienung (einstellbar) erscheint der Bildschirm wieder.
 - **Demo-Modus:** Ohne Server-Konfiguration läuft die App mit Beispieldaten im Browser
 
 ## Prognose nach Ferkelwachstum
@@ -34,7 +35,7 @@ Daraus ergeben sich Leer-Datum und „Bestellen bis“ (Meldebestand erreicht od
 
 ### 1. Supabase (Datenbank, Anmeldung, Speicher)
 1. Kostenloses Projekt auf [supabase.com](https://supabase.com) anlegen (Region Frankfurt).
-2. Im SQL-Editor nacheinander `supabase/migrations/001_schema.sql`, `003_growth.sql`, `004_mix_plan.sql`, `005_animals.sql`, `006_tenne.sql`, `007_journal.sql`, `008_tasks.sql` und `009_event_batch.sql` ausführen.
+2. Im SQL-Editor nacheinander `supabase/migrations/001_schema.sql`, `003_growth.sql`, `004_mix_plan.sql`, `005_animals.sql`, `006_tenne.sql`, `007_journal.sql`, `008_tasks.sql`, `009_event_batch.sql` und `010_people.sql` ausführen.
 3. Unter *Project Settings → API* die *Project URL* und den *anon key* notieren.
 
 ### 2. Web-App veröffentlichen (z. B. Vercel)
