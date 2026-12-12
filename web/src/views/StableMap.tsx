@@ -80,7 +80,6 @@ export function StableMap({ ctx, stable, title, alive, onAddNote, children, acti
         <text x={W / 2} y={H / 2} className="sm-aisle-t" transform={`rotate(-90 ${W / 2} ${H / 2})`} dominantBaseline="middle">Mittelgang</text>
       </svg>
       <p className="hint">{alive ? `Ca. ${Math.round(alive / (COMPARTMENTS * PENS))} je Bucht. ` : ''}Antippen zeigt Notizen, Punkt = Notiz (14 Tage).</p>
-      {children}
       <h3>Notizen {sel ? `· ${spotText({ compartment: sel.compartment, pen: sel.pen })}` : ''} {sel && <button className="link small" onClick={() => setSel(null)}>alle zeigen</button>}</h3>
       {list.length === 0 ? <Empty>Keine Notizen{sel ? ' für diese Stelle' : ''}.</Empty> : (
         <ul className="list">
@@ -95,7 +94,9 @@ export function StableMap({ ctx, stable, title, alive, onAddNote, children, acti
           ))}
         </ul>
       )}
-      {shown.length > 5 && <button className="link" onClick={() => setAll(!all)}>{all ? 'Weniger anzeigen' : `Alle ${shown.length} anzeigen`}</button>}
+      {shown.length > 3 && <button className="link small" onClick={() => setAll(!all)}>{all ? 'Weniger anzeigen' : `Alle ${shown.length} anzeigen`}</button>}
+      {children && <h3>Bestand</h3>}
+      {children}
       {footer}
     </section>
   )
@@ -140,7 +141,6 @@ export function TenneNotes({ ctx, alive, onAddNote, children, actions, footer }:
         })}
       </svg>
       <p className="hint">{alive ? `${alive} Restferkel, gleichmäßig verteilt. ` : 'Zurzeit leer. '}Bucht antippen: Notizen dazu anzeigen.</p>
-      {children}
       <h3>Notizen {pen ? `· Bucht ${pen}` : ''} {pen && <button className="link small" onClick={() => setPen(null)}>alle zeigen</button>}</h3>
       {list.length === 0 ? <Empty>Keine Notizen{pen ? ' für diese Bucht' : ''}.</Empty> : (
         <ul className="list">{list.map((j) => (
@@ -150,7 +150,9 @@ export function TenneNotes({ ctx, alive, onAddNote, children, actions, footer }:
           </li>
         ))}</ul>
       )}
-      {shown.length > 5 && <button className="link" onClick={() => setAll(!all)}>{all ? 'Weniger anzeigen' : `Alle ${shown.length} anzeigen`}</button>}
+      {shown.length > 3 && <button className="link small" onClick={() => setAll(!all)}>{all ? 'Weniger anzeigen' : `Alle ${shown.length} anzeigen`}</button>}
+      {children && <h3>Bestand</h3>}
+      {children}
       {footer}
     </section>
   )
