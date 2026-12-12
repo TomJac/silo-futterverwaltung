@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { Ctx } from '../App'
 import { BATCH_STABLES, SIZE_CLASSES, STABLES, stableTitle, type AnimalEvent, type BatchStable, type SizeClass, type Stable } from '../types'
-import { activeBatch, batchStock, groupsAt, kgText, tenneState, weightFor } from '../domain'
+import { activeBatch, batchStock, groupsAt, kgText, tenneState, weightFor, weightFromFeed } from '../domain'
 import { ConfirmButton, Empty, NumberField, Sheet, fmtDate } from './ui'
 import { Journal, JournalForm } from './Journal'
 
@@ -47,6 +47,7 @@ export default function Animals({ ctx }: { ctx: Ctx }) {
           const rest = (b?.groups ?? []).filter((x) => x.rest && x.alive > 0 && x.batch && x.batch !== batch)
           const s = batch ? batchStock(st.id, batch, data, data.growth) : null
           const w = b && !b.empty ? weightFor(data.growth, b.dayInBatch, b.startWeight) : null
+          const wf = batch ? weightFromFeed(st.id, batch, data, data.growth, ctx.feedLevels[st.id].kg) : null
           return (
             <section key={st.id} className="card">
               <h2>{st.title}</h2>
@@ -62,7 +63,8 @@ export default function Animals({ ctx }: { ctx: Ctx }) {
                     <dt>Lieferant</dt><dd>{batch.supplier || '–'}</dd>
                     {(s.movedOut > 0 || s.movedIn > 0) && <><dt>Umgestallt</dt><dd>{s.movedOut > 0 ? `${num(s.movedOut)} hinaus` : ''}{s.movedOut > 0 && s.movedIn > 0 ? ' · ' : ''}{s.movedIn > 0 ? `${num(s.movedIn)} herein` : ''}</dd></>}
                     {b && !b.empty && <><dt>Haltungstag</dt><dd>{b.dayInBatch + 1} von {data.growth.duration_days}</dd></>}
-                    {w != null && s.alive > 0 && <><dt>Gewicht aktuell</dt><dd>ca. {num(w, 1)} kg/Tier · {kgText(w * s.alive)} gesamt</dd></>}
+                    {w != null && s.alive > 0 && <><dt>Gewicht laut Kurve</dt><dd>ca. {num(w, 1)} kg/Tier · {kgText(w * s.alive)} gesamt</dd></>}
+                    {wf && <><dt>Gewicht aus Futter</dt><dd>ca. {num(wf.weightKg, 1)} kg/Tier <span className="muted small">({num(wf.eatenPerAnimalKg, 1)} kg Futter/Tier ÷ {num(wf.fcr, 2)})</span></dd></>}
                     <dt>Gefüttert</dt><dd>{kgText(s.fedKg)}{s.fcr ? ` · Futterverwertung 1 : ${num(s.fcr, 2)}` : ''}</dd>
                   </dl>
                   {rest.map((r) => {

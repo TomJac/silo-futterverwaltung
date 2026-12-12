@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import type { Ctx } from '../App'
 import { BATCH_STABLES, type BatchStable, type Silo } from '../types'
 import type { Member } from '../data/api'
-import { activeBatch, DEFAULT_EXIT_WEIGHT, DEFAULT_GROWTH, intakeFor, kgText, stockAt, weightFor } from '../domain'
+import { activeBatch, DEFAULT_EXIT_WEIGHT, DEFAULT_FCR, DEFAULT_GROWTH, intakeFor, kgText, stockAt, weightFor } from '../domain'
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { resetDemo } from '../data/demo'
 import { enableNotifications, isStandalone } from '../reminders'
@@ -163,6 +163,8 @@ function GrowthCurve({ ctx }: { ctx: Ctx }) {
       <NumberField value={g.duration_days} unit="Tage" onChange={(v) => setG({ ...g, duration_days: Math.max(7, Math.round(v ?? 0)) })} label="Haltungsdauer" />
       <NumberField value={g.cycle_days} unit="Tage" onChange={(v) => setG({ ...g, cycle_days: Math.round(v ?? 0) })} label="Abstand der Einstallungen" />
       <NumberField value={g.exit_weight_kg === undefined ? DEFAULT_EXIT_WEIGHT : g.exit_weight_kg} unit="kg" onChange={(v) => setG({ ...g, exit_weight_kg: v })} label="Ausstallgewicht" />
+      <NumberField value={g.fcr ?? DEFAULT_FCR} unit="kg/kg" onChange={(v) => setG({ ...g, fcr: v })} label="Futterverwertung" />
+      <p className="hint">Futterverwertung: kg Futter je kg Zuwachs (Lieferant: 1,58). Damit schätzt die App das Gewicht aus dem tatsächlich gefressenen Futter.</p>
       {g.daily?.length ? (
         <div className="notice">
           <p><strong>Tageskurve des Futterlieferanten</strong> (Futterkurve Ferkel, Startgewicht 6 kg, 500 g/Tag, FuV 1,58): {g.daily[0].toLocaleString('de-DE')} bis {g.daily[g.daily.length - 1].toLocaleString('de-DE')} kg pro Tier und Tag über {g.daily.length - 1} Aufzuchttage, danach fortgeschrieben.</p>

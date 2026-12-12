@@ -3,7 +3,7 @@ import { DEFAULT_GROWTH, intakeFor } from '../domain'
 import { DEFAULT_MIX_PLAN } from '../mixplan'
 import { uid, type Api } from './api'
 
-const KEY = 'silo-demo-data-v9'
+const KEY = 'silo-demo-data-v10'
 const DAY = 86_400_000
 
 /** Beispieldaten: 3 Wochen Betrieb, damit Statistik und Prognose etwas zeigen. */
@@ -22,7 +22,7 @@ function seed(): FarmData {
     { id: uid(), silo_id: b, delivered_at: day(9, 11), feed_type: 'Lento Start', amount_kg: 2500, supplier: 'Raiffeisen', note_number: '4711-260', scan_path: null, created_by: 'Thomas' },
   ]
   const mixes = []
-  for (let n = 21; n >= 0; n--) {
+  for (let n = 26; n >= 0; n--) {
     // Ställe versetzt belegt: Alter Stall vor 23 Tagen, Neuer Stall vor 51 Tagen eingestallt
     const g = DEFAULT_GROWTH
     const jitter = 1.03 + ((n * 37) % 10) / 100 // Betrieb frisst etwas mehr als die Lieferantenkurve

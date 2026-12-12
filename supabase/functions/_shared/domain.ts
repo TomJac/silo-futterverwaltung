@@ -142,6 +142,8 @@ export interface GrowthSettings {
   learning?: boolean
   /** Ausstallgewicht in kg am Ende der Haltungsdauer: die Gewichtskurve wird darauf gestaucht (Standard 31,5; null = Kurve unverändert) */
   exit_weight_kg?: number | null
+  /** Futterverwertung (kg Futter je kg Zuwachs) für die Gewichtsschätzung aus dem Verbrauch; Standard 1,58 laut Lieferant */
+  fcr?: number | null
   curve: number[]          // Wochenwerte, nur ohne Tageskurve: kg pro Tier und Tag, Index 0 = Woche 1
   duration_days: number    // Haltungsdauer pro Durchgang
   cycle_days: number       // Abstand zwischen zwei Einstallungen
@@ -649,4 +651,28 @@ export function feedSiloLevel(stable: StableId, capacityKg: number, data: DData,
   } else if (perDay(now) > 0) emptyAt = now
   const last = fills.length ? fills[fills.length - 1] : null
   return { kg: level, capacityKg, ratio: capacityKg ? Math.min(1, level / capacityKg) : 0, perDayKg: perDay(now), emptyAt, lastFill: last }
+}
+
+export const DEFAULT_FCR = 1.58
+
+/** Gewicht aus dem tatsächlichen Verbrauch: gefressenes Futter je Tier ÷ Futterverwertung + Einstallgewicht.
+ *  Gefressen = in die Fütterung gefördert (Anteil dieses Durchgangs) minus was noch im Fütterungssilo liegt.
+ *  Nur wenn Fütterungsdaten ab der Einstallung vorliegen. */
+export function weightFromFeed(stable: StableId, batch: DBatch, data: DData, g: GrowthSettings, feedSiloKg = 0, now = Date.now()) {
+  if (!batch.start_weight_kg) return null
+  const start = dateMs(batch.start_date)
+  const firstFeed = Math.min(...data.mixes.filter((m) => fedFor(m, stable) > 0).map(fedAt))
+  if (!isFinite(firstFeed) || firstFeed > start + 2 * DAY) return null
+  const s = batchStock(stable, batch, data, g, now)
+  if (s.alive <= 0) return null
+  // Anteil dieses Durchgangs am Inhalt des Fütterungssilos (bei Restferkeln im selben Stall)
+  const gs = groupsAt(stable, data.batches ?? [batch], data.events, now, g)
+  const all = gs.reduce((a, x) => a + x.alive * groupIntake(g, x), 0)
+  const mine = gs.filter((x) => x.batch === batch || (batch.id && x.batch?.id === batch.id)).reduce((a, x) => a + x.alive * groupIntake(g, x), 0)
+  const eaten = Math.max(0, s.fedKg - feedSiloKg * (all > 0 ? mine / all : 1))
+  // Tiere im Mittel über die Zeit (Verluste/Verkäufe grob linear)
+  const avgAnimals = (s.stocked + s.alive) / 2
+  const perAnimal = eaten / Math.max(1, avgAnimals)
+  const fcr = g.fcr || DEFAULT_FCR
+  return { weightKg: batch.start_weight_kg + perAnimal / fcr, eatenPerAnimalKg: perAnimal, fcr }
 }

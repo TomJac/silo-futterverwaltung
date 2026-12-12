@@ -244,3 +244,20 @@ describe('Fütterungssilo', () => {
     expect(inMixer(mix('2026-12-10T06:00', 10))).toBe(false)
   })
 })
+
+import { weightFromFeed } from './domain'
+describe('Gewicht aus Futterverbrauch', () => {
+  const g = DEFAULT_GROWTH
+  const batch = { id: 'b', stable: 'alt' as const, start_date: '2026-11-20', animal_count: 100, start_weight_kg: 7 }
+  const mk = (at: string, kg: number) => ({ mixed_at: at, conveyed_at: at, components: [], feed_alt_kg: kg, feed_neu_kg: 0 })
+  it('Zuwachs = gefressenes Futter je Tier ÷ Futterverwertung', () => {
+    const data = { deliveries: [], corrections: [], mixes: [mk('2026-11-20T08:00', 1000), mk('2026-11-30T08:00', 1000)], batches: [batch] }
+    const w = weightFromFeed('alt', batch, data, g, 400, new Date('2026-12-05T12:00').getTime())!
+    expect(w.eatenPerAnimalKg).toBeCloseTo(16)
+    expect(w.weightKg).toBeCloseTo(7 + 16 / 1.58)
+  })
+  it('ohne Fütterungsdaten ab Einstallung keine Schätzung', () => {
+    const data = { deliveries: [], corrections: [], mixes: [mk('2026-11-30T08:00', 1000)], batches: [batch] }
+    expect(weightFromFeed('alt', batch, data, g, 0, new Date('2026-12-05T12:00').getTime())).toBeNull()
+  })
+})
