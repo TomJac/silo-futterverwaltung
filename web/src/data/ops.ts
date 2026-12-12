@@ -57,6 +57,9 @@ export const OPS = {
   addEvent(d: FarmData, [e]: Args, uid: () => string) { d.events.push({ ...e, id: uid() }) },
   deleteEvent(d: FarmData, [id]: Args) { d.events = d.events.filter((e) => e.id !== id) },
   addBatch(d: FarmData, [b]: Args, uid: () => string) { d.batches.push({ ...b, id: uid() }) },
+  updateBatch(d: FarmData, [b]: Args) {
+    d.batches = d.batches.map((x) => (x.id === b.id ? { ...x, start_date: b.start_date, animal_count: b.animal_count, start_weight_kg: b.start_weight_kg ?? null, supplier: b.supplier ?? null, compartments: b.compartments ?? null, note: b.note ?? null } : x))
+  },
   deleteBatch(d: FarmData, [id]: Args) { d.batches = d.batches.filter((b) => b.id !== id) },
   updateGrowth(d: FarmData, [g]: Args) { d.growth = g },
   updateMixPlan(d: FarmData, [p]: Args) { d.mixPlan = p },

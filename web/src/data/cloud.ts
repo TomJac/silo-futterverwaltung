@@ -105,6 +105,7 @@ export function createCloudApi(farmId: string, userName: string): Api {
     async addEvent(e) { check(await db.from('animal_events').insert({ ...e, farm_id: farmId })) },
     async deleteEvent(id) { check(await db.from('animal_events').delete().eq('id', id)) },
     async addBatch(b) { check(await db.from('batches').insert({ ...b, farm_id: farmId })) },
+    async updateBatch(b) { check(await db.from('batches').update({ start_date: b.start_date, animal_count: b.animal_count, start_weight_kg: b.start_weight_kg ?? null, supplier: b.supplier ?? null, compartments: b.compartments ?? null, note: b.note ?? null }).eq('id', b.id)) },
     async deleteBatch(id) { check(await db.from('batches').delete().eq('id', id)) },
     async updateMixPlan(p) { check(await db.from('farms').update({ mix_plan: p }).eq('id', farmId)) },
     async updatePeople(p, m) { check(await db.from('farms').update({ people: p, lock_minutes: m }).eq('id', farmId)) },

@@ -306,3 +306,21 @@ details.fold { padding-top: .6rem; padding-bottom: .6rem; }
 .silo-buttons .silo-delivery { margin-top: 0; width: 100%; }
 .silo-empty { color: var(--danger, #b3261e); }
 .loss-size { margin-left: .5rem; font-size: .72rem; padding: .1rem .5rem; }
+.sm-comp-b { font-size: 13px; font-weight: 700; fill: var(--green); }
+.sm-comp-b.rest { fill: var(--warn); }
+.comp-picker button { min-width: 44px; }
+.batch-list .row-btn { width: 100%; text-align: left; }
+.batch-list .badge { margin-left: .4rem; font-size: .72rem; padding: .1rem .5rem; background: var(--line); }
+.batch-list .badge.plan { background: var(--green-2); color: var(--green); }
+.batch-report h3 { margin-top: 1.1rem; }
+.compact-list .row { padding: .45rem 0; }
+@media print {
+  body * { visibility: hidden; }
+  .sheet, .sheet * { visibility: visible; }
+  .sheet { position: absolute; inset: 0; max-height: none; overflow: visible; box-shadow: none; }
+  .sheet-body { overflow: visible; max-height: none; }
+  .sheet header button, .sheet footer { display: none; }
+}
+.table-wrap { overflow-x: auto; }
+.batch-table td { padding: .4rem .3rem; vertical-align: top; }
+.batch-table tr.clickable { cursor: pointer; }

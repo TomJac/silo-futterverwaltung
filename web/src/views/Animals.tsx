@@ -6,6 +6,8 @@ import { ConfirmButton, Empty, NumberField, Sheet, fmtDate } from './ui'
 import { JournalForm } from './Journal'
 import { StableMap, TenneNotes, type Spot } from './StableMap'
 import { LossSpotPicker, emptySpot, spotLabel, spotValid } from './LossSpot'
+import { BatchList, CompartmentPicker } from './BatchReport'
+import type { Batch } from '../types'
 
 const num = (n: number, d = 0) => n.toLocaleString('de-DE', { maximumFractionDigits: d, minimumFractionDigits: d })
 type Kind = AnimalEvent['kind']
@@ -13,7 +15,7 @@ const KIND_TITLE: Record<Kind, string> = { verkauf: 'Verkauf', verlust: 'Verlust
 
 export default function Animals({ ctx, stable }: { ctx: Ctx; stable: Stable }) {
   const { data, api, reload } = ctx
-  const [form, setForm] = useState<{ kind: Kind | 'einstallung' | 'notiz'; stable: Stable; spot?: Spot } | null>(null)
+  const [form, setForm] = useState<{ kind: Kind | 'einstallung' | 'notiz'; stable: Stable; spot?: Spot; batch?: Batch } | null>(null)
   const tn = tenneState(data, data.batches, data.growth, Date.now())
   const tenneWeight = tn.curveDay != null && data.growth.weight?.length ? weightFor({ ...data.growth, start_day: tn.curveDay }, 0) : null
   const tenneEvents = data.events.filter((e) => e.stable === 'tenne')
@@ -41,7 +43,7 @@ export default function Animals({ ctx, stable }: { ctx: Ctx; stable: Stable }) {
           return (
             <StableMap key={st.id} ctx={ctx} stable={st.id} title={st.title} alive={b?.totalAlive ?? 0}
               onAddNote={(s, spot) => setForm({ kind: 'notiz', stable: s, spot })}
-              actions={buttons(st.id)} footer={<><LossList ctx={ctx} stable={st.id} /><Movements ctx={ctx} stable={st.id} /></>}>
+              actions={buttons(st.id)} footer={<><BatchList ctx={ctx} stable={st.id} onEdit={(b) => setForm({ kind: 'einstallung', stable: st.id, batch: b })} /><LossList ctx={ctx} stable={st.id} /><Movements ctx={ctx} stable={st.id} /></>}>
               {!batch || !s ? <p className="muted">Kein aktueller Durchgang eingetragen.</p> : (
                 <>
                   <div className="kpis">
@@ -86,7 +88,7 @@ export default function Animals({ ctx, stable }: { ctx: Ctx; stable: Stable }) {
       </TenneNotes>}
       {form?.kind === 'notiz' && <JournalForm ctx={ctx} stable={form.stable} spot={form.spot ?? null} onClose={() => setForm(null)} />}
       {form && form.kind !== 'einstallung' && form.kind !== 'notiz' && <EventForm ctx={ctx} kind={form.kind} stable={form.stable} onClose={() => setForm(null)} />}
-      {form?.kind === 'einstallung' && <BatchForm ctx={ctx} stable={form.stable === 'neu' ? 'neu' : 'alt'} onClose={() => setForm(null)} />}
+      {form?.kind === 'einstallung' && <BatchForm ctx={ctx} stable={form.stable === 'neu' ? 'neu' : 'alt'} batch={form.batch} onClose={() => setForm(null)} />}
     </>
   )
 }
@@ -251,22 +253,34 @@ function EventForm({ ctx, kind, stable: initial, onClose }: { ctx: Ctx; kind: Ki
   )
 }
 
-function BatchForm({ ctx, stable: initial, onClose }: { ctx: Ctx; stable: BatchStable; onClose: () => void }) {
+function BatchForm({ ctx, stable: initial, batch, onClose }: { ctx: Ctx; stable: BatchStable; batch?: Batch; onClose: () => void }) {
   const { api, reload, data } = ctx
   const last = [...data.batches].sort((a, b) => b.start_date.localeCompare(a.start_date))[0]
-  const [stable, setStable] = useState<BatchStable>(initial)
-  const [date, setDate] = useState(localDate())
-  const [count, setCount] = useState<number | null>(last?.animal_count ?? 840)
-  const [weight, setWeight] = useState<number | null>(7)
-  const [supplier, setSupplier] = useState(last?.supplier ?? '')
+  const [stable, setStable] = useState<BatchStable>(batch?.stable ?? initial)
+  const [date, setDate] = useState(batch?.start_date ?? localDate())
+  const [count, setCount] = useState<number | null>(batch?.animal_count ?? last?.animal_count ?? 840)
+  const [weight, setWeight] = useState<number | null>(batch ? batch.start_weight_kg ?? null : 7)
+  const [supplier, setSupplier] = useState(batch ? batch.supplier ?? '' : last?.supplier ?? '')
+  const [comps, setComps] = useState<number[]>(batch?.compartments ?? [])
+  // Stehen noch Restferkel im Stall, sollten deren Abteile frei bleiben
+  const rest = batch ? [] : groupsAt(stable, data.batches, data.events, Date.now(), data.growth).filter((x) => x.batch && x.alive > 0)
+  const save = async () => {
+    const fields = { start_date: date, animal_count: Math.round(count!), start_weight_kg: weight, supplier: supplier.trim() || null, compartments: comps.length && comps.length < 4 ? comps : null }
+    if (batch) await api.updateBatch({ ...batch, ...fields })
+    else await api.addBatch({ stable, ...fields, note: null })
+    await reload(); onClose()
+  }
   return (
-    <Sheet title="Einstallung erfassen" onClose={onClose} footer={
-      <button className="primary wide" disabled={!count || !date} onClick={async () => {
-        await api.addBatch({ stable, start_date: date, animal_count: Math.round(count!), start_weight_kg: weight, supplier: supplier.trim() || null, note: null })
-        await reload(); onClose()
-      }}>Speichern</button>}>
-      <StablePicker label="Stall" options={BATCH_STABLES} value={stable} onChange={setStable} />
+    <Sheet title={batch ? 'Durchgang bearbeiten' : 'Einstallung erfassen'} onClose={onClose} footer={
+      <div className="actions" style={{ width: '100%' }}>
+        {batch && <ConfirmButton label="Durchgang löschen" onConfirm={async () => { await api.deleteBatch(batch.id); await reload(); onClose() }} />}
+        <button className={`primary ${batch ? '' : 'wide'}`} disabled={!count || !date} onClick={save}>Speichern</button>
+      </div>}>
+      {!batch && <StablePicker label="Stall" options={BATCH_STABLES} value={stable} onChange={setStable} />}
       <label>Einstalldatum<input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></label>
+      <CompartmentPicker value={comps} onChange={setComps} />
+      <p className="hint">{comps.length === 0 || comps.length === 4 ? 'Ganzer Stall.' : `Belegt: Abteil ${comps.join(', ')}.`} Verluste und Notizen in diesen Abteilen werden diesem Durchgang zugeordnet.
+        {rest.length > 0 && ` Im Stall stehen noch ${rest.map((x) => `${x.alive} Tiere vom ${fmtDate(x.batch!.start_date)}${x.batch!.compartments?.length ? ` (Abteil ${x.batch!.compartments.join(', ')})` : ''}`).join(', ')}: deren Abteile hier abwählen.`}</p>
       <NumberField label="Anzahl" unit="Tiere" value={count} onChange={setCount} />
       <NumberField label="Einstallgewicht" unit="kg" value={weight} onChange={setWeight} />
       <label>Lieferant der Ferkel<input value={supplier} onChange={(e) => setSupplier(e.target.value)} /></label>

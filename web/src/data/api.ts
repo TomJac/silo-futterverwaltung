@@ -31,6 +31,7 @@ export interface Api {
   /** Eigene Notiz ändern */
   updateJournal(j: JournalEntry): Promise<void>
   deleteEvent(id: string): Promise<void>
+  updateBatch(b: Batch): Promise<void>
   deleteBatch(id: string): Promise<void>
   updateGrowth(g: GrowthSettings): Promise<void>
   updateMixPlan(p: MixPlan): Promise<void>

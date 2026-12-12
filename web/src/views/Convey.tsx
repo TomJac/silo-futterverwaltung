@@ -1,3 +1,4 @@
+import { splitText } from './Mixes'
 import { useState } from 'react'
 import type { Ctx } from '../App'
 import type { Mix } from '../types'
@@ -75,6 +76,7 @@ export function ConveySheet({ ctx, mix, onClose }: { ctx: Ctx; mix: Mix; onClose
       <p>Im Mischer: <strong>{kgText(total)}</strong> <span className="muted small">gemischt {fmtDate(mix.mixed_at, true)} von {mix.created_by}{mix.plan_step ? ` · ${mix.plan_step}` : ''}</span></p>
       <h3>Wohin?</h3>
       <ConveyTargets ctx={ctx} total={total} value={v} onChange={setV} />
+      {(['alt', 'neu'] as const).map((st) => { const t = splitText(ctx.data, st, new Date(when).getTime(), v[st] ?? 0); return t && <p key={st} className="hint">Wird gebucht auf {st === 'alt' ? 'Alter Stall' : 'Neuer Stall'}: {t}</p> })}
       {sum > 0 && Math.abs(sum - total) > 1 && <p className="warn-text small">Gefördert {kgText(sum)}, gemischt {kgText(total)}.</p>}
       <label>Zeitpunkt<input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} /></label>
     </Sheet>

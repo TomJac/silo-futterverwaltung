@@ -261,3 +261,32 @@ describe('Gewicht aus Futterverbrauch', () => {
     expect(weightFromFeed('alt', batch, data, g, 0, new Date('2026-12-05T12:00').getTime())).toBeNull()
   })
 })
+
+import { feedShares } from './domain'
+describe('Abteile und Futterbuchung je Durchgang', () => {
+  const g = DEFAULT_GROWTH
+  const batches = [
+    { id: 'b1', stable: 'alt' as const, start_date: '2026-10-01', animal_count: 840, start_weight_kg: 7 },
+    { id: 'b2', stable: 'alt' as const, start_date: '2026-11-26', animal_count: 630, start_weight_kg: 7, compartments: [1, 2, 3] },
+  ]
+  const sale = { stable: 'alt' as const, event_date: '2026-11-20', kind: 'verkauf' as const, count: 780, weight_kg: 780 * 31 }
+  it('ordnet Verluste über das Abteil dem Durchgang zu', () => {
+    const ev = [sale,
+      { stable: 'alt' as const, event_date: '2026-12-01', kind: 'verlust' as const, count: 1, compartment: 2 },
+      { stable: 'alt' as const, event_date: '2026-12-01', kind: 'verlust' as const, count: 1, compartment: 4 }]
+    const gs = groupsAt('alt', batches, ev, new Date('2026-12-02T12:00').getTime(), g)
+    expect(gs.map((x) => [x.batch?.id, x.alive])).toEqual([['b1', 59], ['b2', 629]])
+  })
+  it('teilt Futter nach Tierzahl und Aufnahme auf', () => {
+    const data = { deliveries: [], mixes: [], corrections: [], events: [sale], batches }
+    const sh = feedShares('alt', new Date('2026-12-02T08:00').getTime(), 1000, data, g)
+    expect(sh.map((x) => x.batch?.id)).toEqual(['b1', 'b2'])
+    expect(sh[0].kg + sh[1].kg).toBeCloseTo(1000)
+    expect(sh[0].kg / 60).toBeGreaterThan(sh[1].kg / 630) // Restferkel fressen mehr je Tier
+    const mixes = [{ mixed_at: '2026-12-02T08:00:00', components: [], feed_alt_kg: 1000, feed_neu_kg: 0 }]
+    const now = new Date('2026-12-10').getTime()
+    const a = batchStock('alt', batches[0], { ...data, mixes }, g, now).fedKg
+    const b = batchStock('alt', batches[1], { ...data, mixes }, g, now).fedKg
+    expect(a + b).toBeCloseTo(1000)
+  })
+})

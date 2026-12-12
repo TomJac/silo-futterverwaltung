@@ -3,6 +3,9 @@ import { Bar, BarChart, CartesianGrid, Legend, Line, LineChart, ResponsiveContai
 import type { Ctx } from '../App'
 import { dailyPerStable, kgText, stockAt } from '../domain'
 import { fmtDate } from './ui'
+import { batchReport } from '../report'
+import { BatchReportSheet, compText } from './BatchReport'
+import { stableTitle, type Batch } from '../types'
 
 const COLORS = { alt: '#a0672b', neu: '#2b7a8a', tenne: '#8a8f3a' }
 const SILO_COLORS = ['#2f5d3a', '#c48a1b', '#6a4c93']
@@ -11,6 +14,8 @@ const DAY = 86_400_000
 export default function Statistics({ ctx }: { ctx: Ctx }) {
   const { data, windowDays } = ctx
   const [days, setDays] = useState(14)
+  const [report, setReport] = useState<Batch | null>(null)
+  const batchRows = useMemo(() => [...data.batches].sort((a, b) => b.start_date.localeCompare(a.start_date)).slice(0, 10).map((b) => ({ b, r: batchReport(b, data) })), [data])
   const daily = useMemo(() => dailyPerStable(data, days), [data, days])
   const sumAlt = daily.reduce((s, r) => s + r.alt, 0)
   const sumNeu = daily.reduce((s, r) => s + r.neu, 0)
@@ -84,6 +89,28 @@ export default function Statistics({ ctx }: { ctx: Ctx }) {
         </div>
         <p className="hint">Gestrichelt: Prognose {data.batches.length ? 'nach Ferkelwachstum' : `aus dem Ø-Verbrauch der letzten ${windowDays} Tage`}.</p>
       </section>
+      <section className="card">
+        <h2>Durchgänge</h2>
+        <div className="table-wrap">
+          <table className="wd-table batch-table">
+            <thead><tr><th>Einstallung</th><th>Stall</th><th>Tiere</th><th>Verluste</th><th>Futter/Tier</th><th>FuV</th></tr></thead>
+            <tbody>
+              {batchRows.map(({ b, r }) => (
+                <tr key={b.id} onClick={() => setReport(b)} className="clickable">
+                  <td>{fmtDate(b.start_date)}<div className="muted small">{!r.running ? 'abgeschlossen' : r.dayCount > data.growth.duration_days ? `Restferkel, Tag ${r.dayCount}` : `läuft, Tag ${r.dayCount}`}</div></td>
+                  <td>{stableTitle(b.stable)}<div className="muted small">{compText(b.compartments)}</div></td>
+                  <td>{r.stock.alive}/{b.animal_count}</td>
+                  <td>{r.stock.lost} <span className="muted small">({(r.stock.lossRate * 100).toLocaleString('de-DE', { maximumFractionDigits: 1 })} %)</span></td>
+                  <td>{r.feed.partialFrom ? '–' : `${r.feed.perAnimalKg.toLocaleString('de-DE', { maximumFractionDigits: 1 })} kg`}</td>
+                  <td>{r.fcr ? `1 : ${r.fcr.value.toLocaleString('de-DE', { maximumFractionDigits: 2 })}${r.fcr.estimated ? '*' : ''}` : '–'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <p className="hint">Antippen öffnet die Auswertung. * Futterverwertung teilweise geschätzt (Tiere noch im Stall). – = Fütterung nicht ab Einstallung erfasst.</p>
+      </section>
+      {report && <BatchReportSheet ctx={ctx} batch={report} onClose={() => setReport(null)} />}
     </>
   )
 }

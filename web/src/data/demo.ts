@@ -4,7 +4,7 @@ import { DEFAULT_MIX_PLAN } from '../mixplan'
 import { uid, type Api } from './api'
 import { OPS, normalize, type OpName } from './ops'
 
-const KEY = 'silo-demo-data-v12'
+const KEY = 'silo-demo-data-v13'
 const DAY = 86_400_000
 
 /** Beispieldaten: 3 Wochen Betrieb, damit Statistik und Prognose etwas zeigen. */
@@ -46,14 +46,15 @@ function seed(): FarmData {
   const prevAlt = uid()
   const batches = [
     { id: prevAlt, stable: 'alt' as const, start_date: dateAgo(79), animal_count: 840, start_weight_kg: 7, supplier: 'Ferkelerzeuger Meyer', note: null },
-    { id: uid(), stable: 'alt' as const, start_date: dateAgo(23), animal_count: 840, start_weight_kg: 7, supplier: 'Ferkelerzeuger Meyer', note: null },
+    { id: uid(), stable: 'alt' as const, start_date: dateAgo(23), animal_count: 840, start_weight_kg: 7, supplier: 'Ferkelerzeuger Meyer', compartments: [1, 2, 3], note: null },
     { id: uid(), stable: 'neu' as const, start_date: dateAgo(51), animal_count: 840, start_weight_kg: 7.2, supplier: 'Ferkelerzeuger Meyer', note: null },
   ]
   const events = [
     { id: uid(), stable: 'alt' as const, event_date: dateAgo(62), kind: 'verlust' as const, size_class: 'mittel' as const, count: 6, weight_kg: null, partner: null, note: null, created_by: 'Thomas', batch_id: prevAlt },
     { id: uid(), stable: 'alt' as const, event_date: dateAgo(25), kind: 'verkauf' as const, count: 806, weight_kg: 806 * 31.5, partner: 'Mäster Schulte', note: null, created_by: 'Thomas', batch_id: prevAlt },
-    { id: uid(), stable: 'alt' as const, event_date: dateAgo(20), kind: 'verlust' as const, size_class: 'klein' as const, count: 2, weight_kg: 16, partner: null, note: 'Durchfall', created_by: 'Lukas' },
-    { id: uid(), stable: 'alt' as const, event_date: dateAgo(9), kind: 'verlust' as const, count: 1, weight_kg: null, partner: null, note: null, created_by: 'Thomas' },
+    { id: uid(), stable: 'alt' as const, event_date: dateAgo(20), kind: 'verlust' as const, size_class: 'klein' as const, count: 1, weight_kg: null, compartment: 2, pen: 3, partner: null, note: 'Durchfall', created_by: 'Lukas' },
+    { id: uid(), stable: 'alt' as const, event_date: dateAgo(14), kind: 'verlust' as const, size_class: 'mittel' as const, count: 1, weight_kg: null, compartment: 4, sick_bay: true, partner: null, note: null, created_by: 'Lukas' },
+    { id: uid(), stable: 'alt' as const, event_date: dateAgo(9), kind: 'verlust' as const, size_class: 'klein' as const, count: 1, weight_kg: null, compartment: 1, pen: 2, partner: null, note: null, created_by: 'Thomas' },
     { id: uid(), stable: 'neu' as const, event_date: dateAgo(40), kind: 'verlust' as const, count: 4, weight_kg: null, partner: null, note: 'Kümmerer', created_by: 'Thomas' },
     { id: uid(), stable: 'neu' as const, event_date: dateAgo(2), kind: 'verkauf' as const, count: 420, weight_kg: 420 * 39.5, partner: 'Mäster Schulte', note: null, created_by: 'Thomas' },
     { id: uid(), stable: 'neu' as const, event_date: dateAgo(2), kind: 'umstallung' as const, to_stable: 'tenne' as const, count: 35, weight_kg: 35 * 27, partner: null, note: 'Restferkel', created_by: 'Thomas' },
@@ -111,6 +112,7 @@ export function createDemoApi(userName: string): Api {
     async addJournal(...a: unknown[]) { run('addJournal', ...a) },
     async deleteJournal(...a: unknown[]) { run('deleteJournal', ...a) },
     async updateJournal(...a: unknown[]) { run('updateJournal', ...a) },
+    async updateBatch(...a: unknown[]) { run('updateBatch', ...a) },
     async addEvent(...a: unknown[]) { run('addEvent', ...a) },
     async deleteEvent(...a: unknown[]) { run('deleteEvent', ...a) },
     async addBatch(...a: unknown[]) { run('addBatch', ...a) },

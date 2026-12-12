@@ -6,7 +6,16 @@ import { kgText, stockAt } from '../domain'
 import { ConfirmButton, Empty, NumberField, Sheet, fmtDate, localInput } from './ui'
 import { MoreButton } from './ui'
 import { ConveySheet, ConveyTargets, mixTotal, suggestTarget } from './Convey'
-import { inMixer } from '../domain'
+import { inMixer, fedAt, feedShares } from '../domain'
+import type { FarmData } from '../types'
+
+/** Aufteilung einer Förderung auf die Durchgänge im Stall (nur wenn mehrere Gruppen drinstehen) */
+export function splitText(data: FarmData, stable: 'alt' | 'neu', at: number, kg: number) {
+  if (kg <= 0) return ''
+  const sh = feedShares(stable, at, kg, data, data.growth)
+  if (sh.length < 2) return ''
+  return sh.map((x) => `${x.rest ? 'Rest ' : ''}${x.batch ? fmtDate(x.batch.start_date).slice(0, 6) : 'Plan'} ${kgText(x.kg)}`).join(' · ')
+}
 
 export function MixRow({ mix, siloName }: { mix: Mix; siloName: (id: string) => string }) {
   const total = mix.components.reduce((s, c) => s + c.kg, 0)
@@ -72,8 +81,8 @@ export default function Mixes({ ctx }: { ctx: Ctx }) {
             <dt>Erfasst von</dt><dd>{detail.created_by}</dd>
             {!inMixer(detail) && detail.conveyed_at && <><dt>Gefördert</dt><dd>{fmtDate(detail.conveyed_at, true)}</dd></>}
             {detail.components.map((c) => <Fragment2 key={c.silo_id} k={siloName(c.silo_id)} v={kgText(c.kg)} />)}
-            <dt>Alter Stall</dt><dd>{kgText(detail.feed_alt_kg)}</dd>
-            <dt>Neuer Stall</dt><dd>{kgText(detail.feed_neu_kg)}</dd>
+            <dt>Alter Stall</dt><dd>{kgText(detail.feed_alt_kg)}{splitText(data, 'alt', fedAt(detail), detail.feed_alt_kg) && <div className="muted small">Gebucht: {splitText(data, 'alt', fedAt(detail), detail.feed_alt_kg)}</div>}</dd>
+            <dt>Neuer Stall</dt><dd>{kgText(detail.feed_neu_kg)}{splitText(data, 'neu', fedAt(detail), detail.feed_neu_kg) && <div className="muted small">Gebucht: {splitText(data, 'neu', fedAt(detail), detail.feed_neu_kg)}</div>}</dd>
             {(detail.feed_tenne_kg ?? 0) > 0 && <><dt>Tenne</dt><dd>{kgText(detail.feed_tenne_kg!)}</dd></>}
             {detail.additives.map((a, i) => <Fragment2 key={i} k={`Zusatz: ${a.name}`} v={`${a.amount.toLocaleString('de-DE')} ${a.unit}${a.batch ? ` · Charge ${a.batch}` : ''}`} />)}
             {detail.note && <><dt>Notiz</dt><dd>{detail.note}</dd></>}

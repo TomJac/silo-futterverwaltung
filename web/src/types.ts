@@ -81,6 +81,8 @@ export interface Batch {
   start_weight_kg?: number | null
   /** Herkunft der Ferkel */
   supplier?: string | null
+  /** Belegte Abteile 1–4 (leer = ganzer Stall) */
+  compartments?: number[] | null
   note: string | null
 }
 

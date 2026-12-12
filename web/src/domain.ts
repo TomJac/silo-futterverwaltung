@@ -4,7 +4,7 @@
 export interface DSilo { id: string; capacity_kg: number; reorder_threshold_kg: number; lead_time_days: number }
 /** Abgang aus einem Stall: Verkauf oder Verlust */
 /** Abgang/Zugang: Verkauf, Verlust oder Umstallung (von `stable` nach `to_stable`, z. B. Restferkel in die Tenne) */
-export interface DEvent { stable: StableId; event_date: string; kind: 'verkauf' | 'verlust' | 'umstallung'; count: number; weight_kg?: number | null; to_stable?: StableId | null; batch_id?: string | null }
+export interface DEvent { stable: StableId; event_date: string; kind: 'verkauf' | 'verlust' | 'umstallung'; count: number; weight_kg?: number | null; to_stable?: StableId | null; batch_id?: string | null; compartment?: number | null }
 
 export interface DData {
   events?: DEvent[]
@@ -130,7 +130,11 @@ export const inMixer = (m: DData['mixes'][number]) =>
   !m.conveyed_at && (m.feed_alt_kg || 0) + (m.feed_neu_kg || 0) + (m.feed_tenne_kg || 0) <= 0
 export const fedFor = (m: DData['mixes'][number], st: StableId) =>
   (st === 'alt' ? m.feed_alt_kg : st === 'neu' ? m.feed_neu_kg : m.feed_tenne_kg) || 0
-export interface DBatch { id?: string; stable: StableId; start_date: string; animal_count: number; start_weight_kg?: number | null }
+export interface DBatch { id?: string; stable: StableId; start_date: string; animal_count: number; start_weight_kg?: number | null
+  /** Belegte Abteile (leer = ganzer Stall) */
+  compartments?: number[] | null }
+/** Liegt das Abteil im Bereich des Durchgangs? (ohne Angabe: ganzer Stall) */
+export const coversCompartment = (b: DBatch, c: number | null | undefined) => !c || !b.compartments?.length || b.compartments.includes(c)
 export interface GrowthSettings {
   /** Tageskurve des Futterlieferanten: kg pro Tier und Tag, Index = Aufzuchttag */
   daily?: number[]
@@ -218,8 +222,12 @@ export function assignEvents(stable: StableId, batches: DBatch[], events: DEvent
     const incoming = e.stable !== stable
     let i = e.batch_id ? list.findIndex((b) => b.id === e.batch_id) : -1
     if (i < 0 || dateMs(list[i].start_date) > d) {
+      const present = cand.filter((k) => alive[k] > 0 && dayDiff(d, dateMs(list[k].start_date)) < 2 * g.cycle_days)
+      // Mit Abteil: der jüngste Durchgang, der dieses Abteil belegt
+      const inComp = e.compartment ? present.filter((k) => coversCompartment(list[k], e.compartment)) : []
       if (incoming) i = cand[cand.length - 1]
-      else i = cand.find((k) => alive[k] > 0 && dayDiff(d, dateMs(list[k].start_date)) < 2 * g.cycle_days) ?? cand[cand.length - 1]
+      else if (inComp.length) i = inComp[inComp.length - 1]
+      else i = present[0] ?? cand[cand.length - 1]
     }
     const delta = incoming ? e.count : -e.count
     alive[i] += delta
@@ -552,10 +560,27 @@ export interface BatchStock {
   fcr: number | null
 }
 
+/** Futterbuchung je Durchgang: Eine in einen Stall geförderte Menge wird auf die Gruppen verteilt, die zu diesem
+ *  Zeitpunkt im Stall stehen, nach Tierzahl × Futteraufnahme laut Kurve (ältere Restferkel fressen mehr je Tier).
+ *  Steht keine Gruppe im Stall, geht die Menge an den zuletzt eingestallten Durchgang. */
+export interface FeedShare { index: number; batch: DBatch | null; kg: number; share: number; alive: number; rest: boolean }
+export function feedShares(stable: StableId, at: number, kg: number, data: DData, g: GrowthSettings,
+                           assigned = assignEvents(stable, data.batches ?? [], data.events, g)): FeedShare[] {
+  const gs = groupsAt(stable, data.batches ?? [], data.events, at, g, assigned).filter((x) => x.alive > 0)
+  const w = gs.map((x) => x.alive * Math.max(0.1, groupIntake(g, x)))
+  const total = w.reduce((a, b) => a + b, 0)
+  if (total > 0) return gs.map((x, k) => ({ index: x.index, batch: x.batch, kg: kg * w[k] / total, share: w[k] / total, alive: x.alive, rest: x.rest }))
+  const list = assigned.list
+  let last = -1
+  list.forEach((b, k) => { if (dateMs(b.start_date) <= at) last = k })
+  return last >= 0 ? [{ index: last, batch: list[last], kg, share: 1, alive: 0, rest: false }] : []
+}
+
 /** Kennzahlen eines Durchgangs aus Einstallung, Verkäufen, Verlusten und Fütterung. */
 export function batchStock(stable: StableId, batch: DBatch, data: DData, g: GrowthSettings, now = Date.now()): BatchStock {
   const start = dateMs(batch.start_date)
-  const { list, out } = assignEvents(stable, data.batches ?? [batch], data.events, g)
+  const assigned = assignEvents(stable, data.batches ?? [batch], data.events, g)
+  const { list, out } = assigned
   let i = list.findIndex((b) => b === batch || (batch.id && b.id === batch.id))
   if (i < 0) i = list.findIndex((b) => b.start_date === batch.start_date)
   const ev = i >= 0 ? out[i].filter((x) => x.date <= now) : []
@@ -570,17 +595,15 @@ export function batchStock(stable: StableId, batch: DBatch, data: DData, g: Grow
   const next = i >= 0 && list[i + 1] ? dateMs(list[i + 1].start_date) : Infinity
   const lastOut = ev.length ? ev[ev.length - 1].date + DAY : 0
   const end = alive === 0 && lastOut ? lastOut : Math.max(Math.min(addDays(start, g.cycle_days), next), lastOut)
-  // Futter im Zeitraum; bei mehreren Gruppen im Stall anteilig nach Tierzahl
+  // Futter: jede Förderung in den Stall anteilig auf die Gruppen gebucht, die gerade im Stall stehen
   let fedKg = 0
+  const dataB = data.batches ? data : { ...data, batches: [batch] }
   for (const m of data.mixes) {
     const mt = fedAt(m)
-    if (mt < start || mt >= Math.min(end, now + DAY)) continue
+    if (mt < start || mt > now) continue
     const kg = fedFor(m, stable)
     if (!kg) continue
-    const gs = groupsAt(stable, data.batches ?? [batch], data.events, mt, g)
-    const total = gs.reduce((s, x) => s + x.alive * Math.max(0.1, groupIntake(g, x)), 0)
-    const mine = gs.filter((x) => x.index === i).reduce((s, x) => s + x.alive * Math.max(0.1, groupIntake(g, x)), 0)
-    fedKg += total > 0 ? kg * mine / total : kg
+    fedKg += feedShares(stable, mt, kg, dataB, g, assigned).filter((x) => x.index === i).reduce((a, x) => a + x.kg, 0)
   }
   let fcr: number | null = null
   if (batch.start_weight_kg && sold > 0 && alive === 0 && soldWeightKg > 0) {
