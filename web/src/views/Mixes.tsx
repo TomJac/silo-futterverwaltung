@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import type { Ctx } from '../App'
 import type { Additive, Mix } from '../types'
 import { kgText, stockAt } from '../domain'
-import { Empty, NumberField, Sheet, fmtDate, localInput } from './ui'
+import { ConfirmButton, Empty, NumberField, Sheet, fmtDate, localInput } from './ui'
 
 export function MixRow({ mix, siloName }: { mix: Mix; siloName: (id: string) => string }) {
   const total = mix.components.reduce((s, c) => s + c.kg, 0)
@@ -50,7 +50,7 @@ export default function Mixes({ ctx }: { ctx: Ctx }) {
       {showNew && <MixForm ctx={ctx} onClose={() => setShowNew(false)} />}
       {detail && (
         <Sheet title="Mischung" onClose={() => setDetail(null)} footer={
-          <button className="danger" onClick={async () => { if (confirmDelete()) { await api.deleteMix(detail.id); setDetail(null); reload() } }}>Mischung löschen</button>
+          <ConfirmButton label="Mischung löschen" onConfirm={async () => { await api.deleteMix(detail.id); setDetail(null); reload() }} />
         }>
           <dl className="details">
             <dt>Zeitpunkt</dt><dd>{fmtDate(detail.mixed_at, true)}</dd>
@@ -68,8 +68,6 @@ export default function Mixes({ ctx }: { ctx: Ctx }) {
 }
 
 const Fragment2 = ({ k, v }: { k: string; v: string }) => <><dt>{k}</dt><dd>{v}</dd></>
-// window.confirm ist auf iPhone/iPad als Web-App zuverlässig verfügbar.
-const confirmDelete = () => window.confirm('Wirklich löschen?')
 
 function MixForm({ ctx, onClose }: { ctx: Ctx; onClose: () => void }) {
   const { data, api, reload } = ctx

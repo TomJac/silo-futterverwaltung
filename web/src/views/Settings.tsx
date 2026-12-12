@@ -5,7 +5,7 @@ import type { Member } from '../data/api'
 import { activeBatch, DEFAULT_GROWTH, intakePerAnimal, kgText, stockAt } from '../domain'
 import { resetDemo } from '../data/demo'
 import { enableNotifications, isStandalone } from '../reminders'
-import { NumberField, fmtDate } from './ui'
+import { ConfirmButton, NumberField, fmtDate } from './ui'
 
 export default function Settings({ ctx }: { ctx: Ctx }) {
   const { api, data, windowDays, setWindowDays } = ctx
@@ -54,7 +54,7 @@ export default function Settings({ ctx }: { ctx: Ctx }) {
         {api.signOut && <button onClick={() => api.signOut!()}>Abmelden</button>}
         {api.mode === 'demo' && (
           <div className="actions">
-            <button onClick={() => { if (window.confirm('Demo-Daten zurücksetzen?')) { resetDemo(); location.reload() } }}>Demo-Daten zurücksetzen</button>
+            <ConfirmButton className="" label="Demo-Daten zurücksetzen" onConfirm={() => { resetDemo(); location.reload() }} />
             {ctx.onLeaveDemo && <button onClick={ctx.onLeaveDemo}>Zur Anmeldung</button>}
           </div>
         )}
@@ -125,7 +125,7 @@ function BatchSettings({ ctx }: { ctx: Ctx }) {
                   {list.slice(0, 4).map((x) => (
                     <li key={x.id} className="row">
                       <span>{fmtDate(x.start_date)} · {x.animal_count} Tiere</span>
-                      <button className="link danger-text" onClick={async () => { if (window.confirm('Durchgang löschen?')) { await api.deleteBatch(x.id); reload() } }}>Löschen</button>
+                      <ConfirmButton className="link danger-text" label="Löschen" onConfirm={async () => { await api.deleteBatch(x.id); reload() }} />
                     </li>
                   ))}
                 </ul>

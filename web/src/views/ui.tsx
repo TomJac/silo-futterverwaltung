@@ -57,3 +57,10 @@ export const localInput = (d: Date = new Date()) => {
 }
 
 export function Empty({ children }: { children: ReactNode }) { return <div className="empty">{children}</div> }
+
+/** Löschen mit zweitem Tippen statt Browser-Dialog (funktioniert überall, auch eingebettet). */
+export function ConfirmButton({ label, onConfirm, className = 'danger' }: { label: string; onConfirm: () => void | Promise<void>; className?: string }) {
+  const [armed, setArmed] = useState(false)
+  useEffect(() => { if (!armed) return; const t = setTimeout(() => setArmed(false), 4000); return () => clearTimeout(t) }, [armed])
+  return <button className={className} onClick={() => (armed ? onConfirm() : setArmed(true))}>{armed ? 'Nochmal tippen zum Bestätigen' : label}</button>
+}

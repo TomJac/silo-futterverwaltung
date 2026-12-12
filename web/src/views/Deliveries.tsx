@@ -3,7 +3,7 @@ import type { Ctx } from '../App'
 import type { Delivery } from '../types'
 import { kgText } from '../domain'
 import { compressImage, recognize } from '../ocr'
-import { Empty, NumberField, Sheet, fmtDate } from './ui'
+import { ConfirmButton, Empty, NumberField, Sheet, fmtDate } from './ui'
 
 export default function Deliveries({ ctx }: { ctx: Ctx }) {
   const { data, api, reload } = ctx
@@ -46,7 +46,7 @@ export default function Deliveries({ ctx }: { ctx: Ctx }) {
       {showNew && <DeliveryForm ctx={ctx} onClose={() => setShowNew(false)} />}
       {detail && (
         <Sheet title="Lieferung" onClose={() => setDetail(null)} footer={
-          <button className="danger" onClick={async () => { if (window.confirm('Wirklich löschen?')) { await api.deleteDelivery(detail.id); setDetail(null); reload() } }}>Lieferung löschen</button>
+          <ConfirmButton label="Lieferung löschen" onConfirm={async () => { await api.deleteDelivery(detail.id); setDetail(null); reload() }} />
         }>
           <dl className="details">
             <dt>Silo</dt><dd>{siloName(detail.silo_id)}</dd>
