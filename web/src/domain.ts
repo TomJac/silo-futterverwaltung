@@ -135,6 +135,8 @@ export interface GrowthSettings {
   start_day?: number
   /** Selbstlernend: Kurve je Haltungstag an den tatsächlichen Verbrauch früherer Tage anpassen (Standard: an) */
   learning?: boolean
+  /** Ausstallgewicht in kg am Ende der Haltungsdauer: die Gewichtskurve wird darauf gestaucht (Standard 31,5; null = Kurve unverändert) */
+  exit_weight_kg?: number | null
   curve: number[]          // Wochenwerte, nur ohne Tageskurve: kg pro Tier und Tag, Index 0 = Woche 1
   duration_days: number    // Haltungsdauer pro Durchgang
   cycle_days: number       // Abstand zwischen zwei Einstallungen
@@ -293,20 +295,40 @@ const atFrac = (arr: number[], x: number) => {
 /** Aufnahme pro Tier an Haltungstag `day` – aus der Tageskurve (ab dem Einstallgewicht), sonst aus den Wochenwerten. */
 export function intakeFor(g: GrowthSettings, day: number, startWeight?: number | null): number {
   if (day < 0 || day >= g.duration_days) return 0
-  if (g.daily?.length) return atFrac(g.daily, curveDayForWeight(g, startWeight) + day)
+  if (g.daily?.length) {
+    // Futteraufnahme nach dem Gewicht der Tiere (bei langsamerem Wachstum als in der Lieferantenkurve entsprechend weniger)
+    if (g.weight?.length && startWeight) {
+      const w = weightFor(g, day, startWeight)
+      if (w != null) return atFrac(g.daily, curveDayForWeight(g, w))
+    }
+    return atFrac(g.daily, curveDayForWeight(g, startWeight) + day)
+  }
   return intakePerAnimal(g.curve, day, g.duration_days)
 }
 
 /** Aufnahme pro Tier einer Gruppe; Restferkel über die Haltungsdauer hinaus fressen weiter (Kurve fortgeschrieben). */
 export function groupIntake(g: GrowthSettings, x: { dayInBatch: number; startWeight: number | null; rest?: boolean }): number {
   if (!x.rest || x.dayInBatch < g.duration_days) return intakeFor(g, x.dayInBatch, x.startWeight)
-  if (g.daily?.length) return atFrac(g.daily, curveDayForWeight(g, x.startWeight) + x.dayInBatch)
+  if (g.daily?.length) {
+    const w = g.weight?.length && x.startWeight ? weightFor(g, x.dayInBatch, x.startWeight) : null
+    return atFrac(g.daily, w != null ? curveDayForWeight(g, w) : curveDayForWeight(g, x.startWeight) + x.dayInBatch)
+  }
   return intakePerAnimal(g.curve, g.duration_days - 1, g.duration_days)
 }
 
 /** Geschätztes Gewicht pro Tier an Haltungstag `day`: laut Gewichtskurve ab Einstallgewicht. */
+export const DEFAULT_EXIT_WEIGHT = 31.5
 export function weightFor(g: GrowthSettings, day: number, startWeight?: number | null): number | null {
-  if (g.weight?.length) return atFrac(g.weight, curveDayForWeight(g, startWeight) + day)
+  if (g.weight?.length) {
+    const p0 = curveDayForWeight(g, startWeight)
+    const raw = atFrac(g.weight, p0 + day)
+    // Zunahme so skalieren, dass am letzten Haltungstag das Ausstallgewicht erreicht wird
+    const exit = g.exit_weight_kg === undefined ? DEFAULT_EXIT_WEIGHT : g.exit_weight_kg
+    if (!exit || !startWeight) return raw
+    const rawEnd = atFrac(g.weight, p0 + g.duration_days - 1)
+    if (rawEnd <= startWeight || exit <= startWeight) return raw
+    return startWeight + (raw - startWeight) * (exit - startWeight) / (rawEnd - startWeight)
+  }
   return startWeight ? startWeight + 0.5 * day : null
 }
 

@@ -93,11 +93,17 @@ describe('Tageskurve und Gewicht', () => {
   })
   it('liest Futteraufnahme und Gewicht aus der Kurve', () => {
     expect(intakeFor(g, 0, 6)).toBeCloseTo(0.21)
-    expect(intakeFor(g, 49, 6)).toBeCloseTo(1.69)
-    expect(weightFor(g, 49, 6)).toBeCloseTo(30.51)
+    expect(intakeFor({ ...g, exit_weight_kg: null }, 49, 6)).toBeCloseTo(1.69)
+    expect(intakeFor(g, g.duration_days - 1, 7)).toBeCloseTo(1.7, 1)
+    expect(weightFor({ ...g, exit_weight_kg: null }, 49, 6)).toBeCloseTo(30.51)
+  })
+  it('erreicht am Ende das Ausstallgewicht', () => {
+    expect(weightFor(g, g.duration_days - 1, 7)).toBeCloseTo(31.5)
+    expect(weightFor({ ...g, exit_weight_kg: 33 }, g.duration_days - 1, 7)).toBeCloseTo(33)
+    expect(weightFor(g, 20, 7)!).toBeGreaterThan(12)
   })
   it('schreibt über das Kurvenende hinaus fort', () => {
-    const w = weightFor(g, 52, 7)!
+    const w = weightFor({ ...g, exit_weight_kg: null }, 52, 7)!
     expect(w).toBeGreaterThan(30.51)
     expect(w).toBeLessThan(45)
   })

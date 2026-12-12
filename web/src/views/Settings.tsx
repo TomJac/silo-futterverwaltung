@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import type { Ctx } from '../App'
 import { BATCH_STABLES, type BatchStable, type Silo } from '../types'
 import type { Member } from '../data/api'
-import { activeBatch, DEFAULT_GROWTH, intakeFor, kgText, stockAt, weightFor } from '../domain'
+import { activeBatch, DEFAULT_EXIT_WEIGHT, DEFAULT_GROWTH, intakeFor, kgText, stockAt, weightFor } from '../domain'
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { resetDemo } from '../data/demo'
 import { enableNotifications, isStandalone } from '../reminders'
@@ -160,10 +160,11 @@ function GrowthCurve({ ctx }: { ctx: Ctx }) {
       <p className="hint">Futteraufnahme in kg pro Tier und Tag je Haltungswoche. Die App gleicht die Kurve mit dem tatsächlich gefütterten Verbrauch der letzten 7 Tage ab.</p>
       <NumberField value={g.duration_days} unit="Tage" onChange={(v) => setG({ ...g, duration_days: Math.max(7, Math.round(v ?? 0)) })} label="Haltungsdauer" />
       <NumberField value={g.cycle_days} unit="Tage" onChange={(v) => setG({ ...g, cycle_days: Math.round(v ?? 0) })} label="Abstand der Einstallungen" />
+      <NumberField value={g.exit_weight_kg === undefined ? DEFAULT_EXIT_WEIGHT : g.exit_weight_kg} unit="kg" onChange={(v) => setG({ ...g, exit_weight_kg: v })} label="Ausstallgewicht" />
       {g.daily?.length ? (
         <div className="notice">
           <p><strong>Tageskurve des Futterlieferanten</strong> (Futterkurve Ferkel, Startgewicht 6 kg, 500 g/Tag, FuV 1,58): {g.daily[0].toLocaleString('de-DE')} bis {g.daily[g.daily.length - 1].toLocaleString('de-DE')} kg pro Tier und Tag über {g.daily.length - 1} Aufzuchttage, danach fortgeschrieben.</p>
-          <p>Die App beginnt die Kurve beim eingetragenen Einstallgewicht jedes Durchgangs. Bei 7 kg: ca. {kgText(perAnimal)} Futter pro Tier in {g.duration_days} Tagen, Endgewicht ca. {endWeight?.toLocaleString('de-DE', { maximumFractionDigits: 0 })} kg.</p>
+          <p>Die App beginnt die Kurve beim eingetragenen Einstallgewicht jedes Durchgangs. Bei 7 kg: ca. {kgText(perAnimal)} Futter pro Tier in {g.duration_days} Tagen, Endgewicht ca. {endWeight?.toLocaleString('de-DE', { maximumFractionDigits: 1 })} kg. Die Gewichtszunahme ist auf das Ausstallgewicht abgestimmt; die Futtermenge lernt die App aus dem tatsächlichen Verbrauch.</p>
           <button onClick={() => setG({ ...g, daily: undefined, weight: undefined })}>Stattdessen Wochenwerte verwenden</button>
         </div>
       ) : <>
