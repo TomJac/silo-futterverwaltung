@@ -1,5 +1,5 @@
 import type { Ctx } from '../App'
-import { activeBatch, intakeFor, kgText, weightFor } from '../domain'
+import { activeBatch, aliveAt, intakeFor, kgText, weightFor } from '../domain'
 import { STABLES } from '../types'
 import { fmtDate } from './ui'
 import { MixRow, byNewest } from './Mixes'
@@ -55,11 +55,11 @@ export default function Dashboard({ ctx }: { ctx: Ctx }) {
                 {!b ? <p className="muted">Kein Durchgang eingetragen</p>
                   : b.empty ? <p>Leerstand · nächste Einstallung am {fmtDate(new Date(b.start + data.growth.cycle_days * 86_400_000 + 43_200_000))}</p>
                   : <>
-                      <p><strong>{b.animals} Ferkel</strong> · Woche {Math.floor(b.dayInBatch / 7) + 1} von {weeks} (Tag {b.dayInBatch + 1})</p>
+                      <p><strong>{aliveAt(st.id, b, data.events, Date.now())} Ferkel</strong> · Woche {Math.floor(b.dayInBatch / 7) + 1} von {weeks} (Tag {b.dayInBatch + 1})</p>
                       {(() => {
                         const w = weightFor(data.growth, b.dayInBatch, b.startWeight)
                         const feed = intakeFor(data.growth, b.dayInBatch, b.startWeight) * (ctx.learned.factors[b.dayInBatch] ?? 1)
-                        return <p>{w != null && <>Gewicht ca. <strong>{w.toLocaleString('de-DE', { maximumFractionDigits: 1 })} kg</strong> · </>}Bedarf {ctx.learned.days ? 'gelernt' : 'laut Kurve'} {kgText(feed * b.animals)}/Tag</p>
+                        return <p>{w != null && <>Gewicht ca. <strong>{w.toLocaleString('de-DE', { maximumFractionDigits: 1 })} kg</strong> · </>}Bedarf {ctx.learned.days ? 'gelernt' : 'laut Kurve'} {kgText(feed * aliveAt(st.id, b, data.events, Date.now()))}/Tag</p>
                       })()}
                       <div className="weekbar" style={{ ['--p' as string]: `${(b.dayInBatch / data.growth.duration_days) * 100}%` }} />
                       <p className="muted small">Eingestallt am {fmtDate(new Date(b.start))}{b.startWeight ? ` mit ${b.startWeight.toLocaleString('de-DE')} kg` : ''}{b.projected ? ' (angenommen, 8-Wochen-Rhythmus)' : ''}</p>

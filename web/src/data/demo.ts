@@ -3,7 +3,7 @@ import { DEFAULT_GROWTH, intakeFor } from '../domain'
 import { DEFAULT_MIX_PLAN } from '../mixplan'
 import { uid, type Api } from './api'
 
-const KEY = 'silo-demo-data-v2'
+const KEY = 'silo-demo-data-v3'
 const DAY = 86_400_000
 
 /** Beispieldaten: 3 Wochen Betrieb, damit Statistik und Prognose etwas zeigen. */
@@ -40,10 +40,16 @@ function seed(): FarmData {
   }
   const dateAgo = (n: number) => new Date(now - n * DAY).toISOString().slice(0, 10)
   const batches = [
-    { id: uid(), stable: 'alt' as const, start_date: dateAgo(23), animal_count: 840, start_weight_kg: 7, note: null },
-    { id: uid(), stable: 'neu' as const, start_date: dateAgo(51), animal_count: 840, start_weight_kg: 7.2, note: null },
+    { id: uid(), stable: 'alt' as const, start_date: dateAgo(23), animal_count: 840, start_weight_kg: 7, supplier: 'Ferkelerzeuger Meyer', note: null },
+    { id: uid(), stable: 'neu' as const, start_date: dateAgo(51), animal_count: 840, start_weight_kg: 7.2, supplier: 'Ferkelerzeuger Meyer', note: null },
   ]
-  return { silos, deliveries, mixes, corrections: [], batches, growth: structuredClone(DEFAULT_GROWTH), mixPlan: structuredClone(DEFAULT_MIX_PLAN) }
+  const events = [
+    { id: uid(), stable: 'alt' as const, event_date: dateAgo(20), kind: 'verlust' as const, count: 2, weight_kg: null, partner: null, note: 'Durchfall', created_by: 'Lukas' },
+    { id: uid(), stable: 'alt' as const, event_date: dateAgo(9), kind: 'verlust' as const, count: 1, weight_kg: null, partner: null, note: null, created_by: 'Thomas' },
+    { id: uid(), stable: 'neu' as const, event_date: dateAgo(40), kind: 'verlust' as const, count: 4, weight_kg: null, partner: null, note: 'Kümmerer', created_by: 'Thomas' },
+    { id: uid(), stable: 'neu' as const, event_date: dateAgo(2), kind: 'verkauf' as const, count: 420, weight_kg: 420 * 39.5, partner: 'Mäster Schulte', note: null, created_by: 'Thomas' },
+  ]
+  return { events, silos, deliveries, mixes, corrections: [], batches, growth: structuredClone(DEFAULT_GROWTH), mixPlan: structuredClone(DEFAULT_MIX_PLAN) }
 }
 
 export function createDemoApi(userName: string): Api {
@@ -51,6 +57,7 @@ export function createDemoApi(userName: string): Api {
   data.batches ??= []
   data.growth ??= structuredClone(DEFAULT_GROWTH)
   data.mixPlan ??= structuredClone(DEFAULT_MIX_PLAN)
+  data.events ??= []
   const scans = new Map<string, string>()
   const save = () => localStorage.setItem(KEY, JSON.stringify(data))
   save()
@@ -69,6 +76,8 @@ export function createDemoApi(userName: string): Api {
     async addMix(m) { data.mixes.push({ ...m, id: uid(), created_at: new Date().toISOString() }); save() },
     async deleteMix(id) { data.mixes = data.mixes.filter((m) => m.id !== id); save() },
     async addCorrection(c) { data.corrections.push({ ...c, id: uid() }); save() },
+    async addEvent(e) { data.events.push({ ...e, id: uid() }); save() },
+    async deleteEvent(id) { data.events = data.events.filter((e) => e.id !== id); save() },
     async addBatch(b) { data.batches.push({ ...b, id: uid() }); save() },
     async deleteBatch(id) { data.batches = data.batches.filter((b) => b.id !== id); save() },
     async updateGrowth(g) { data.growth = g; save() },

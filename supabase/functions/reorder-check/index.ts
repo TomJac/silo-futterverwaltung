@@ -27,15 +27,16 @@ Deno.serve(async () => {
   let sent = 0
 
   for (const farm of farms ?? []) {
-    const [silos, deliveries, mixes, corrections, batches, subs] = await Promise.all([
+    const [silos, deliveries, mixes, corrections, batches, events, subs] = await Promise.all([
       fetchAll(() => db.from('silos').select('*').eq('farm_id', farm.id)),
       fetchAll(() => db.from('deliveries').select('silo_id, delivered_at, amount_kg').eq('farm_id', farm.id).order('delivered_at')),
       fetchAll(() => db.from('mixes').select('mixed_at, components, feed_alt_kg, feed_neu_kg').eq('farm_id', farm.id).order('mixed_at')),
       fetchAll(() => db.from('stock_corrections').select('silo_id, measured_at, measured_kg').eq('farm_id', farm.id)),
       fetchAll(() => db.from('batches').select('stable, start_date, animal_count').eq('farm_id', farm.id)),
+      fetchAll(() => db.from('animal_events').select('stable, event_date, kind, count').eq('farm_id', farm.id)),
       fetchAll(() => db.from('push_subscriptions').select('*').eq('farm_id', farm.id)),
     ])
-    const data = { deliveries, mixes, corrections }
+    const data = { deliveries, mixes, corrections, events }
 
     for (const silo of silos) {
       const f = growthForecast(silo, silos.map((x) => x.id), data, batches, farm.growth ?? DEFAULT_GROWTH, WINDOW_DAYS)

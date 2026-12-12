@@ -7,13 +7,15 @@ import Dashboard from './views/Dashboard'
 import Deliveries from './views/Deliveries'
 import Mixes from './views/Mixes'
 import Statistics from './views/Statistics'
+import Animals from './views/Animals'
 import Settings from './views/Settings'
 
-export type Tab = 'overview' | 'mixes' | 'deliveries' | 'stats' | 'settings'
+export type Tab = 'overview' | 'mixes' | 'deliveries' | 'animals' | 'stats' | 'settings'
 const TABS: { id: Tab; title: string; icon: string }[] = [
   { id: 'overview', title: 'Übersicht', icon: '◉' },
   { id: 'mixes', title: 'Mischungen', icon: '⇄' },
   { id: 'deliveries', title: 'Lieferungen', icon: '▤' },
+  { id: 'animals', title: 'Ferkel', icon: '◍' },
   { id: 'stats', title: 'Statistik', icon: '▥' },
   { id: 'settings', title: 'Einstellungen', icon: '⚙' },
 ]
@@ -89,6 +91,7 @@ export default function App({ api, onLeaveDemo }: { api: Api; onLeaveDemo?: () =
         {tab === 'overview' && <Dashboard ctx={ctx} />}
         {tab === 'mixes' && <Mixes ctx={ctx} />}
         {tab === 'deliveries' && <Deliveries ctx={ctx} />}
+        {tab === 'animals' && <Animals ctx={ctx} />}
         {tab === 'stats' && <Statistics ctx={ctx} />}
         {tab === 'settings' && <Settings ctx={ctx} />}
       </main>

@@ -7,7 +7,7 @@ const silos = [
   { id: 'a', name: 'Außensilo', sort_index: 1, capacity_kg: 30000, reorder_threshold_kg: 0, lead_time_days: 2, feed_type: null },
   { id: 'i', name: 'Innensilo', sort_index: 2, capacity_kg: 3500, reorder_threshold_kg: 0, lead_time_days: 2, feed_type: null },
 ]
-const base: FarmData = { silos, deliveries: [], mixes: [], corrections: [], growth: DEFAULT_GROWTH, mixPlan: DEFAULT_MIX_PLAN,
+const base: FarmData = { events: [], silos, deliveries: [], mixes: [], corrections: [], growth: DEFAULT_GROWTH, mixPlan: DEFAULT_MIX_PLAN,
   batches: [{ id: 'b', stable: 'alt', start_date: '2026-12-10', animal_count: 840, note: null }] }
 const mix = (step: string, at: string, alt: number, neu = 0) => ({ id: step + at, mixed_at: at, components: [], additives: [], feed_alt_kg: alt, feed_neu_kg: neu, note: null, created_by: 'T', plan_step: step })
 

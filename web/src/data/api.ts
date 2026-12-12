@@ -1,4 +1,4 @@
-import type { Batch, Delivery, FarmData, GrowthSettings, Mix, MixPlan, Silo, StockCorrection } from '../types'
+import type { AnimalEvent, Batch, Delivery, FarmData, GrowthSettings, Mix, MixPlan, Silo, StockCorrection } from '../types'
 
 export type NewDelivery = Omit<Delivery, 'id' | 'scan_path' | 'created_at'>
 export type NewMix = Omit<Mix, 'id' | 'created_at'>
@@ -20,6 +20,8 @@ export interface Api {
   deleteMix(id: string): Promise<void>
   addCorrection(c: NewCorrection): Promise<void>
   addBatch(b: Omit<Batch, 'id'>): Promise<void>
+  addEvent(e: Omit<AnimalEvent, 'id'>): Promise<void>
+  deleteEvent(id: string): Promise<void>
   deleteBatch(id: string): Promise<void>
   updateGrowth(g: GrowthSettings): Promise<void>
   updateMixPlan(p: MixPlan): Promise<void>

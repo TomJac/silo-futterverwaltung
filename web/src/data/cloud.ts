@@ -38,13 +38,14 @@ export function createCloudApi(farmId: string, userName: string): Api {
     mode: 'cloud',
     userName,
     async load(): Promise<FarmData> {
-      const [silos, deliveries, mixes, corrections, batches, farm] = await Promise.all([
+      const [silos, deliveries, mixes, corrections, batches, farm, events] = await Promise.all([
         fetchAll<any>(() => db.from('silos').select('*').eq('farm_id', farmId).order('sort_index')),
         fetchAll<any>(() => db.from('deliveries').select('*').eq('farm_id', farmId).order('delivered_at')),
         fetchAll<any>(() => db.from('mixes').select('*').eq('farm_id', farmId).order('mixed_at')),
         fetchAll<any>(() => db.from('stock_corrections').select('*').eq('farm_id', farmId).order('measured_at')),
         fetchAll<any>(() => db.from('batches').select('*').eq('farm_id', farmId).order('start_date')),
         db.from('farms').select('growth, mix_plan').eq('id', farmId).single(),
+        fetchAll<any>(() => db.from('animal_events').select('*').eq('farm_id', farmId).order('event_date')),
       ])
       return {
         silos: silos.map((s) => num(s, ['capacity_kg', 'reorder_threshold_kg', 'lead_time_days', 'sort_index'])),
@@ -54,13 +55,14 @@ export function createCloudApi(farmId: string, userName: string): Api {
         batches: batches.map((b) => ({ ...num(b, ['animal_count']), start_weight_kg: b.start_weight_kg == null ? null : Number(b.start_weight_kg) })),
         growth: farm.data?.growth ?? structuredClone(DEFAULT_GROWTH),
         mixPlan: farm.data?.mix_plan ?? structuredClone(DEFAULT_MIX_PLAN),
+        events: events.map((e) => ({ ...num(e, ['count']), weight_kg: e.weight_kg == null ? null : Number(e.weight_kg) })),
       }
     },
     subscribe(cb) {
       let timer: number | undefined
       const ping = () => { clearTimeout(timer); timer = window.setTimeout(cb, 300) }
       const ch = db.channel('farm-' + farmId)
-      for (const table of ['silos', 'deliveries', 'mixes', 'stock_corrections', 'batches'])
+      for (const table of ['silos', 'deliveries', 'mixes', 'stock_corrections', 'batches', 'animal_events'])
         ch.on('postgres_changes', { event: '*', schema: 'public', table, filter: `farm_id=eq.${farmId}` }, ping)
       ch.subscribe()
       return () => { db.removeChannel(ch) }
@@ -82,6 +84,8 @@ export function createCloudApi(farmId: string, userName: string): Api {
     async addMix(m) { check(await db.from('mixes').insert({ ...m, farm_id: farmId })) },
     async deleteMix(id) { check(await db.from('mixes').delete().eq('id', id)) },
     async addCorrection(c) { check(await db.from('stock_corrections').insert({ ...c, farm_id: farmId })) },
+    async addEvent(e) { check(await db.from('animal_events').insert({ ...e, farm_id: farmId })) },
+    async deleteEvent(id) { check(await db.from('animal_events').delete().eq('id', id)) },
     async addBatch(b) { check(await db.from('batches').insert({ ...b, farm_id: farmId })) },
     async deleteBatch(id) { check(await db.from('batches').delete().eq('id', id)) },
     async updateMixPlan(p) { check(await db.from('farms').update({ mix_plan: p }).eq('id', farmId)) },

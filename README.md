@@ -6,6 +6,7 @@ Web-App für iPhone, iPad und PC zur Verwaltung von zwei Futtersilos (Außensilo
 
 - **Übersicht:** Füllstand je Silo, Bedarf pro Tag, voraussichtliches Leer-Datum, „Bestellen bis“, Hinweis bei Bestellbedarf, aktueller Durchgang je Stall
 - **Mischplan:** Vorlagen M1–M14 aus dem Futterplan Ferkel (Lento Start/Finish, OC12, Vitamine). Die App schlägt je Stall den nächsten Schritt des laufenden Durchgangs vor; der Plan ist unter Einstellungen änderbar.
+- **Ferkelbestand:** Einstallung (Anzahl, Gewicht, Lieferant), Verkäufe (Anzahl, Gewicht, Abnehmer) und Verluste (mit Ursache) je Stall; Tiere im Stall, Verlustrate, Ø Verkaufsgewicht, Futterverwertung. Die Prognose rechnet mit dem aktuellen Tierbestand.
 - **Mischungen:** Entnahme laut Mischerwaage aus einem oder beiden Silos, optionale Zusatzstoffe (Menge, Einheit, Charge), Aufteilung auf Alten und Neuen Stall, Protokoll mit Zeitpunkt und Benutzer, CSV-Export
 - **Lieferungen:** Silo, Futtersorte, Menge, Lieferdatum. Optional den Lieferschein fotografieren, die Texterkennung trägt Menge (Netto), Datum, Sorte, Nummer und Lieferant vor. Das Foto wird gespeichert.
 - **Statistik:** Fütterung pro Stall und Tag (7/14/30/90 Tage), Bestandsverlauf mit Prognose
@@ -22,13 +23,15 @@ Jeder Stall wird in Durchgängen belegt (840 Ferkel, ca. 7 kg, 7,5 Wochen Haltun
 3. verteilt den Bedarf nach dem bisherigen Entnahmeanteil auf die Silos,
 4. simuliert den Bestand Tag für Tag, einschließlich Leerstand zwischen den Durchgängen.
 
+Die Kurve ist **selbstlernend**: Aus allen vergangenen Stall-Tagen mit Fütterungsdaten lernt die App je Haltungstag einen Faktor gegenüber der Lieferantenkurve (Mischungsmengen werden bis zur nächsten Mischung verteilt, wenige Daten zur Lieferantenkurve hin gewichtet).
+
 Daraus ergeben sich Leer-Datum und „Bestellen bis“ (Meldebestand erreicht oder Leer-Datum minus Lieferzeit, das frühere). Ohne Durchgänge rechnet die App mit dem Durchschnitt der letzten Tage. Kurve, Haltungsdauer und Rhythmus sind unter **Einstellungen** änderbar.
 
 ## Einrichtung
 
 ### 1. Supabase (Datenbank, Anmeldung, Speicher)
 1. Kostenloses Projekt auf [supabase.com](https://supabase.com) anlegen (Region Frankfurt).
-2. Im SQL-Editor nacheinander `supabase/migrations/001_schema.sql`, `003_growth.sql` und `004_mix_plan.sql` ausführen.
+2. Im SQL-Editor nacheinander `supabase/migrations/001_schema.sql`, `003_growth.sql`, `004_mix_plan.sql` und `005_animals.sql` ausführen.
 3. Unter *Project Settings → API* die *Project URL* und den *anon key* notieren.
 
 ### 2. Web-App veröffentlichen (z. B. Vercel)

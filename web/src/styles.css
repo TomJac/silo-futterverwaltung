@@ -137,3 +137,8 @@ button.chip.next { border: 2px solid var(--green); font-weight: 700; }
 .scroll { overflow-x: auto; }
 label.check { display: flex; gap: .6rem; align-items: center; color: var(--text); font-size: 1rem; }
 label.check input { width: 22px; min-height: 22px; margin: 0; }
+.kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .6rem; margin-bottom: .8rem; }
+.kpis .kpi-value { font-size: 1.5rem; }
+.row-end { display: flex; flex-direction: column; align-items: flex-end; gap: .1rem; }
+.row-end button { min-height: 0; padding: .2rem; font-size: .8rem; }
+@media (max-width: 420px) { .tabs button { font-size: .62rem; } }

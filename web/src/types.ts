@@ -64,13 +64,29 @@ export interface Batch {
   animal_count: number
   /** Einstallgewicht in kg pro Tier */
   start_weight_kg?: number | null
+  /** Herkunft der Ferkel */
+  supplier?: string | null
   note: string | null
 }
 
 export type { GrowthSettings } from "./domain"
 import type { GrowthSettings } from "./domain"
 
+/** Abgang: Verkauf (mit Gesamtgewicht und Abnehmer) oder Verlust */
+export interface AnimalEvent {
+  id: string
+  stable: Stable
+  event_date: string // yyyy-mm-dd
+  kind: 'verkauf' | 'verlust'
+  count: number
+  weight_kg: number | null // Gesamtgewicht beim Verkauf
+  partner: string | null   // Abnehmer
+  note: string | null      // z. B. Verlustursache
+  created_by: string
+}
+
 export interface FarmData {
+  events: AnimalEvent[]
   batches: Batch[]
   growth: GrowthSettings
   mixPlan: MixPlan

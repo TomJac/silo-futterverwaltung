@@ -130,3 +130,28 @@ describe('Selbstlernende Kurve', () => {
     expect(learnCurve(data, batches, { ...g, learning: false }).factors.every((f) => f === 1)).toBe(true)
   })
 })
+
+import { aliveAt, batchStock } from './domain'
+describe('Ferkelbestand', () => {
+  const g = DEFAULT_GROWTH
+  const batch = { stable: 'alt' as const, start_date: '2026-11-01', animal_count: 840, start_weight_kg: 7 }
+  const events = [
+    { stable: 'alt' as const, event_date: '2026-11-10', kind: 'verlust' as const, count: 5 },
+    { stable: 'alt' as const, event_date: '2026-12-20', kind: 'verkauf' as const, count: 835, weight_kg: 835 * 32 },
+    { stable: 'neu' as const, event_date: '2026-11-10', kind: 'verlust' as const, count: 9 },
+  ]
+  const mixes = [{ mixed_at: '2026-11-15T07:00:00', components: [], feed_alt_kg: 37000, feed_neu_kg: 0 }]
+  it('zieht Verluste und Verkäufe vom Bestand ab', () => {
+    const b = { start: new Date('2026-11-01T00:00').getTime(), animals: 840, projected: false }
+    expect(aliveAt('alt', b, events, new Date('2026-11-20').getTime())).toBe(835)
+    expect(aliveAt('alt', b, events, new Date('2026-12-21').getTime())).toBe(0)
+  })
+  it('berechnet Verlustrate und Futterverwertung', () => {
+    const s = batchStock('alt', batch, { deliveries: [], mixes, corrections: [], events }, g, new Date('2026-12-22').getTime())
+    expect(s.lost).toBe(5)
+    expect(s.sold).toBe(835)
+    expect(s.alive).toBe(0)
+    expect(s.lossRate).toBeCloseTo(5 / 840)
+    expect(s.fcr).toBeCloseTo(37000 / (835 * 25))
+  })
+})

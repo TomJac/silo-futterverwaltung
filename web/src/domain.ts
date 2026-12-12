@@ -2,7 +2,11 @@
 // Supabase-Edge-Function kopiert, damit Server und App gleich rechnen.
 
 export interface DSilo { id: string; capacity_kg: number; reorder_threshold_kg: number; lead_time_days: number }
+/** Abgang aus einem Stall: Verkauf oder Verlust */
+export interface DEvent { stable: 'alt' | 'neu'; event_date: string; kind: 'verkauf' | 'verlust'; count: number; weight_kg?: number | null }
+
 export interface DData {
+  events?: DEvent[]
   deliveries: { silo_id: string; delivered_at: string; amount_kg: number }[]
   mixes: { mixed_at: string; components: { silo_id: string; kg: number }[]; feed_alt_kg: number; feed_neu_kg: number }[]
   corrections: { silo_id: string; measured_at: string; measured_kg: number }[]
@@ -213,11 +217,23 @@ export function weightFor(g: GrowthSettings, day: number, startWeight?: number |
   return startWeight ? startWeight + 0.5 * day : null
 }
 
+/** Tiere im Stall an einem Tag: Einstallung minus Verkäufe und Verluste seit Beginn des Durchgangs. */
+export function aliveAt(stable: StableId, b: { start: number; animals: number; projected: boolean }, events: DEvent[] | undefined, day: number): number {
+  if (!events?.length || b.projected) return b.animals
+  let gone = 0
+  for (const e of events) {
+    if (e.stable !== stable) continue
+    const d = dateMs(e.event_date)
+    if (d >= startOfDay(b.start) && d <= day) gone += e.count
+  }
+  return Math.max(0, b.animals - gone)
+}
+
 /** Erwarteter Tagesbedarf eines Stalls laut Kurve, optional mit gelernten Faktoren je Haltungstag. */
-export function expectedStableDemand(stable: StableId, batches: DBatch[], day: number, g: GrowthSettings, factors?: number[]): number {
+export function expectedStableDemand(stable: StableId, batches: DBatch[], day: number, g: GrowthSettings, factors?: number[], events?: DEvent[]): number {
   const b = activeBatch(stable, batches, day, g)
   if (!b || b.empty) return 0
-  return b.animals * intakeFor(g, b.dayInBatch, b.startWeight) * (factors?.[b.dayInBatch] ?? 1)
+  return aliveAt(stable, b, events, day) * intakeFor(g, b.dayInBatch, b.startWeight) * (factors?.[b.dayInBatch] ?? 1)
 }
 
 export interface LearnedCurve {
@@ -262,7 +278,7 @@ export function learnCurve(data: DData, batches: DBatch[], g: GrowthSettings, no
     for (let d = first; d < today; d = startOfDay(d + DAY + DAY / 2)) {
       const b = activeBatch(st, batches, d, g)
       if (!b || b.empty || b.dayInBatch >= n) continue
-      const exp = b.animals * intakeFor(g, b.dayInBatch, b.startWeight)
+      const exp = aliveAt(st, b, data.events, d) * intakeFor(g, b.dayInBatch, b.startWeight)
       if (exp <= 0) continue
       A[b.dayInBatch] += fed[st].get(d) ?? 0
       E[b.dayInBatch] += exp
@@ -286,7 +302,7 @@ export function calibrationFactor(stable: StableId, data: DData, batches: DBatch
   const today = startOfDay(now)
   for (let i = 1; i <= days; i++) {
     const day = today - i * DAY
-    expected += expectedStableDemand(stable, batches, day, g, factors)
+    expected += expectedStableDemand(stable, batches, day, g, factors, data.events)
   }
   const from = today - days * DAY
   for (const m of data.mixes) {
@@ -337,7 +353,7 @@ export function growthForecast(silo: DSilo, allSiloIds: string[], data: DData, b
   // Heute anteilig (Rest des Tages), danach volle Tage
   for (let i = 0; i <= horizonDays; i++) {
     const day = today + i * DAY
-    const demand = stables.reduce((s, st) => s + expectedStableDemand(st, batches, day, g, learned) * factor[st], 0) * share
+    const demand = stables.reduce((s, st) => s + expectedStableDemand(st, batches, day, g, learned, data.events) * factor[st], 0) * share
     const portion = i === 0 ? Math.max(0, (today + DAY - now) / DAY) : 1
     const use = demand * portion
     const before = stock
@@ -364,4 +380,43 @@ export function growthForecast(silo: DSilo, allSiloIds: string[], data: DData, b
     method: 'wachstum',
     series,
   }
+}
+
+// ───────────────────────── Ferkelbestand je Durchgang ─────────────────────────
+
+export interface BatchStock {
+  start: number
+  end: number
+  stocked: number
+  sold: number
+  soldWeightKg: number
+  lost: number
+  alive: number
+  lossRate: number
+  /** Gefüttert im Durchgang (kg) */
+  fedKg: number
+  /** Futterverwertung: Futter / Zuwachs (nur wenn Gewichte bekannt) */
+  fcr: number | null
+}
+
+/** Kennzahlen eines Durchgangs aus Einstallung, Verkäufen, Verlusten und Fütterung. */
+export function batchStock(stable: StableId, batch: DBatch, data: DData, g: GrowthSettings, now = Date.now()): BatchStock {
+  const start = dateMs(batch.start_date)
+  const end = startOfDay(start + g.cycle_days * DAY + DAY / 2)
+  const ev = (data.events ?? []).filter((e) => e.stable === stable && dateMs(e.event_date) >= start && dateMs(e.event_date) < end)
+  const sold = ev.filter((e) => e.kind === 'verkauf').reduce((s, e) => s + e.count, 0)
+  const soldWeightKg = ev.filter((e) => e.kind === 'verkauf').reduce((s, e) => s + (e.weight_kg ?? 0), 0)
+  const lost = ev.filter((e) => e.kind === 'verlust').reduce((s, e) => s + e.count, 0)
+  const alive = Math.max(0, batch.animal_count - sold - lost)
+  let fedKg = 0
+  for (const m of data.mixes) {
+    const mt = t(m.mixed_at)
+    if (mt >= start && mt < Math.min(end, now + DAY)) fedKg += stable === 'alt' ? m.feed_alt_kg || 0 : m.feed_neu_kg || 0
+  }
+  let fcr: number | null = null
+  if (batch.start_weight_kg && sold > 0 && alive === 0 && soldWeightKg > 0) {
+    const gain = soldWeightKg - batch.start_weight_kg * (batch.animal_count - lost)
+    if (gain > 0) fcr = fedKg / gain
+  }
+  return { start, end, stocked: batch.animal_count, sold, soldWeightKg, lost, alive, lossRate: batch.animal_count ? lost / batch.animal_count : 0, fedKg, fcr }
 }
