@@ -34,7 +34,10 @@ export function StableMap({ ctx, stable, title, alive, onAddNote }: {
   const cw = 230, aisle = 70, penW = 102, penH = 90, rowH = 250
   const W = 20 + 2 * cw + aisle
   const H = 2 * rowH + 20
-  const pos = (c: number) => ({ col: (c - 1) % 2, row: c <= 2 ? 1 : 0 })
+  // Lage laut Skizze: Neuer Stall oben 3 | 4, unten 1 | 2; Alter Stall oben 1 | 2, unten 3 | 4
+  const pos = (c: number) => ({ col: (c - 1) % 2, row: stable === 'neu' ? (c <= 2 ? 1 : 0) : (c <= 2 ? 0 : 1) })
+  // Buchten im Abteil (Zeile oben, Zeile unten): linke Abteile 4 2 / 3 1, rechte Abteile 2 4 / 1 3
+  const penAt = (col: number, slot: number) => (col === 0 ? [4, 2, 3, 1] : [2, 4, 1, 3])[slot]
   return (
     <section className="card stable-map">
       <div className="page-head small-head">
@@ -54,9 +57,9 @@ export function StableMap({ ctx, stable, title, alive, onAddNote }: {
                 onClick={() => setSel(cSel ? null : { compartment: c, pen: null })} />
               <text x={x + 10} y={top - 10} className="sm-comp-t" onClick={() => setSel(cSel ? null : { compartment: c, pen: null })}>Abteil {c}</text>
               {recent(c) > 0 && <text x={x + cw - 10} y={top - 10} className="sm-note-count">✎ {recent(c)}</text>}
-              {Array.from({ length: PENS }, (_, pi) => {
-                const p = pi + 1
-                const px = x + 10 + (pi % 2) * (penW + 5), py = top + 5 + Math.floor(pi / 2) * (penH + 5)
+              {Array.from({ length: PENS }, (_, slot) => {
+                const p = penAt(col, slot)
+                const px = x + 10 + (slot % 2) * (penW + 5), py = top + 5 + Math.floor(slot / 2) * (penH + 5)
                 const pSel = sel?.compartment === c && sel.pen === p
                 const n = count(c, p)
                 return (
