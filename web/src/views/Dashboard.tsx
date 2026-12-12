@@ -5,15 +5,12 @@ import { activeBatch, weightFromFeed, expectedStableDemand, intakeFor, kgText, s
 import { BATCH_STABLES, type Stable } from '../types'
 import { spotText } from './StableMap'
 import { fmtDate } from './ui'
-import { MixRow, byNewest } from './Mixes'
 import { openTasks } from './Tasks'
 import Plant from './Plant'
 
 export default function Dashboard({ ctx }: { ctx: Ctx }) {
   const { data } = ctx
   const [round, setRound] = useState<RoundKind | null>(null)
-  const recent = [...data.mixes].sort(byNewest).slice(0, 5)
-  const siloName = (id: string) => data.silos.find((s) => s.id === id)?.name ?? '?'
   return (
     <>
       <div className="page-head">
@@ -81,11 +78,6 @@ export default function Dashboard({ ctx }: { ctx: Ctx }) {
           </section>
         )
       })()}
-      <section className="card">
-        <h2>Letzte Mischungen</h2>
-        {recent.length === 0 ? <p className="muted">Noch keine Mischungen erfasst.</p>
-          : <ul className="list">{recent.map((m) => <li key={m.id}><MixRow mix={m} siloName={siloName} /></li>)}</ul>}
-      </section>
     </>
   )
 }
