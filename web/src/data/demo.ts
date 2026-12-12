@@ -3,7 +3,7 @@ import { DEFAULT_GROWTH, intakeFor } from '../domain'
 import { DEFAULT_MIX_PLAN } from '../mixplan'
 import { uid, type Api } from './api'
 
-const KEY = 'silo-demo-data-v8'
+const KEY = 'silo-demo-data-v9'
 const DAY = 86_400_000
 
 /** Beispieldaten: 3 Wochen Betrieb, damit Statistik und Prognose etwas zeigen. */
@@ -71,7 +71,11 @@ function seed(): FarmData {
     task('Waage am Mischer kalibrieren lassen', 'Mischer', 'normal', 14, 'Thomas', 'Termin mit Service vereinbaren'),
     { ...task('Lampe Futtergang ersetzen', 'Tenne', 'niedrig', null, 'Lukas'), done: true, done_by: 'Lukas', done_at: new Date(now - 2 * DAY).toISOString() },
   ]
-  return { people: ['Thomas', 'Lukas'], lockMinutes: 30, tasks, journal, events, silos, deliveries, mixes, corrections: [], batches, growth: structuredClone(DEFAULT_GROWTH), mixPlan: structuredClone(DEFAULT_MIX_PLAN) }
+  // Eine frische Mischung liegt noch im Mischer
+  mixes.push({ id: uid(), mixed_at: new Date(now - 25 * 60_000).toISOString(), created_by: 'Lukas', note: null, plan_step: null,
+    components: [{ silo_id: a, kg: 1000 }], additives: [{ name: 'OC12', amount: 2, unit: 'kg' }, { name: 'Vitamine', amount: 1, unit: 'kg' }],
+    feed_alt_kg: 0, feed_neu_kg: 0, feed_tenne_kg: 0 } as typeof mixes[number])
+  return { feedSilos: { alt: 4000, neu: 4000 }, people: ['Thomas', 'Lukas'], lockMinutes: 30, tasks, journal, events, silos, deliveries, mixes, corrections: [], batches, growth: structuredClone(DEFAULT_GROWTH), mixPlan: structuredClone(DEFAULT_MIX_PLAN) }
 }
 
 export function createDemoApi(userName: string): Api {
@@ -82,6 +86,7 @@ export function createDemoApi(userName: string): Api {
   data.events ??= []
   data.journal ??= []
   data.tasks ??= []
+  data.feedSilos ??= { alt: 4000, neu: 4000 }
   data.people ??= ['Thomas', 'Lukas']
   data.lockMinutes ??= 30
   const scans = new Map<string, string>()
@@ -101,6 +106,8 @@ export function createDemoApi(userName: string): Api {
     },
     async deleteDelivery(id) { data.deliveries = data.deliveries.filter((d) => d.id !== id); save() },
     async addMix(m) { data.mixes.push({ ...m, id: uid(), created_at: new Date().toISOString() }); save() },
+    async conveyMix(id, f, at) { data.mixes = data.mixes.map((m) => (m.id === id ? { ...m, ...f, conveyed_at: at } : m)); save() },
+    async updateFeedSilos(f) { data.feedSilos = f; save() },
     async deleteMix(id) { data.mixes = data.mixes.filter((m) => m.id !== id); save() },
     async addCorrection(c) { data.corrections.push({ ...c, id: uid() }); save() },
     async saveTask(t) {

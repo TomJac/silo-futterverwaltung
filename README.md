@@ -11,6 +11,7 @@ Web-App für iPhone, iPad und PC zur Verwaltung von zwei Futtersilos (Außensilo
 - **Bestandstagebuch:** Notizen je Stall mit Kategorie (Behandlung, Beobachtung, Technik …), durchsuchbar
 - **Aufgaben:** TODO-Liste z. B. für Reparaturen, mit Bereich, Priorität, Fälligkeit und Zuständigem; dringende und fällige Aufgaben werden im Menü gezählt
 - **Mischungen:** Entnahme laut Mischerwaage aus einem oder beiden Silos, optionale Zusatzstoffe (Menge, Einheit, Charge), Aufteilung auf Alten Stall, Neuen Stall und Tenne, Protokoll mit Zeitpunkt und Benutzer, CSV-Export
+- **Fördern und Fütterungssilos:** Nach dem Mischen wird das Futter in eine Fütterung gefördert (sofort oder später, Mischung bleibt bis dahin „im Mischer“). Der Inhalt der Fütterungssilos wird aus den Förderungen minus dem berechneten Verbrauch der Tiere geschätzt, mit Zeitpunkt, wann sie leer sind.
 - **Lieferungen:** Silo, Futtersorte, Menge, Lieferdatum. Optional den Lieferschein fotografieren, die Texterkennung trägt Menge (Netto), Datum, Sorte, Nummer und Lieferant vor. Das Foto wird gespeichert.
 - **Statistik:** Fütterung pro Stall und Tag (7/14/30/90 Tage), Bestandsverlauf mit Prognose
 - **Bestell-Erinnerung:** Mitteilung jeden Morgen um 7 Uhr per Web-Push, solange bestellt werden muss, zusätzlich beim Öffnen der App
@@ -35,7 +36,7 @@ Daraus ergeben sich Leer-Datum und „Bestellen bis“ (Meldebestand erreicht od
 
 ### 1. Supabase (Datenbank, Anmeldung, Speicher)
 1. Kostenloses Projekt auf [supabase.com](https://supabase.com) anlegen (Region Frankfurt).
-2. Im SQL-Editor nacheinander `supabase/migrations/001_schema.sql`, `003_growth.sql`, `004_mix_plan.sql`, `005_animals.sql`, `006_tenne.sql`, `007_journal.sql`, `008_tasks.sql`, `009_event_batch.sql` und `010_people.sql` ausführen.
+2. Im SQL-Editor nacheinander `supabase/migrations/001_schema.sql`, `003_growth.sql`, `004_mix_plan.sql`, `005_animals.sql`, `006_tenne.sql`, `007_journal.sql`, `008_tasks.sql`, `009_event_batch.sql`, `010_people.sql` und `011_conveying.sql` ausführen.
 3. Unter *Project Settings → API* die *Project URL* und den *anon key* notieren.
 
 ### 2. Web-App veröffentlichen (z. B. Vercel)

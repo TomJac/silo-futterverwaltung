@@ -218,3 +218,29 @@ describe('Neue Ferkel und Restferkel im selben Stall', () => {
     expect(gs.map((x) => x.batch?.id)).toEqual(['b2'])
   })
 })
+
+import { feedSiloLevel, inMixer } from './domain'
+describe('Fütterungssilo', () => {
+  const g = { ...DEFAULT_GROWTH, learning: false }
+  const batches = [{ stable: 'alt' as const, start_date: '2026-11-20', animal_count: 840, start_weight_kg: 7 }]
+  const now = new Date('2026-12-10T18:00').getTime()
+  const mix = (at: string, kg: number) => ({ mixed_at: at, conveyed_at: at, components: [{ silo_id: 'a', kg }], feed_alt_kg: kg, feed_neu_kg: 0 })
+  it('zieht den Verbrauch seit der Förderung ab', () => {
+    const data = { deliveries: [], corrections: [], mixes: [mix('2026-12-10T06:00', 2000)] }
+    const l = feedSiloLevel('alt', 4000, data, batches, g, undefined, now)
+    expect(l.kg).toBeLessThan(2000)
+    expect(l.kg).toBeGreaterThan(2000 - l.perDayKg)
+    expect(l.ratio).toBeCloseTo(l.kg / 4000)
+    expect(l.emptyAt).toBeGreaterThan(now)
+  })
+  it('nicht über das Fassungsvermögen und nicht unter 0', () => {
+    const full = feedSiloLevel('alt', 1500, { deliveries: [], corrections: [], mixes: [mix('2026-12-10T17:00', 5000)] }, batches, g, undefined, now)
+    expect(full.kg).toBeLessThanOrEqual(1500)
+    const empty = feedSiloLevel('alt', 4000, { deliveries: [], corrections: [], mixes: [mix('2026-12-01T06:00', 100)] }, batches, g, undefined, now)
+    expect(empty.kg).toBe(0)
+  })
+  it('erkennt Mischungen, die noch im Mischer liegen', () => {
+    expect(inMixer({ mixed_at: 'x', components: [], feed_alt_kg: 0, feed_neu_kg: 0 })).toBe(true)
+    expect(inMixer(mix('2026-12-10T06:00', 10))).toBe(false)
+  })
+})

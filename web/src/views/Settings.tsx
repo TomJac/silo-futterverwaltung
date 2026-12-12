@@ -40,6 +40,7 @@ export default function Settings({ ctx }: { ctx: Ctx }) {
       <MixPlanEditor ctx={ctx} />
 
       {data.silos.map((s) => <SiloSettings key={s.id} silo={s} ctx={ctx} />)}
+      <FeedSiloSettings ctx={ctx} />
 
       {farm && (
         <section className="card">
@@ -283,6 +284,22 @@ function PeopleSettings({ ctx }: { ctx: Ctx }) {
       </div>
       <NumberField label="Automatisch abmelden nach" unit="Min." value={data.lockMinutes} onChange={(v) => { if (v != null && v >= 0) save(data.people, Math.round(v)) }} />
       <p className="hint">Nach dieser Zeit ohne Bedienung erscheint der Anmeldebildschirm. 0 = nie.</p>
+    </section>
+  )
+}
+
+function FeedSiloSettings({ ctx }: { ctx: Ctx }) {
+  const { api, data, reload } = ctx
+  const [f, setF] = useState(data.feedSilos)
+  useEffect(() => setF(data.feedSilos), [data.feedSilos])
+  const dirty = f.alt !== data.feedSilos.alt || f.neu !== data.feedSilos.neu
+  return (
+    <section className="card">
+      <h2>Fütterungssilos</h2>
+      <p className="hint">Der Inhalt wird aus den Förderungen vom Mischer und dem berechneten Verbrauch der Tiere geschätzt.</p>
+      <NumberField label="Alter Stall" unit="kg" value={f.alt} onChange={(v) => setF({ ...f, alt: Math.max(0, Math.round(v ?? 0)) })} />
+      <NumberField label="Neuer Stall" unit="kg" value={f.neu} onChange={(v) => setF({ ...f, neu: Math.max(0, Math.round(v ?? 0)) })} />
+      <button className="primary" disabled={!dirty} onClick={async () => { await api.updateFeedSilos(f); await reload() }}>Speichern</button>
     </section>
   )
 }

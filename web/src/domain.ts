@@ -10,7 +10,7 @@ export interface DData {
   events?: DEvent[]
   batches?: DBatch[]
   deliveries: { silo_id: string; delivered_at: string; amount_kg: number }[]
-  mixes: { mixed_at: string; components: { silo_id: string; kg: number }[]; feed_alt_kg: number; feed_neu_kg: number; feed_tenne_kg?: number | null }[]
+  mixes: { mixed_at: string; conveyed_at?: string | null; components: { silo_id: string; kg: number }[]; feed_alt_kg: number; feed_neu_kg: number; feed_tenne_kg?: number | null }[]
   corrections: { silo_id: string; measured_at: string; measured_kg: number }[]
 }
 
@@ -97,7 +97,7 @@ export function dailyPerStable(data: DData, days: number, now: Date = new Date()
     rows.push({ day: dayKey(d), label: `${d.getDate()}.${d.getMonth() + 1}.`, alt: 0, neu: 0, tenne: 0 })
   }
   for (const m of data.mixes) {
-    const i = idx.get(dayKey(new Date(m.mixed_at)))
+    const i = idx.get(dayKey(new Date(m.conveyed_at ?? m.mixed_at)))
     if (i === undefined) continue
     rows[i].alt += m.feed_alt_kg || 0
     rows[i].neu += m.feed_neu_kg || 0
@@ -123,6 +123,11 @@ export type BatchStableId = 'alt' | 'neu'
 export const BATCH_STABLE_IDS: BatchStableId[] = ['alt', 'neu']
 export const ALL_STABLE_IDS: StableId[] = ['alt', 'neu', 'tenne']
 /** Gefütterte Menge einer Mischung für einen Stall */
+/** Zeitpunkt, an dem eine Mischung in die Fütterung gefördert wurde (ältere Einträge: Mischzeitpunkt). */
+export const fedAt = (m: DData['mixes'][number]) => t(m.conveyed_at ?? m.mixed_at)
+/** Mischung liegt noch im Mischer (noch keiner Fütterung zugeordnet). */
+export const inMixer = (m: DData['mixes'][number]) =>
+  !m.conveyed_at && (m.feed_alt_kg || 0) + (m.feed_neu_kg || 0) + (m.feed_tenne_kg || 0) <= 0
 export const fedFor = (m: DData['mixes'][number], st: StableId) =>
   (st === 'alt' ? m.feed_alt_kg : st === 'neu' ? m.feed_neu_kg : m.feed_tenne_kg) || 0
 export interface DBatch { id?: string; stable: StableId; start_date: string; animal_count: number; start_weight_kg?: number | null }
@@ -360,7 +365,7 @@ export function learnCurve(data: DData, batches: DBatch[], g: GrowthSettings, no
     for (const m of data.mixes) {
       const kg = fedFor(m, st)
       if (!kg) continue
-      const d = startOfDay(t(m.mixed_at))
+      const d = startOfDay(fedAt(m))
       byDay.set(d, (byDay.get(d) ?? 0) + kg)
     }
     const daysList = [...byDay.keys()].sort((x, y) => x - y)
@@ -449,7 +454,7 @@ export function calibrationFactor(stable: StableId, data: DData, batches: DBatch
   }
   const from = today - days * DAY
   for (const m of data.mixes) {
-    const mt = t(m.mixed_at)
+    const mt = fedAt(m)
     if (mt < from || mt >= today) continue
     actual += fedFor(m, stable)
   }
@@ -566,7 +571,7 @@ export function batchStock(stable: StableId, batch: DBatch, data: DData, g: Grow
   // Futter im Zeitraum; bei mehreren Gruppen im Stall anteilig nach Tierzahl
   let fedKg = 0
   for (const m of data.mixes) {
-    const mt = t(m.mixed_at)
+    const mt = fedAt(m)
     if (mt < start || mt >= Math.min(end, now + DAY)) continue
     const kg = fedFor(m, stable)
     if (!kg) continue
@@ -581,4 +586,67 @@ export function batchStock(stable: StableId, batch: DBatch, data: DData, g: Grow
     if (gain > 0) fcr = fedKg / gain
   }
   return { start, end, stocked: batch.animal_count, sold, soldWeightKg, lost, movedOut, movedIn, alive, lossRate: batch.animal_count ? lost / batch.animal_count : 0, fedKg, fcr }
+}
+
+// ───────────────────────── Fütterungssilos (Vorrat je Stall) ─────────────────────────
+
+export interface FeedSiloLevel {
+  kg: number
+  capacityKg: number
+  ratio: number
+  /** Geschätzter Verbrauch pro Tag (jetzt) */
+  perDayKg: number
+  /** Wann das Fütterungssilo voraussichtlich leer ist */
+  emptyAt: number | null
+  /** Letzte Förderung in dieses Silo */
+  lastFill: { at: number; kg: number } | null
+}
+
+/** Füllstand eines Fütterungssilos: Förderungen aus dem Mischer minus geschätzter Verbrauch der Tiere
+ *  (Kurve × gelernte Faktoren × Abgleich der letzten 7 Tage). Gerechnet ab den letzten `days` Tagen,
+ *  begrenzt auf 0 bis Fassungsvermögen. */
+export function feedSiloLevel(stable: StableId, capacityKg: number, data: DData, batches: DBatch[], g: GrowthSettings,
+                              factors?: number[], now = Date.now(), days = 21): FeedSiloLevel {
+  const from = startOfDay(now) - days * DAY
+  const fills = data.mixes.map((m) => ({ at: fedAt(m), kg: fedFor(m, stable) }))
+    .filter((f) => f.kg > 0 && f.at <= now).sort((a, b) => a.at - b.at)
+  const calib = calibrationFactor(stable, data, batches, g, 7, now, factors)
+  const nextDay = (ms: number) => startOfDay(startOfDay(ms) + DAY + DAY / 2)
+  const demandCache = new Map<number, number>()
+  const perDay = (ms: number) => {
+    const d = startOfDay(ms)
+    if (!demandCache.has(d)) demandCache.set(d, stableDemand(stable, data, batches, d, g, factors) * calib)
+    return demandCache.get(d)!
+  }
+  // Verbrauch zwischen zwei Zeitpunkten, tageweise integriert
+  const use = (a: number, b: number) => {
+    let kg = 0, x = a
+    while (x < b) {
+      const dayStart = startOfDay(x), dayEnd = nextDay(x)
+      const next = Math.min(b, dayEnd)
+      kg += perDay(x) * (next - x) / (dayEnd - dayStart)
+      x = next
+    }
+    return kg
+  }
+  let level = 0, at = from
+  for (const f of fills.filter((f) => f.at >= from)) {
+    level = Math.max(0, level - use(at, f.at))
+    level = Math.min(capacityKg || Infinity, level + f.kg)
+    at = f.at
+  }
+  level = Math.max(0, level - use(at, now))
+  // Vorausschau: wann leer?
+  let emptyAt: number | null = null
+  if (level > 0) {
+    let rest = level, x = now
+    for (let i = 0; i < 30 && emptyAt === null; i++) {
+      const next = nextDay(x)
+      const u = perDay(x) * (next - x) / (next - startOfDay(x))
+      if (u >= rest && u > 0) emptyAt = x + (rest / u) * (next - x)
+      rest -= u; x = next
+    }
+  } else if (perDay(now) > 0) emptyAt = now
+  const last = fills.length ? fills[fills.length - 1] : null
+  return { kg: level, capacityKg, ratio: capacityKg ? Math.min(1, level / capacityKg) : 0, perDayKg: perDay(now), emptyAt, lastFill: last }
 }

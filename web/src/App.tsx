@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { Api } from './data/api'
 import type { FarmData } from './types'
-import { growthForecast, learnCurve, type GrowthForecast, type LearnedCurve } from './domain'
+import { feedSiloLevel, growthForecast, learnCurve, type FeedSiloLevel, type GrowthForecast, type LearnedCurve } from './domain'
 import { checkLocalReminder } from './reminders'
 import Dashboard from './views/Dashboard'
 import Deliveries from './views/Deliveries'
@@ -30,6 +30,8 @@ export interface Ctx {
   windowDays: number
   forecasts: Record<string, GrowthForecast>
   learned: LearnedCurve
+  /** Füllstand der Fütterungssilos (berechnet) */
+  feedLevels: { alt: FeedSiloLevel; neu: FeedSiloLevel }
   setWindowDays: (n: number) => void
   go: (t: Tab, action?: 'new') => void
   action: 'new' | null
@@ -64,6 +66,11 @@ export default function App({ api, onLeaveDemo }: { api: Api; onLeaveDemo?: () =
     return Object.fromEntries(data.silos.map((s) => [s.id, growthForecast(s, ids, data, data.batches, data.growth, windowDays)]))
   }, [data, windowDays])
   const learned = useMemo(() => (data ? learnCurve(data, data.batches, data.growth) : { factors: [], days: 0 }), [data])
+  const feedLevels = useMemo(() => {
+    const mk = (st: 'alt' | 'neu') => data ? feedSiloLevel(st, data.feedSilos?.[st] ?? 4000, data, data.batches, data.growth, learned.factors)
+      : { kg: 0, capacityKg: 0, ratio: 0, perDayKg: 0, emptyAt: null, lastFill: null }
+    return { alt: mk('alt'), neu: mk('neu') }
+  }, [data, learned])
   const orderAlerts = useMemo(() => (data
     ? data.silos.map((s) => ({ silo: s, f: forecasts[s.id] })).filter((x) => x.f?.needsOrderNow)
     : []), [data, forecasts])
@@ -76,7 +83,7 @@ export default function App({ api, onLeaveDemo }: { api: Api; onLeaveDemo?: () =
   if (!user) return <LockScreen people={data.people} current={null} onChoose={choose}
     onAddPerson={async (n) => { await api.updatePeople([...data.people, n], data.lockMinutes); await reload() }} />
 
-  const ctx: Ctx = { switchUser: lock, api, data, reload, windowDays, forecasts, learned, setWindowDays, action, clearAction: () => setAction(null), onLeaveDemo,
+  const ctx: Ctx = { switchUser: lock, api, data, reload, windowDays, forecasts, learned, feedLevels, setWindowDays, action, clearAction: () => setAction(null), onLeaveDemo,
     go: (t, a) => { setTab(t); setAction(a ?? null) } }
 
   const todayIso = new Date().toLocaleDateString('sv-SE')

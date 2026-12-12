@@ -1,6 +1,9 @@
 import type { Ctx } from '../App'
 import type { Silo } from '../types'
-import { kgText } from '../domain'
+import { useState } from 'react'
+import { inMixer, kgText, type FeedSiloLevel } from '../domain'
+import { ConveySheet, mixTotal } from './Convey'
+import { fmtDate } from './ui'
 import { byNewest } from './Mixes'
 
 const tons = (kg: number) => kg >= 1000 ? `${(kg / 1000).toLocaleString('de-DE', { maximumFractionDigits: 1 })} t` : `${Math.round(kg)} kg`
@@ -27,6 +30,10 @@ export default function Plant({ ctx }: { ctx: Ctx }) {
   const lastKg = last ? last.components.reduce((s, c) => s + c.kg, 0) : 0
   const lastTime = last ? new Date(last.mixed_at).toLocaleString('de-DE', { weekday: 'short', hour: '2-digit', minute: '2-digit' }) : ''
   const tenneToday = fedToday('feed_tenne_kg')
+  const pending = data.mixes.filter(inMixer).sort(byNewest)
+  const inMix = pending.reduce((s, m) => s + mixTotal(m), 0)
+  const [convey, setConvey] = useState<typeof pending[number] | null>(null)
+  const fl = ctx.feedLevels
 
   // Füllstand in einem Behälter: Rechteck von unten (Konus vereinfacht mitgezählt)
   const fill = (d: string, top: number, bottom: number, x: number, w: number, ratio: number, id: string, warn: boolean) => (
@@ -70,9 +77,9 @@ export default function Plant({ ctx }: { ctx: Ctx }) {
         <text x="560" y="45" className="p-sub">Trogschnecke</text>
 
         {/* Fütterungssilo Alter Stall */}
-        {feedSilo(215, 'Alter Stall', fedToday('feed_alt_kg'), () => ctx.go('animals'))}
+        {feedSilo(215, 'Alter Stall', fl.alt, fill, () => ctx.go('animals'))}
         {/* Fütterungssilo Neuer Stall */}
-        {feedSilo(370, 'Neuer Stall', fedToday('feed_neu_kg'), () => ctx.go('animals'))}
+        {feedSilo(370, 'Neuer Stall', fl.neu, fill, () => ctx.go('animals'))}
 
         {/* Mischer: Zulauf aus der Trogschnecke, Steigschnecke zu den Fütterungssilos */}
         <path d="M590 72 L590 112" className="p-pipe flow" markerEnd="url(#arr)" />
@@ -80,16 +87,18 @@ export default function Plant({ ctx }: { ctx: Ctx }) {
         <path d="M290 100 L290 125" className="p-pipe flow" markerEnd="url(#arr)" />
         <path d="M445 100 L445 125" className="p-pipe flow" markerEnd="url(#arr)" />
         <text x="470" y="92" className="p-sub" textAnchor="middle">Steigschnecke</text>
-        <g className="p-click" onClick={() => ctx.go('mixes', 'new')}>
+        <g className="p-click" onClick={() => (pending.length ? setConvey(pending[pending.length - 1]) : ctx.go('mixes', 'new'))}>
           <path className="p-body mixer" d={cylPath(548, 115, 84, 175, 60)} />
+          {inMix > 0 && fill(cylPath(548, 115, 84, 175, 60), 107, 360, 548, 84, Math.min(1, inMix / 3000), 'clip-mix', false)}
           <path className="p-outline" d={cylPath(548, 115, 84, 175, 60)} />
           <rect x="535" y="384" width="110" height="14" rx="3" className="p-scale" />
           <text x="590" y="395" className="p-scale-t">Waage</text>
           <line x1="555" y1="398" x2="555" y2="430" className="p-leg" /><line x1="625" y1="398" x2="625" y2="430" className="p-leg" />
-          <text x="590" y="205" className="p-pct small">{last ? tons(lastKg) : '–'}</text>
-          <text x="590" y="225" className="p-sub">{lastTime}</text>
+          <text x="590" y="205" className="p-pct small">{inMix > 0 ? tons(inMix) : 'leer'}</text>
+          <text x="590" y="225" className="p-sub">{inMix > 0 ? 'zum Fördern' : last ? `zuletzt ${tons(lastKg)}` : ''}</text>
+          {inMix > 0 && <><rect x="548" y="238" width="84" height="26" rx="13" className="p-btn" /><text x="590" y="256" className="p-btn-t">Fördern</text></>}
           <text x="590" y="448" className="p-label">Mischer</text>
-          <text x="590" y="464" className="p-sub">letzte Mischung</text>
+          <text x="590" y="464" className="p-sub">{inMix > 0 ? `gemischt ${new Date(pending[0].mixed_at).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}` : lastTime}</text>
         </g>
 
         {/* Innensilo → Schnecke direkt in den Mischer */}
@@ -106,7 +115,8 @@ export default function Plant({ ctx }: { ctx: Ctx }) {
           <text x="830" y="464" className="p-sub">{tons(i.stock)}</text>
         </g>
       </svg>
-      <p className="hint">Antippen: Silo → Lieferungen, Mischer → neue Mischung. Die Tenne wird per Mehlkarre aus dem Mischer versorgt. Gefüttert heute: Alter Stall {kgText(fedToday('feed_alt_kg'))}, Neuer Stall {kgText(fedToday('feed_neu_kg'))}{tenneToday ? `, Tenne ${kgText(tenneToday)}` : ''}.</p>
+      {convey && <ConveySheet ctx={ctx} mix={convey} onClose={() => setConvey(null)} />}
+      <p className="hint">Antippen: Silo → Lieferungen, Mischer → {inMix > 0 ? 'fördern' : 'neue Mischung'}. Fütterungssilos: Inhalt aus den Förderungen minus berechnetem Verbrauch{fl.alt.emptyAt ? `; Alter Stall leer ca. ${fmtWhen(fl.alt.emptyAt)}` : ''}{fl.neu.emptyAt ? `, Neuer Stall ca. ${fmtWhen(fl.neu.emptyAt)}` : ''}. Die Tenne wird per Mehlkarre aus dem Mischer versorgt. Gefördert heute: Alter Stall {kgText(fedToday('feed_alt_kg'))}, Neuer Stall {kgText(fedToday('feed_neu_kg'))}{tenneToday ? `, Tenne ${kgText(tenneToday)}` : ''}.</p>
     </section>
   )
 }
@@ -122,17 +132,30 @@ function cylPath(x: number, y: number, w: number, h: number, cone: number) {
   return `M${x} ${y + 8} Q${cx} ${y - 8} ${x + w} ${y + 8} V${y + h} L${cx + 8} ${y + h + cone} V${y + h + cone + 10} H${cx - 8} V${y + h + cone} L${x} ${y + h} Z`
 }
 
-function feedSilo(x: number, title: string, fed: number, onClick: () => void) {
+function fmtWhen(ms: number) {
+  const d = new Date(ms), now = new Date()
+  const day = d.toDateString() === now.toDateString() ? 'heute' : d.toDateString() === new Date(now.getTime() + 86_400_000).toDateString() ? 'morgen' : fmtDate(d)
+  return `${day} ${d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} Uhr`
+}
+
+type FillFn = (d: string, top: number, bottom: number, x: number, w: number, ratio: number, id: string, warn: boolean) => JSX.Element
+
+function feedSilo(x: number, title: string, l: FeedSiloLevel, fill: FillFn, onClick: () => void) {
   const w = 120, cx = x + w / 2
+  const d = shapePath(x, 125, w, 170)
+  const low = l.emptyAt !== null && l.emptyAt - Date.now() < 6 * 3_600_000
   return (
     <g className="p-click" onClick={onClick}>
-      <path className="p-body fabric" d={shapePath(x, 125, w, 170)} />
-      <path className="p-outline" d={shapePath(x, 125, w, 170)} />
+      <path className="p-body fabric" d={d} />
+      {fill(d, 125, 125 + 170 + w * 0.55 * 0.45, x, w, l.ratio, `clip-${title.replace(/\W/g, '')}`, low)}
+      <path className="p-outline" d={d} />
       <path d={`M${x} 125 L${x + w} ${125 + 170 * 0.45} M${x + w} 125 L${x} ${125 + 170 * 0.45}`} className="p-brace" />
       <line x1={x + 4} y1={125} x2={x + 4} y2={430} className="p-leg" /><line x1={x + w - 4} y1={125} x2={x + w - 4} y2={430} className="p-leg" />
+      <text x={cx} y="205" className="p-pct small">{tons(l.kg)}</text>
+      <text x={cx} y="225" className="p-sub">{Math.round(l.ratio * 100)} %</text>
       <path d={`M${cx} ${125 + 170 + w * 0.55 * 0.45} L${cx} 410`} className="p-pipe flow" markerEnd="url(#arr)" />
       <text x={cx} y="448" className="p-label">Fütterung</text>
-      <text x={cx} y="464" className="p-sub">{title}{fed ? ` · heute ${tons(fed)}` : ''}</text>
+      <text x={cx} y="464" className="p-sub">{title} · {tons(l.perDayKg)}/Tag</text>
     </g>
   )
 }

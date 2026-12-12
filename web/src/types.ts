@@ -50,6 +50,8 @@ export interface Mix {
   feed_alt_kg: number
   feed_neu_kg: number
   feed_tenne_kg?: number | null
+  /** Zeitpunkt der Förderung in die Fütterung; fehlt + keine Mengen = liegt noch im Mischer */
+  conveyed_at?: string | null
   note: string | null
   /** Schritt aus dem Mischplan, z. B. "M3" */
   plan_step?: string | null
@@ -137,6 +139,8 @@ export const TASK_AREAS = ['Allgemein', 'Alter Stall', 'Neuer Stall', 'Tenne', '
 export interface FarmData {
   /** Benutzer, die auf dem Sperrbildschirm zur Auswahl stehen */
   people: string[]
+  /** Fassungsvermögen der Fütterungssilos in kg */
+  feedSilos: { alt: number; neu: number }
   /** Nach so vielen Minuten ohne Bedienung erscheint der Sperrbildschirm (0 = nie) */
   lockMinutes: number
   tasks: Task[]

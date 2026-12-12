@@ -198,3 +198,11 @@ label.check input { width: 22px; min-height: 22px; margin: 0; }
 .p-click:hover .p-outline { stroke: var(--green); }
 @keyframes p-flow { to { stroke-dashoffset: -18; } }
 @media (prefers-reduced-motion: reduce) { .p-pipe.flow { animation: none; } }
+.targets { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: .5rem; margin-bottom: .6rem; }
+.target { display: flex; flex-direction: column; align-items: flex-start; gap: .2rem; text-align: left; padding: .7rem .8rem; border-radius: 12px; min-height: 64px; }
+.target.active { border: 2px solid var(--green); background: var(--green-2); font-weight: 600; }
+.badge.mixer { background: var(--warn-bg); color: var(--warn); margin-left: .5rem; font-size: .75rem; padding: .1rem .5rem; }
+.mixer-bar { display: flex; align-items: center; justify-content: space-between; gap: .8rem; flex-wrap: wrap; background: var(--warn-bg); border-radius: 12px; padding: .7rem 1rem; margin-bottom: 1rem; }
+.p-btn { fill: var(--green); }
+.p-btn-t { fill: #fff; font-size: 13px; font-weight: 700; text-anchor: middle; }
+.segmented.wide-seg { margin-bottom: .7rem; }

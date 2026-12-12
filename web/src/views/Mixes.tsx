@@ -4,6 +4,8 @@ import { BATCH_STABLES, type Additive, type BatchStable, type Mix, type MixPlanS
 import { nextPlanStep, siloForFeed, stepTotal } from '../mixplan'
 import { kgText, stockAt } from '../domain'
 import { ConfirmButton, Empty, NumberField, Sheet, fmtDate, localInput } from './ui'
+import { ConveySheet, ConveyTargets, mixTotal, suggestTarget } from './Convey'
+import { inMixer } from '../domain'
 
 export function MixRow({ mix, siloName }: { mix: Mix; siloName: (id: string) => string }) {
   const total = mix.components.reduce((s, c) => s + c.kg, 0)
@@ -12,7 +14,7 @@ export function MixRow({ mix, siloName }: { mix: Mix; siloName: (id: string) => 
   return (
     <div className="row">
       <div>
-        <div className="row-title">{fmtDate(mix.mixed_at, true)}{mix.plan_step && <span className="badge plan">{mix.plan_step}</span>}</div>
+        <div className="row-title">{fmtDate(mix.mixed_at, true)}{mix.plan_step && <span className="badge plan">{mix.plan_step}</span>}{inMixer(mix) && <span className="badge mixer">im Mischer</span>}</div>
         <div>{mix.components.map((c) => `${siloName(c.silo_id)} ${kgText(c.kg)}`).join(' + ')}</div>
         <div className="muted small">
           {feeds.join(' · ')}
@@ -29,6 +31,8 @@ export default function Mixes({ ctx }: { ctx: Ctx }) {
   const { data, api, reload } = ctx
   const [showNew, setShowNew] = useState(ctx.action === 'new')
   const [detail, setDetail] = useState<Mix | null>(null)
+  const [convey, setConvey] = useState<Mix | null>(null)
+  const pending = data.mixes.filter(inMixer).sort(byNewest)
   useEffect(() => { if (ctx.action === 'new') { setShowNew(true); ctx.clearAction() } }, [ctx])
   const siloName = (id: string) => data.silos.find((s) => s.id === id)?.name ?? '?'
   const mixes = [...data.mixes].sort(byNewest)
@@ -42,6 +46,13 @@ export default function Mixes({ ctx }: { ctx: Ctx }) {
           <button className="primary" onClick={() => setShowNew(true)}>+ Neue Mischung</button>
         </div>
       </div>
+      {pending.map((m) => (
+        <div key={m.id} className="mixer-bar">
+          <span><strong>{kgText(mixTotal(m))} im Mischer</strong> · gemischt {fmtDate(m.mixed_at, true)}</span>
+          <button className="primary" onClick={() => setConvey(m)}>Fördern</button>
+        </div>
+      ))}
+      {convey && <ConveySheet ctx={ctx} mix={convey} onClose={() => setConvey(null)} />}
       <section className="card">
         {mixes.length === 0 ? <Empty>Noch keine Mischungen erfasst.</Empty> : (
           <ul className="list">
@@ -52,11 +63,15 @@ export default function Mixes({ ctx }: { ctx: Ctx }) {
       {showNew && <MixForm ctx={ctx} onClose={() => setShowNew(false)} />}
       {detail && (
         <Sheet title="Mischung" onClose={() => setDetail(null)} footer={
-          <ConfirmButton label="Mischung löschen" onConfirm={async () => { await api.deleteMix(detail.id); setDetail(null); reload() }} />
+          <div className="actions" style={{ width: '100%' }}>
+            <ConfirmButton label="Mischung löschen" onConfirm={async () => { await api.deleteMix(detail.id); setDetail(null); reload() }} />
+            {inMixer(detail) && <button className="primary" onClick={() => { setConvey(detail); setDetail(null) }}>Fördern</button>}
+          </div>
         }>
           <dl className="details">
             <dt>Zeitpunkt</dt><dd>{fmtDate(detail.mixed_at, true)}</dd>
             <dt>Erfasst von</dt><dd>{detail.created_by}</dd>
+            {!inMixer(detail) && detail.conveyed_at && <><dt>Gefördert</dt><dd>{fmtDate(detail.conveyed_at, true)}</dd></>}
             {detail.components.map((c) => <Fragment2 key={c.silo_id} k={siloName(c.silo_id)} v={kgText(c.kg)} />)}
             <dt>Alter Stall</dt><dd>{kgText(detail.feed_alt_kg)}</dd>
             <dt>Neuer Stall</dt><dd>{kgText(detail.feed_neu_kg)}</dd>
@@ -83,9 +98,10 @@ function MixForm({ ctx, onClose }: { ctx: Ctx; onClose: () => void }) {
   const [when, setWhen] = useState(localInput())
   const [amounts, setAmounts] = useState<Record<string, number | null>>({})
   const [additives, setAdditives] = useState<(Omit<Additive, 'amount'> & { amount: number | null })[]>([])
-  const [alt, setAlt] = useState<number | null>(null)
-  const [neu, setNeu] = useState<number | null>(null)
-  const [tenne, setTenne] = useState<number | null>(null)
+  const [feed, setFeed] = useState<{ alt: number | null; neu: number | null; tenne: number | null; target: 'alt' | 'neu' | 'tenne' | 'split' | null }>(
+    { alt: null, neu: null, tenne: null, target: null })
+  const [later, setLater] = useState(false)
+  const { alt, neu, tenne } = feed
   const [note, setNote] = useState('')
   const [stable, setStable] = useState<BatchStable>('alt')
   const [planStep, setPlanStep] = useState<string | null>(null)
@@ -101,15 +117,21 @@ function MixForm({ ctx, onClose }: { ctx: Ctx; onClose: () => void }) {
     setAmounts(a)
     setAdditives(Object.entries(step.additives).filter(([, v]) => v > 0).map(([name, amount]) => ({ name, amount, unit: 'kg', batch: '' })))
     const total = stepTotal(step)
-    setTenne(null)
-    if (stable === 'alt') { setAlt(total); setNeu(null) } else { setNeu(total); setAlt(null) }
+    setFeed({ alt: stable === 'alt' ? total : null, neu: stable === 'neu' ? total : null, tenne: null, target: stable })
     setPlanStep(step.no)
   }
   const [err, setErr] = useState<string | null>(null)
 
   const total = Object.values(amounts).reduce<number>((s, v) => s + (v ?? 0), 0)
   const fed = (alt ?? 0) + (neu ?? 0) + (tenne ?? 0)
-  const valid = total > 0 && fed > 0
+  const valid = total > 0 && (later || fed > 0)
+  // Bei „alles in eine Fütterung“ die Menge mitführen, wenn sich die Mischung ändert
+  useEffect(() => {
+    const t = feed.target
+    if (t === 'alt' || t === 'neu' || t === 'tenne') {
+      if ((feed[t] ?? 0) !== total) setFeed({ alt: null, neu: null, tenne: null, [t]: total || null, target: t } as typeof feed)
+    }
+  }, [total, feed])
 
   const save = async () => {
     setBusy(true); setErr(null)
@@ -118,7 +140,8 @@ function MixForm({ ctx, onClose }: { ctx: Ctx; onClose: () => void }) {
         mixed_at: new Date(when).toISOString(),
         components: data.silos.filter((s) => (amounts[s.id] ?? 0) > 0).map((s) => ({ silo_id: s.id, kg: amounts[s.id]! })),
         additives: additives.filter((a) => a.name.trim()).map((a) => ({ name: a.name.trim(), amount: a.amount ?? 0, unit: a.unit, ...(a.batch ? { batch: a.batch } : {}) })),
-        feed_alt_kg: alt ?? 0, feed_neu_kg: neu ?? 0, feed_tenne_kg: tenne ?? 0,
+        feed_alt_kg: later ? 0 : alt ?? 0, feed_neu_kg: later ? 0 : neu ?? 0, feed_tenne_kg: later ? 0 : tenne ?? 0,
+        conveyed_at: later ? null : new Date(when).toISOString(),
         note: note.trim() || null, created_by: api.userName, plan_step: planStep,
       })
       await reload(); onClose()
@@ -184,17 +207,16 @@ function MixForm({ ctx, onClose }: { ctx: Ctx; onClose: () => void }) {
         <button className="chip" onClick={() => setAdditives([...additives, { name: '', amount: null, unit: 'kg', batch: '' }])}>+ Anderer Zusatzstoff</button>
       </div>
 
-      <h3>Fütterung</h3>
-      <div className="form-row"><span>Alter Stall</span><NumberField value={alt} onChange={setAlt} aria="Alter Stall" /></div>
-      <div className="form-row"><span>Neuer Stall</span><NumberField value={neu} onChange={setNeu} aria="Neuer Stall" /></div>
-      <div className="form-row"><span>Tenne</span><NumberField value={tenne} onChange={setTenne} aria="Tenne" /></div>
-      <div className="quick">
-        <button onClick={() => { setAlt(total || null); setNeu(null); setTenne(null) }}>Alles Alter Stall</button>
-        <button onClick={() => { setNeu(total || null); setAlt(null); setTenne(null) }}>Alles Neuer Stall</button>
-        <button onClick={() => { setTenne(total || null); setAlt(null); setNeu(null) }}>Alles Tenne</button>
-        <button onClick={() => { const h = Math.round(total / 2); setAlt(h || null); setNeu(total - h || null); setTenne(null) }}>Halb/Halb</button>
+      <h3>Fördern</h3>
+      <div className="segmented wide-seg">
+        <button className={!later ? 'active' : ''} onClick={() => setLater(false)}>Gleich fördern</button>
+        <button className={later ? 'active' : ''} onClick={() => setLater(true)}>Bleibt im Mischer</button>
       </div>
-      {fed > 0 && Math.abs(fed - total) > 1 && <p className="warn-text small">Gefüttert {kgText(fed)}, gemischt {kgText(total)}.</p>}
+      {later ? <p className="hint">Die Mischung wird später über „Fördern“ in eine Fütterung gebracht.</p> : <>
+        <ConveyTargets ctx={ctx} total={total} value={feed} onChange={setFeed} />
+        {!feed.target && <p className="hint">Vorschlag: {suggestTarget(ctx) === 'alt' ? 'Fütterung Alter Stall' : 'Fütterung Neuer Stall'} ist zuerst leer.</p>}
+        {fed > 0 && Math.abs(fed - total) > 1 && <p className="warn-text small">Gefördert {kgText(fed)}, gemischt {kgText(total)}.</p>}
+      </>}
 
       <label>Notiz<textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} /></label>
       {err && <p className="notice">{err}</p>}
