@@ -5,6 +5,7 @@ import { inMixer, kgText, type FeedSiloLevel } from '../domain'
 import { ConveySheet, mixTotal } from './Convey'
 import { fmtDate } from './ui'
 import { byNewest } from './Mixes'
+import { Withdrawals } from './Withdrawals'
 
 const tons = (kg: number) => kg >= 1000 ? `${(kg / 1000).toLocaleString('de-DE', { maximumFractionDigits: 1 })} t` : `${Math.round(kg)} kg`
 
@@ -33,6 +34,7 @@ export default function Plant({ ctx, compact = false }: { ctx: Ctx; compact?: bo
   const pending = data.mixes.filter(inMixer).sort(byNewest)
   const inMix = pending.reduce((s, m) => s + mixTotal(m), 0)
   const [convey, setConvey] = useState<typeof pending[number] | null>(null)
+  const [showWd, setShowWd] = useState(false)
   const fl = ctx.feedLevels
 
   // Füllstand in einem Behälter: Rechteck von unten (Konus vereinfacht mitgezählt)
@@ -45,7 +47,10 @@ export default function Plant({ ctx, compact = false }: { ctx: Ctx; compact?: bo
 
   return (
     <section className="card plant">
-      <h2>Siloanlage</h2>
+      <div className="page-head small-head">
+        <h2 style={{ margin: 0 }}>Siloanlage</h2>
+        <button className={'chip' + (showWd ? ' active' : '')} onClick={() => setShowWd(!showWd)}>{showWd ? 'Entnahme ausblenden' : 'Entnahme je Silo'}</button>
+      </div>
       <svg viewBox="0 0 1000 470" role="img" aria-label="Schema der Siloanlage">
         <defs>
           <pattern id="screw" width="14" height="20" patternUnits="userSpaceOnUse"><path d="M0 20 L14 0" className="p-screw" /></pattern>
@@ -137,6 +142,7 @@ export default function Plant({ ctx, compact = false }: { ctx: Ctx; compact?: bo
         })}
       </div>}
       {convey && <ConveySheet ctx={ctx} mix={convey} onClose={() => setConvey(null)} />}
+      {showWd && <Withdrawals ctx={ctx} silos={[outer, inner].filter((x): x is Silo => !!x)} />}
       {!compact && <p className="hint">Antippen: Silo → Lieferung, Mischer → {inMix > 0 ? 'fördern' : 'Mischung'}. Gefördert heute: Alter Stall {kgText(fedToday('feed_alt_kg'))}, Neuer Stall {kgText(fedToday('feed_neu_kg'))}{tenneToday ? `, Tenne ${kgText(tenneToday)}` : ''}.</p>}
     </section>
   )
