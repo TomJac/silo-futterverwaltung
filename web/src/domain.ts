@@ -3,12 +3,13 @@
 
 export interface DSilo { id: string; capacity_kg: number; reorder_threshold_kg: number; lead_time_days: number }
 /** Abgang aus einem Stall: Verkauf oder Verlust */
-export interface DEvent { stable: 'alt' | 'neu'; event_date: string; kind: 'verkauf' | 'verlust'; count: number; weight_kg?: number | null }
+/** Abgang/Zugang: Verkauf, Verlust oder Umstallung (von `stable` nach `to_stable`, z. B. Restferkel in die Tenne) */
+export interface DEvent { stable: StableId; event_date: string; kind: 'verkauf' | 'verlust' | 'umstallung'; count: number; weight_kg?: number | null; to_stable?: StableId | null }
 
 export interface DData {
   events?: DEvent[]
   deliveries: { silo_id: string; delivered_at: string; amount_kg: number }[]
-  mixes: { mixed_at: string; components: { silo_id: string; kg: number }[]; feed_alt_kg: number; feed_neu_kg: number }[]
+  mixes: { mixed_at: string; components: { silo_id: string; kg: number }[]; feed_alt_kg: number; feed_neu_kg: number; feed_tenne_kg?: number | null }[]
   corrections: { silo_id: string; measured_at: string; measured_kg: number }[]
 }
 
@@ -87,18 +88,19 @@ const dayKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padSt
 /** Gefütterte Menge pro Tag und Stall der letzten `days` Tage (inkl. heute). */
 export function dailyPerStable(data: DData, days: number, now: Date = new Date()) {
   const start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - (days - 1))
-  const rows: { day: string; label: string; alt: number; neu: number }[] = []
+  const rows: { day: string; label: string; alt: number; neu: number; tenne: number }[] = []
   const idx = new Map<string, number>()
   for (let i = 0; i < days; i++) {
     const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i)
     idx.set(dayKey(d), rows.length)
-    rows.push({ day: dayKey(d), label: `${d.getDate()}.${d.getMonth() + 1}.`, alt: 0, neu: 0 })
+    rows.push({ day: dayKey(d), label: `${d.getDate()}.${d.getMonth() + 1}.`, alt: 0, neu: 0, tenne: 0 })
   }
   for (const m of data.mixes) {
     const i = idx.get(dayKey(new Date(m.mixed_at)))
     if (i === undefined) continue
     rows[i].alt += m.feed_alt_kg || 0
     rows[i].neu += m.feed_neu_kg || 0
+    rows[i].tenne += m.feed_tenne_kg || 0
   }
   return rows
 }
@@ -114,7 +116,14 @@ export function kgText(kg: number): string {
 // dass alle `cycle_days` Tage ein neuer Durchgang mit gleicher Tierzahl kommt.
 // Die Kurve wird mit dem tatsächlich gefütterten Verbrauch abgeglichen (Korrekturfaktor).
 
-export type StableId = 'alt' | 'neu'
+/** Alter und Neuer Stall werden in Durchgängen belegt; die Tenne nimmt Restferkel per Umstallung auf. */
+export type StableId = 'alt' | 'neu' | 'tenne'
+export type BatchStableId = 'alt' | 'neu'
+export const BATCH_STABLE_IDS: BatchStableId[] = ['alt', 'neu']
+export const ALL_STABLE_IDS: StableId[] = ['alt', 'neu', 'tenne']
+/** Gefütterte Menge einer Mischung für einen Stall */
+export const fedFor = (m: DData['mixes'][number], st: StableId) =>
+  (st === 'alt' ? m.feed_alt_kg : st === 'neu' ? m.feed_neu_kg : m.feed_tenne_kg) || 0
 export interface DBatch { stable: StableId; start_date: string; animal_count: number; start_weight_kg?: number | null }
 export interface GrowthSettings {
   /** Tageskurve des Futterlieferanten: kg pro Tier und Tag, Index = Aufzuchttag */
@@ -220,13 +229,14 @@ export function weightFor(g: GrowthSettings, day: number, startWeight?: number |
 /** Tiere im Stall an einem Tag: Einstallung minus Verkäufe und Verluste seit Beginn des Durchgangs. */
 export function aliveAt(stable: StableId, b: { start: number; animals: number; projected: boolean }, events: DEvent[] | undefined, day: number): number {
   if (!events?.length || b.projected) return b.animals
-  let gone = 0
+  let delta = 0
   for (const e of events) {
-    if (e.stable !== stable) continue
     const d = dateMs(e.event_date)
-    if (d >= startOfDay(b.start) && d <= day) gone += e.count
+    if (d < startOfDay(b.start) || d > day) continue
+    if (e.stable === stable) delta -= e.count
+    else if (e.kind === 'umstallung' && e.to_stable === stable) delta += e.count
   }
-  return Math.max(0, b.animals - gone)
+  return Math.max(0, b.animals + delta)
 }
 
 /** Erwarteter Tagesbedarf eines Stalls laut Kurve, optional mit gelernten Faktoren je Haltungstag. */
@@ -251,12 +261,12 @@ export function learnCurve(data: DData, batches: DBatch[], g: GrowthSettings, no
   const ones = { factors: Array(n).fill(1), days: 0 }
   if (g.learning === false || batches.length === 0 || data.mixes.length === 0) return ones
   // Eine Mischung reicht oft mehrere Tage: Menge gleichmäßig bis zur nächsten Mischung des Stalls verteilen (max. 4 Tage).
-  const fed: Record<StableId, Map<number, number>> = { alt: new Map(), neu: new Map() }
+  const fed: Record<StableId, Map<number, number>> = { alt: new Map(), neu: new Map(), tenne: new Map() }
   let first = Infinity
-  for (const st of ['alt', 'neu'] as StableId[]) {
+  for (const st of BATCH_STABLE_IDS) {
     const byDay = new Map<number, number>()
     for (const m of data.mixes) {
-      const kg = st === 'alt' ? m.feed_alt_kg : m.feed_neu_kg
+      const kg = fedFor(m, st)
       if (!kg) continue
       const d = startOfDay(t(m.mixed_at))
       byDay.set(d, (byDay.get(d) ?? 0) + kg)
@@ -274,7 +284,7 @@ export function learnCurve(data: DData, batches: DBatch[], g: GrowthSettings, no
   const A = Array(n).fill(0), E = Array(n).fill(0)
   let days = 0
   const today = startOfDay(now)
-  for (const st of ['alt', 'neu'] as StableId[]) {
+  for (const st of BATCH_STABLE_IDS) {
     for (let d = first; d < today; d = startOfDay(d + DAY + DAY / 2)) {
       const b = activeBatch(st, batches, d, g)
       if (!b || b.empty || b.dayInBatch >= n) continue
@@ -296,19 +306,51 @@ export function learnCurve(data: DData, batches: DBatch[], g: GrowthSettings, no
   return { factors, days }
 }
 
+/** Tenne (Restferkel): Bestand aus Umstallungen hinein minus Abgänge, dazu die mittlere Position auf der Kurve.
+ *  Jede umgestallte Gruppe bringt ihr Alter mit (aus dem Herkunfts-Durchgang oder dem Ø-Gewicht). */
+export function tenneState(data: DData, batches: DBatch[], g: GrowthSettings, day: number) {
+  let alive = 0, posSum = 0, posCount = 0
+  for (const e of data.events ?? []) {
+    const d = dateMs(e.event_date)
+    if (d > day) continue
+    if (e.kind === 'umstallung' && e.to_stable === 'tenne' && e.stable !== 'tenne') {
+      alive += e.count
+      let pos: number
+      if (e.weight_kg && e.count) pos = curveDayForWeight(g, e.weight_kg / e.count)
+      else {
+        const b = e.stable === 'alt' || e.stable === 'neu' ? activeBatch(e.stable, batches, d, g) : null
+        pos = b ? curveDayForWeight(g, b.startWeight) + b.dayInBatch : (g.start_day ?? 0) + g.duration_days
+      }
+      pos += Math.round((startOfDay(day) - startOfDay(d)) / DAY)
+      posSum += pos * e.count; posCount += e.count
+    } else if (e.stable === 'tenne') alive -= e.count
+  }
+  alive = Math.max(0, alive)
+  return { alive, curveDay: posCount ? posSum / posCount : null }
+}
+
+/** Tagesbedarf eines Stalls: Durchgangsställe nach Kurve, Tenne nach Bestand und mittlerem Alter. */
+export function stableDemand(st: StableId, data: DData, batches: DBatch[], day: number, g: GrowthSettings, factors?: number[]): number {
+  if (st !== 'tenne') return expectedStableDemand(st, batches, day, g, factors, data.events)
+  const t = tenneState(data, batches, g, day)
+  if (!t.alive || t.curveDay === null) return 0
+  const perAnimal = g.daily?.length ? atFrac(g.daily, t.curveDay) : intakePerAnimal(g.curve, Math.min(g.duration_days - 1, t.curveDay - (g.start_day ?? 0)), g.duration_days)
+  return t.alive * perAnimal
+}
+
 /** Verhältnis Ist-Fütterung zu Kurve der letzten `days` Tage, auf 0,6–1,6 begrenzt. */
 export function calibrationFactor(stable: StableId, data: DData, batches: DBatch[], g: GrowthSettings, days: number, now = Date.now(), factors?: number[]): number {
   let actual = 0, expected = 0
   const today = startOfDay(now)
   for (let i = 1; i <= days; i++) {
     const day = today - i * DAY
-    expected += expectedStableDemand(stable, batches, day, g, factors, data.events)
+    expected += stableDemand(stable, data, batches, day, g, factors)
   }
   const from = today - days * DAY
   for (const m of data.mixes) {
     const mt = t(m.mixed_at)
     if (mt < from || mt >= today) continue
-    actual += stable === 'alt' ? m.feed_alt_kg || 0 : m.feed_neu_kg || 0
+    actual += fedFor(m, stable)
   }
   if (expected <= 0 || actual <= 0) return 1
   return Math.max(0.6, Math.min(1.6, actual / expected))
@@ -341,7 +383,7 @@ export function growthForecast(silo: DSilo, allSiloIds: string[], data: DData, b
       series.push({ day: startOfDay(now) + i * DAY, stockKg: Math.max(0, simple.stockKg - simple.avgDailyKg * i), demandKg: simple.avgDailyKg })
     return { ...simple, method: 'durchschnitt', series }
   }
-  const stables: StableId[] = ['alt', 'neu']
+  const stables = ALL_STABLE_IDS
   const learned = learnCurve(data, batches, g, now).factors
   const factor = Object.fromEntries(stables.map((s) => [s, calibrationFactor(s, data, batches, g, Math.min(windowDays, 7), now, learned)]))
   const share = siloShare(silo.id, allSiloIds, data, windowDays, now)
@@ -353,7 +395,7 @@ export function growthForecast(silo: DSilo, allSiloIds: string[], data: DData, b
   // Heute anteilig (Rest des Tages), danach volle Tage
   for (let i = 0; i <= horizonDays; i++) {
     const day = today + i * DAY
-    const demand = stables.reduce((s, st) => s + expectedStableDemand(st, batches, day, g, learned, data.events) * factor[st], 0) * share
+    const demand = stables.reduce((s, st) => s + stableDemand(st, data, batches, day, g, learned) * factor[st], 0) * share
     const portion = i === 0 ? Math.max(0, (today + DAY - now) / DAY) : 1
     const use = demand * portion
     const before = stock
@@ -391,6 +433,9 @@ export interface BatchStock {
   sold: number
   soldWeightKg: number
   lost: number
+  /** In andere Ställe umgestallt (z. B. Restferkel in die Tenne) */
+  movedOut: number
+  movedIn: number
   alive: number
   lossRate: number
   /** Gefüttert im Durchgang (kg) */
@@ -403,20 +448,23 @@ export interface BatchStock {
 export function batchStock(stable: StableId, batch: DBatch, data: DData, g: GrowthSettings, now = Date.now()): BatchStock {
   const start = dateMs(batch.start_date)
   const end = startOfDay(start + g.cycle_days * DAY + DAY / 2)
-  const ev = (data.events ?? []).filter((e) => e.stable === stable && dateMs(e.event_date) >= start && dateMs(e.event_date) < end)
+  const inRange = (e: DEvent) => dateMs(e.event_date) >= start && dateMs(e.event_date) < end
+  const ev = (data.events ?? []).filter((e) => e.stable === stable && inRange(e))
+  const movedOut = ev.filter((e) => e.kind === 'umstallung').reduce((s, e) => s + e.count, 0)
+  const movedIn = (data.events ?? []).filter((e) => e.kind === 'umstallung' && e.to_stable === stable && e.stable !== stable && inRange(e)).reduce((s, e) => s + e.count, 0)
   const sold = ev.filter((e) => e.kind === 'verkauf').reduce((s, e) => s + e.count, 0)
   const soldWeightKg = ev.filter((e) => e.kind === 'verkauf').reduce((s, e) => s + (e.weight_kg ?? 0), 0)
   const lost = ev.filter((e) => e.kind === 'verlust').reduce((s, e) => s + e.count, 0)
-  const alive = Math.max(0, batch.animal_count - sold - lost)
+  const alive = Math.max(0, batch.animal_count - sold - lost - movedOut + movedIn)
   let fedKg = 0
   for (const m of data.mixes) {
     const mt = t(m.mixed_at)
-    if (mt >= start && mt < Math.min(end, now + DAY)) fedKg += stable === 'alt' ? m.feed_alt_kg || 0 : m.feed_neu_kg || 0
+    if (mt >= start && mt < Math.min(end, now + DAY)) fedKg += fedFor(m, stable)
   }
   let fcr: number | null = null
   if (batch.start_weight_kg && sold > 0 && alive === 0 && soldWeightKg > 0) {
-    const gain = soldWeightKg - batch.start_weight_kg * (batch.animal_count - lost)
+    const gain = soldWeightKg - batch.start_weight_kg * sold
     if (gain > 0) fcr = fedKg / gain
   }
-  return { start, end, stocked: batch.animal_count, sold, soldWeightKg, lost, alive, lossRate: batch.animal_count ? lost / batch.animal_count : 0, fedKg, fcr }
+  return { start, end, stocked: batch.animal_count, sold, soldWeightKg, lost, movedOut, movedIn, alive, lossRate: batch.animal_count ? lost / batch.animal_count : 0, fedKg, fcr }
 }

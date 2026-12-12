@@ -1,6 +1,6 @@
 import type { Ctx } from '../App'
-import { activeBatch, aliveAt, intakeFor, kgText, weightFor } from '../domain'
-import { STABLES } from '../types'
+import { activeBatch, aliveAt, intakeFor, kgText, stableDemand, tenneState, weightFor } from '../domain'
+import { BATCH_STABLES } from '../types'
 import { fmtDate } from './ui'
 import { MixRow, byNewest } from './Mixes'
 
@@ -46,7 +46,7 @@ export default function Dashboard({ ctx }: { ctx: Ctx }) {
       </div>
       {data.batches.length > 0 && (
         <div className="grid">
-          {STABLES.map((st) => {
+          {BATCH_STABLES.map((st) => {
             const b = activeBatch(st.id, data.batches, Date.now(), data.growth)
             const weeks = Math.ceil(data.growth.duration_days / 7)
             return (
@@ -67,6 +67,18 @@ export default function Dashboard({ ctx }: { ctx: Ctx }) {
               </section>
             )
           })}
+          {(() => {
+            const tn = tenneState(data, data.batches, data.growth, Date.now())
+            if (!tn.alive) return null
+            const w = tn.curveDay != null && data.growth.weight?.length ? weightFor({ ...data.growth, start_day: tn.curveDay }, 0) : null
+            return (
+              <section className="card stable">
+                <h2>Tenne</h2>
+                <p><strong>{tn.alive} Restferkel</strong>{w != null && <> · Gewicht ca. <strong>{w.toLocaleString('de-DE', { maximumFractionDigits: 1 })} kg</strong></>}</p>
+                <p>Bedarf laut Kurve {kgText(stableDemand('tenne', data, data.batches, Date.now(), data.growth))}/Tag</p>
+              </section>
+            )
+          })()}
         </div>
       )}
       <section className="card">

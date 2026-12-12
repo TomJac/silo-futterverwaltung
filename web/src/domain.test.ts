@@ -155,3 +155,26 @@ describe('Ferkelbestand', () => {
     expect(s.fcr).toBeCloseTo(37000 / (835 * 25))
   })
 })
+
+import { tenneState, stableDemand } from './domain'
+describe('Tenne und Umstallung', () => {
+  const g = DEFAULT_GROWTH
+  const batches = [{ stable: 'neu' as const, start_date: '2026-10-20', animal_count: 840, start_weight_kg: 7 }]
+  const events = [
+    { stable: 'neu' as const, event_date: '2026-12-10', kind: 'umstallung' as const, to_stable: 'tenne' as const, count: 30, weight_kg: 30 * 25 },
+    { stable: 'tenne' as const, event_date: '2026-12-11', kind: 'verlust' as const, count: 2 },
+  ]
+  const data = { deliveries: [], mixes: [], corrections: [], events }
+  const day = new Date('2026-12-12T12:00').getTime()
+  it('führt den Bestand der Tenne', () => {
+    const t = tenneState(data, batches, g, day)
+    expect(t.alive).toBe(28)
+    expect(t.curveDay).toBeGreaterThan(43) // 25 kg ≙ Tag ~44 + 2 Tage
+  })
+  it('zieht Umgestallte im Herkunftsstall ab', () => {
+    const withMove = stableDemand('neu', data, batches, new Date('2026-12-11T12:00').getTime(), g)
+    const without = stableDemand('neu', { ...data, events: [] }, batches, new Date('2026-12-11T12:00').getTime(), g)
+    expect(withMove / without).toBeCloseTo(810 / 840)
+    expect(stableDemand('tenne', data, batches, day, g)).toBeGreaterThan(28 * 1.4)
+  })
+})

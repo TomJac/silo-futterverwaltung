@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { Ctx } from '../App'
-import { STABLES, type Silo, type Stable } from '../types'
+import { BATCH_STABLES, type BatchStable, type Silo } from '../types'
 import type { Member } from '../data/api'
 import { activeBatch, DEFAULT_GROWTH, intakeFor, kgText, stockAt, weightFor } from '../domain'
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
@@ -81,6 +81,7 @@ function SiloSettings({ silo, ctx }: { silo: Silo; ctx: Ctx }) {
       <label>Aktuelle Futtersorte<input value={s.feed_type ?? ''} onChange={(e) => setS({ ...s, feed_type: e.target.value || null })} /></label>
       <NumberField label="Kapazität" value={s.capacity_kg} onChange={(v) => setS({ ...s, capacity_kg: v ?? 0 })} />
       <NumberField label="Meldebestand" value={s.reorder_threshold_kg} onChange={(v) => setS({ ...s, reorder_threshold_kg: v ?? 0 })} />
+      <NumberField label="Nr. auf dem Lieferschein" unit="" value={s.note_silo_no ?? null} onChange={(v) => setS({ ...s, note_silo_no: v == null ? null : Math.round(v) })} />
       <NumberField label="Lieferzeit" unit="Tage" value={s.lead_time_days} onChange={(v) => setS({ ...s, lead_time_days: Math.round(v ?? 0) })} />
       <button className="primary" disabled={!dirty} onClick={async () => { await api.updateSilo(s); await reload(); setSaved(true); setTimeout(() => setSaved(false), 2000) }}>
         {saved ? 'Gespeichert ✓' : 'Speichern'}
@@ -103,7 +104,7 @@ function SiloSettings({ silo, ctx }: { silo: Silo; ctx: Ctx }) {
 function BatchSettings({ ctx }: { ctx: Ctx }) {
   const { api, data, reload } = ctx
   const today = new Date().toISOString().slice(0, 10)
-  const [form, setForm] = useState<Record<Stable, { date: string; count: number | null; weight: number | null }>>({
+  const [form, setForm] = useState<Record<BatchStable, { date: string; count: number | null; weight: number | null }>>({
     alt: { date: today, count: 840, weight: 7 }, neu: { date: today, count: 840, weight: 7 },
   })
   return (
@@ -111,7 +112,7 @@ function BatchSettings({ ctx }: { ctx: Ctx }) {
       <h2>Ställe und Durchgänge</h2>
       <p className="hint">Für die Prognose nach Ferkelwachstum. Ohne neuen Eintrag nimmt die App an, dass alle {Math.round(data.growth.cycle_days / 7)} Wochen ein neuer Durchgang mit gleicher Tierzahl kommt.</p>
       <div className="grid">
-        {STABLES.map((st) => {
+        {BATCH_STABLES.map((st) => {
           const b = activeBatch(st.id, data.batches, Date.now(), data.growth)
           const list = data.batches.filter((x) => x.stable === st.id).sort((a, c) => c.start_date.localeCompare(a.start_date))
           const f = form[st.id]

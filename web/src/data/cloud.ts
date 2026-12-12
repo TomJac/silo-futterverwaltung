@@ -50,7 +50,7 @@ export function createCloudApi(farmId: string, userName: string): Api {
       return {
         silos: silos.map((s) => num(s, ['capacity_kg', 'reorder_threshold_kg', 'lead_time_days', 'sort_index'])),
         deliveries: deliveries.map((d) => num(d, ['amount_kg'])),
-        mixes: mixes.map((m) => num(m, ['feed_alt_kg', 'feed_neu_kg'])),
+        mixes: mixes.map((m) => num(m, ['feed_alt_kg', 'feed_neu_kg', 'feed_tenne_kg'])),
         corrections: corrections.map((c) => num(c, ['measured_kg'])),
         batches: batches.map((b) => ({ ...num(b, ['animal_count']), start_weight_kg: b.start_weight_kg == null ? null : Number(b.start_weight_kg) })),
         growth: farm.data?.growth ?? structuredClone(DEFAULT_GROWTH),
@@ -69,7 +69,7 @@ export function createCloudApi(farmId: string, userName: string): Api {
     },
     async updateSilo(s) {
       check(await db.from('silos').update({ name: s.name, capacity_kg: s.capacity_kg, reorder_threshold_kg: s.reorder_threshold_kg,
-        lead_time_days: s.lead_time_days, feed_type: s.feed_type }).eq('id', s.id))
+        lead_time_days: s.lead_time_days, feed_type: s.feed_type, note_silo_no: s.note_silo_no ?? null }).eq('id', s.id))
     },
     async addDelivery(d, scan) {
       const id = uid()

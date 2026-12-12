@@ -3,7 +3,7 @@ import { DEFAULT_GROWTH, intakeFor } from '../domain'
 import { DEFAULT_MIX_PLAN } from '../mixplan'
 import { uid, type Api } from './api'
 
-const KEY = 'silo-demo-data-v3'
+const KEY = 'silo-demo-data-v5'
 const DAY = 86_400_000
 
 /** Beispieldaten: 3 Wochen Betrieb, damit Statistik und Prognose etwas zeigen. */
@@ -11,8 +11,8 @@ function seed(): FarmData {
   const a = uid(), b = uid()
   const now = Date.now()
   const silos = [
-    { id: a, name: 'Außensilo', sort_index: 1, capacity_kg: 30000, reorder_threshold_kg: 7500, lead_time_days: 2, feed_type: 'Lento Finish' },
-    { id: b, name: 'Innensilo', sort_index: 2, capacity_kg: 3500, reorder_threshold_kg: 875, lead_time_days: 2, feed_type: 'Lento Start' },
+    { id: a, name: 'Außensilo', sort_index: 1, capacity_kg: 30000, reorder_threshold_kg: 7500, lead_time_days: 2, feed_type: 'Lento Finish', note_silo_no: 3 },
+    { id: b, name: 'Innensilo', sort_index: 2, capacity_kg: 3500, reorder_threshold_kg: 875, lead_time_days: 2, feed_type: 'Lento Start', note_silo_no: 2 },
   ]
   const day = (n: number, h = 7) => { const d = new Date(now - n * DAY); d.setHours(h, 0, 0, 0); return d.toISOString() }
   const deliveries = [
@@ -28,14 +28,16 @@ function seed(): FarmData {
     const jitter = 1.03 + ((n * 37) % 10) / 100 // Betrieb frisst etwas mehr als die Lieferantenkurve
     const alt = Math.round(840 * intakeFor(g, 23 - n, 7) * jitter)
     const neu = Math.round(840 * intakeFor(g, 51 - n, 7.2) * jitter)
-    const total = alt + neu
+    // Restferkel in der Tenne seit 2 Tagen
+    const tenneKg = n <= 1 ? 34 * 1.3 : 0
+    const total = alt + neu + tenneKg
     const kb = Math.round(total * 0.1)
     const ka = total - kb
     mixes.push({
       id: uid(), mixed_at: day(n, 6), created_by: n % 3 ? 'Thomas' : 'Lukas', note: null,
       components: [{ silo_id: a, kg: ka }, { silo_id: b, kg: kb }],
       additives: n % 7 === 0 ? [{ name: 'OC12', amount: 3, unit: 'kg' }, { name: 'Vitamine', amount: 1.5, unit: 'kg' }] : [],
-      feed_alt_kg: alt, feed_neu_kg: neu,
+      feed_alt_kg: alt, feed_neu_kg: neu, feed_tenne_kg: tenneKg,
     })
   }
   const dateAgo = (n: number) => new Date(now - n * DAY).toISOString().slice(0, 10)
@@ -44,10 +46,12 @@ function seed(): FarmData {
     { id: uid(), stable: 'neu' as const, start_date: dateAgo(51), animal_count: 840, start_weight_kg: 7.2, supplier: 'Ferkelerzeuger Meyer', note: null },
   ]
   const events = [
-    { id: uid(), stable: 'alt' as const, event_date: dateAgo(20), kind: 'verlust' as const, count: 2, weight_kg: null, partner: null, note: 'Durchfall', created_by: 'Lukas' },
+    { id: uid(), stable: 'alt' as const, event_date: dateAgo(20), kind: 'verlust' as const, size_class: 'klein' as const, count: 2, weight_kg: 16, partner: null, note: 'Durchfall', created_by: 'Lukas' },
     { id: uid(), stable: 'alt' as const, event_date: dateAgo(9), kind: 'verlust' as const, count: 1, weight_kg: null, partner: null, note: null, created_by: 'Thomas' },
     { id: uid(), stable: 'neu' as const, event_date: dateAgo(40), kind: 'verlust' as const, count: 4, weight_kg: null, partner: null, note: 'Kümmerer', created_by: 'Thomas' },
     { id: uid(), stable: 'neu' as const, event_date: dateAgo(2), kind: 'verkauf' as const, count: 420, weight_kg: 420 * 39.5, partner: 'Mäster Schulte', note: null, created_by: 'Thomas' },
+    { id: uid(), stable: 'neu' as const, event_date: dateAgo(2), kind: 'umstallung' as const, to_stable: 'tenne' as const, count: 35, weight_kg: 35 * 27, partner: null, note: 'Restferkel', created_by: 'Thomas' },
+    { id: uid(), stable: 'tenne' as const, event_date: dateAgo(1), kind: 'verlust' as const, size_class: 'klein' as const, count: 1, weight_kg: 18, partner: null, note: 'Kümmerer', created_by: 'Lukas' },
   ]
   return { events, silos, deliveries, mixes, corrections: [], batches, growth: structuredClone(DEFAULT_GROWTH), mixPlan: structuredClone(DEFAULT_MIX_PLAN) }
 }

@@ -1,28 +1,41 @@
 import { useState } from 'react'
 import type { Ctx } from '../App'
-import { STABLES, type AnimalEvent, type Stable } from '../types'
-import { activeBatch, batchStock, kgText, weightFor } from '../domain'
+import { BATCH_STABLES, SIZE_CLASSES, STABLES, stableTitle, type AnimalEvent, type BatchStable, type SizeClass, type Stable } from '../types'
+import { activeBatch, batchStock, kgText, tenneState, weightFor } from '../domain'
 import { ConfirmButton, Empty, NumberField, Sheet, fmtDate } from './ui'
 
 const num = (n: number, d = 0) => n.toLocaleString('de-DE', { maximumFractionDigits: d, minimumFractionDigits: d })
+type Kind = AnimalEvent['kind']
+const KIND_TITLE: Record<Kind, string> = { verkauf: 'Verkauf', verlust: 'Verlust', umstallung: 'Umstallung' }
 
 export default function Animals({ ctx }: { ctx: Ctx }) {
   const { data, api, reload } = ctx
-  const [form, setForm] = useState<{ kind: 'verkauf' | 'verlust' | 'einstallung'; stable: Stable } | null>(null)
+  const [form, setForm] = useState<{ kind: Kind | 'einstallung'; stable: Stable } | null>(null)
   const events = [...data.events].sort((a, b) => b.event_date.localeCompare(a.event_date))
+  const tn = tenneState(data, data.batches, data.growth, Date.now())
+  const tenneWeight = tn.curveDay != null && data.growth.weight?.length ? weightFor({ ...data.growth, start_day: tn.curveDay }, 0) : null
+  const tenneEvents = data.events.filter((e) => e.stable === 'tenne')
+  const tenneIn = data.events.filter((e) => e.kind === 'umstallung' && e.to_stable === 'tenne').reduce((s, e) => s + e.count, 0)
+
+  const buttons = (st: Stable) => (
+    <div className="quick">
+      <button className="chip" onClick={() => setForm({ kind: 'verlust', stable: st })}>+ Verlust</button>
+      <button className="chip" onClick={() => setForm({ kind: 'verkauf', stable: st })}>+ Verkauf</button>
+      <button className="chip" onClick={() => setForm({ kind: 'umstallung', stable: st })}>Umstallen</button>
+    </div>
+  )
 
   return (
     <>
       <div className="page-head">
         <h1>Ferkelbestand</h1>
         <div className="actions">
-          <button onClick={() => setForm({ kind: 'verlust', stable: 'alt' })}>+ Verlust</button>
-          <button onClick={() => setForm({ kind: 'verkauf', stable: 'alt' })}>+ Verkauf</button>
+          <button onClick={() => setForm({ kind: 'umstallung', stable: 'alt' })}>Umstallen</button>
           <button className="primary" onClick={() => setForm({ kind: 'einstallung', stable: 'alt' })}>+ Einstallung</button>
         </div>
       </div>
       <div className="grid">
-        {STABLES.map((st) => {
+        {BATCH_STABLES.map((st) => {
           const b = activeBatch(st.id, data.batches, Date.now(), data.growth)
           const batch = b && !b.projected ? [...data.batches].filter((x) => x.stable === st.id).sort((x, y) => y.start_date.localeCompare(x.start_date))[0] : null
           const s = batch ? batchStock(st.id, batch, data, data.growth) : null
@@ -40,36 +53,48 @@ export default function Animals({ ctx }: { ctx: Ctx }) {
                   <dl>
                     <dt>Eingestallt</dt><dd>{fmtDate(batch.start_date)} · {num(batch.animal_count)} Tiere{batch.start_weight_kg ? ` · ${num(batch.start_weight_kg, 1)} kg` : ''}</dd>
                     <dt>Lieferant</dt><dd>{batch.supplier || '–'}</dd>
+                    {(s.movedOut > 0 || s.movedIn > 0) && <><dt>Umgestallt</dt><dd>{s.movedOut > 0 ? `${num(s.movedOut)} hinaus` : ''}{s.movedOut > 0 && s.movedIn > 0 ? ' · ' : ''}{s.movedIn > 0 ? `${num(s.movedIn)} herein` : ''}</dd></>}
                     {b && !b.empty && <><dt>Haltungstag</dt><dd>{b.dayInBatch + 1} von {data.growth.duration_days}</dd></>}
                     {w != null && s.alive > 0 && <><dt>Gewicht aktuell</dt><dd>ca. {num(w, 1)} kg/Tier · {kgText(w * s.alive)} gesamt</dd></>}
                     <dt>Gefüttert</dt><dd>{kgText(s.fedKg)}{s.fcr ? ` · Futterverwertung 1 : ${num(s.fcr, 2)}` : ''}</dd>
                   </dl>
                 </>
               )}
-              <div className="quick">
-                <button className="chip" onClick={() => setForm({ kind: 'verlust', stable: st.id })}>+ Verlust</button>
-                <button className="chip" onClick={() => setForm({ kind: 'verkauf', stable: st.id })}>+ Verkauf</button>
-              </div>
+              {buttons(st.id)}
             </section>
           )
         })}
+        <section className="card">
+          <h2>Tenne <span className="muted small">(Restferkel)</span></h2>
+          <div className="kpis">
+            <div><div className="muted small">Im Stall</div><div className="kpi-value">{num(tn.alive)}</div></div>
+            <div><div className="muted small">Verluste</div><div className="kpi-value">{num(tenneEvents.filter((e) => e.kind === 'verlust').reduce((s, e) => s + e.count, 0))}</div></div>
+            <div><div className="muted small">Verkauft</div><div className="kpi-value">{num(tenneEvents.filter((e) => e.kind === 'verkauf').reduce((s, e) => s + e.count, 0))}</div></div>
+          </div>
+          <dl>
+            <dt>Umgestallt herein</dt><dd>{num(tenneIn)} Tiere gesamt</dd>
+            {tenneWeight != null && tn.alive > 0 && <><dt>Gewicht aktuell</dt><dd>ca. {num(tenneWeight, 1)} kg/Tier</dd></>}
+          </dl>
+          {buttons('tenne')}
+        </section>
       </div>
       <section className="card">
-        <h2>Abgänge</h2>
-        {events.length === 0 ? <Empty>Noch keine Verkäufe oder Verluste erfasst.</Empty> : (
+        <h2>Tierbewegungen</h2>
+        {events.length === 0 ? <Empty>Noch keine Verkäufe, Verluste oder Umstallungen erfasst.</Empty> : (
           <ul className="list">
             {events.map((e) => (
               <li key={e.id} className="row">
                 <div>
-                  <div className="row-title">{e.kind === 'verkauf' ? 'Verkauf' : 'Verlust'} · {STABLES.find((s) => s.id === e.stable)!.title}</div>
+                  <div className="row-title">{KIND_TITLE[e.kind]} · {stableTitle(e.stable)}{e.kind === 'umstallung' && e.to_stable ? ` → ${stableTitle(e.to_stable)}` : ''}</div>
                   <div className="muted small">
                     {fmtDate(e.event_date)}
-                    {e.kind === 'verkauf' && e.weight_kg ? ` · ${kgText(e.weight_kg)} (Ø ${num(e.weight_kg / e.count, 1)} kg)` : ''}
+                    {e.size_class ? ` · ${SIZE_CLASSES.find((c) => c.id === e.size_class)?.title}` : ''}
+                    {e.weight_kg ? ` · ${kgText(e.weight_kg)} (Ø ${num(e.weight_kg / e.count, 1)} kg)` : ''}
                     {e.partner ? ` · ${e.partner}` : ''}{e.note ? ` · ${e.note}` : ''} · {e.created_by}
                   </div>
                 </div>
                 <div className="row-end">
-                  <strong className={e.kind === 'verlust' ? 'warn-text' : ''}>−{num(e.count)}</strong>
+                  <strong className={e.kind === 'verlust' ? 'warn-text' : ''}>{e.kind === 'umstallung' ? '' : '−'}{num(e.count)}</strong>
                   <ConfirmButton className="link danger-text small" label="Löschen" onConfirm={async () => { await api.deleteEvent(e.id); reload() }} />
                 </div>
               </li>
@@ -83,46 +108,56 @@ export default function Animals({ ctx }: { ctx: Ctx }) {
   )
 }
 
-function EventForm({ ctx, kind, stable: initial, onClose }: { ctx: Ctx; kind: 'verkauf' | 'verlust'; stable: Stable; onClose: () => void }) {
+function EventForm({ ctx, kind, stable: initial, onClose }: { ctx: Ctx; kind: Kind; stable: Stable; onClose: () => void }) {
   const { api, reload, data } = ctx
   const [stable, setStable] = useState<Stable>(initial)
+  const [toStable, setToStable] = useState<Stable>(initial === 'tenne' ? 'alt' : 'tenne')
   const [date, setDate] = useState(localDate())
   const [count, setCount] = useState<number | null>(kind === 'verlust' ? 1 : null)
   const [weight, setWeight] = useState<number | null>(null)
-  const [weightMode, setWeightMode] = useState<'gesamt' | 'tier'>('gesamt')
+  const [weightMode, setWeightMode] = useState<'gesamt' | 'tier'>(kind === 'verkauf' ? 'gesamt' : 'tier')
+  const [size, setSize] = useState<SizeClass | null>(null)
   const [partner, setPartner] = useState(kind === 'verkauf' ? lastPartner(data.events) : '')
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
   const total = weight == null ? null : weightMode === 'gesamt' ? weight : weight * (count ?? 0)
+  const valid = !!count && count > 0 && (kind !== 'umstallung' || toStable !== stable)
   const save = async () => {
     setBusy(true)
-    await api.addEvent({ stable, event_date: date, kind, count: Math.round(count!), weight_kg: kind === 'verkauf' ? total : null,
+    await api.addEvent({ stable, event_date: date, kind, count: Math.round(count!), weight_kg: total,
+      to_stable: kind === 'umstallung' ? toStable : null, size_class: kind === 'verlust' ? size : null,
       partner: partner.trim() || null, note: note.trim() || null, created_by: api.userName })
     await reload(); onClose()
   }
+  const title = { verkauf: 'Verkauf erfassen', verlust: 'Verlust erfassen', umstallung: 'Ferkel umstallen' }[kind]
   return (
-    <Sheet title={kind === 'verkauf' ? 'Verkauf erfassen' : 'Verlust erfassen'} onClose={onClose}
-      footer={<button className="primary wide" disabled={!count || count <= 0 || busy} onClick={save}>Speichern</button>}>
-      <StablePicker value={stable} onChange={setStable} />
+    <Sheet title={title} onClose={onClose} footer={<button className="primary wide" disabled={!valid || busy} onClick={save}>Speichern</button>}>
+      <StablePicker label={kind === 'umstallung' ? 'Von' : 'Stall'} options={STABLES} value={stable} onChange={(v) => { setStable(v); if (v === toStable) setToStable(v === 'tenne' ? 'alt' : 'tenne') }} />
+      {kind === 'umstallung' && <StablePicker label="Nach" options={STABLES.filter((s) => s.id !== stable)} value={toStable} onChange={setToStable} />}
       <label>Datum<input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></label>
       <NumberField label="Anzahl" unit="Tiere" value={count} onChange={setCount} />
-      {kind === 'verkauf' ? <>
+      {kind === 'verlust' && (
         <div className="form-row">
-          <span>Gewicht</span>
-          <div className="segmented">
-            <button className={weightMode === 'gesamt' ? 'active' : ''} onClick={() => setWeightMode('gesamt')}>gesamt</button>
-            <button className={weightMode === 'tier' ? 'active' : ''} onClick={() => setWeightMode('tier')}>pro Tier</button>
-          </div>
+          <span>Größe</span>
+          <div className="segmented">{SIZE_CLASSES.map((c) => <button key={c.id} className={size === c.id ? 'active' : ''} onClick={() => setSize(size === c.id ? null : c.id)}>{c.title}</button>)}</div>
         </div>
-        <NumberField label={weightMode === 'gesamt' ? 'Gesamtgewicht' : 'Ø Gewicht pro Tier'} value={weight} onChange={setWeight} />
-        {total != null && count ? <p className="hint">{kgText(total)} gesamt · Ø {num(total / count, 1)} kg pro Tier</p> : null}
-        <label>Abnehmer<input value={partner} onChange={(e) => setPartner(e.target.value)} /></label>
-      </> : (
-        <label>Ursache <span className="muted small">(optional)</span><input value={note} onChange={(e) => setNote(e.target.value)} list="loss-reasons" />
-          <datalist id="loss-reasons">{['Durchfall', 'Atemwege', 'Kümmerer', 'Erdrückt', 'Unbekannt'].map((r) => <option key={r} value={r} />)}</datalist>
-        </label>
       )}
-      {kind === 'verkauf' && <label>Notiz<input value={note} onChange={(e) => setNote(e.target.value)} /></label>}
+      <div className="form-row">
+        <span>Gewicht {kind !== 'verkauf' && <span className="muted small">(optional)</span>}</span>
+        <div className="segmented">
+          <button className={weightMode === 'gesamt' ? 'active' : ''} onClick={() => setWeightMode('gesamt')}>gesamt</button>
+          <button className={weightMode === 'tier' ? 'active' : ''} onClick={() => setWeightMode('tier')}>pro Tier</button>
+        </div>
+      </div>
+      <NumberField label={weightMode === 'gesamt' ? 'Gesamtgewicht' : 'Ø Gewicht pro Tier'} value={weight} onChange={setWeight} />
+      {total != null && count ? <p className="hint">{kgText(total)} gesamt · Ø {num(total / count, 1)} kg pro Tier</p> : null}
+      {kind === 'umstallung' && <p className="hint">Mit Gewicht schätzt die App Futterbedarf und Gewicht in der Tenne genauer; ohne Gewicht nimmt sie das Alter aus dem Herkunfts-Durchgang.</p>}
+      {kind === 'verkauf' && <label>Abnehmer<input value={partner} onChange={(e) => setPartner(e.target.value)} /></label>}
+      {kind === 'verlust'
+        ? <label>Ursache <span className="muted small">(optional)</span><input value={note} onChange={(e) => setNote(e.target.value)} list="loss-reasons" />
+            <datalist id="loss-reasons">{['Durchfall', 'Atemwege', 'Kümmerer', 'Erdrückt', 'Unbekannt'].map((r) => <option key={r} value={r} />)}</datalist>
+          </label>
+        : <label>Notiz<input value={note} onChange={(e) => setNote(e.target.value)} /></label>}
     </Sheet>
   )
 }
@@ -130,7 +165,7 @@ function EventForm({ ctx, kind, stable: initial, onClose }: { ctx: Ctx; kind: 'v
 function BatchForm({ ctx, onClose }: { ctx: Ctx; onClose: () => void }) {
   const { api, reload, data } = ctx
   const last = [...data.batches].sort((a, b) => b.start_date.localeCompare(a.start_date))[0]
-  const [stable, setStable] = useState<Stable>('alt')
+  const [stable, setStable] = useState<BatchStable>('alt')
   const [date, setDate] = useState(localDate())
   const [count, setCount] = useState<number | null>(last?.animal_count ?? 840)
   const [weight, setWeight] = useState<number | null>(7)
@@ -141,7 +176,7 @@ function BatchForm({ ctx, onClose }: { ctx: Ctx; onClose: () => void }) {
         await api.addBatch({ stable, start_date: date, animal_count: Math.round(count!), start_weight_kg: weight, supplier: supplier.trim() || null, note: null })
         await reload(); onClose()
       }}>Speichern</button>}>
-      <StablePicker value={stable} onChange={setStable} />
+      <StablePicker label="Stall" options={BATCH_STABLES} value={stable} onChange={setStable} />
       <label>Einstalldatum<input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></label>
       <NumberField label="Anzahl" unit="Tiere" value={count} onChange={setCount} />
       <NumberField label="Einstallgewicht" unit="kg" value={weight} onChange={setWeight} />
@@ -150,11 +185,11 @@ function BatchForm({ ctx, onClose }: { ctx: Ctx; onClose: () => void }) {
   )
 }
 
-function StablePicker({ value, onChange }: { value: Stable; onChange: (s: Stable) => void }) {
+function StablePicker<T extends string>({ label, options, value, onChange }: { label: string; options: { id: T; title: string }[]; value: T; onChange: (s: T) => void }) {
   return (
     <div className="form-row">
-      <span>Stall</span>
-      <div className="segmented">{STABLES.map((s) => <button key={s.id} className={value === s.id ? 'active' : ''} onClick={() => onChange(s.id)}>{s.title}</button>)}</div>
+      <span>{label}</span>
+      <div className="segmented">{options.map((s) => <button key={s.id} className={value === s.id ? 'active' : ''} onClick={() => onChange(s.id)}>{s.title}</button>)}</div>
     </div>
   )
 }

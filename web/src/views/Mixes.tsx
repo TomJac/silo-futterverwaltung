@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'react'
 import type { Ctx } from '../App'
-import { STABLES, type Additive, type Mix, type MixPlanStep, type Stable } from '../types'
+import { BATCH_STABLES, type Additive, type BatchStable, type Mix, type MixPlanStep } from '../types'
 import { nextPlanStep, siloForFeed, stepTotal } from '../mixplan'
 import { kgText, stockAt } from '../domain'
 import { ConfirmButton, Empty, NumberField, Sheet, fmtDate, localInput } from './ui'
 
 export function MixRow({ mix, siloName }: { mix: Mix; siloName: (id: string) => string }) {
   const total = mix.components.reduce((s, c) => s + c.kg, 0)
-  const feeds = [mix.feed_alt_kg > 0 && `Alter Stall ${kgText(mix.feed_alt_kg)}`, mix.feed_neu_kg > 0 && `Neuer Stall ${kgText(mix.feed_neu_kg)}`].filter(Boolean)
+  const feeds = [mix.feed_alt_kg > 0 && `Alter Stall ${kgText(mix.feed_alt_kg)}`, mix.feed_neu_kg > 0 && `Neuer Stall ${kgText(mix.feed_neu_kg)}`,
+    (mix.feed_tenne_kg ?? 0) > 0 && `Tenne ${kgText(mix.feed_tenne_kg!)}`].filter(Boolean)
   return (
     <div className="row">
       <div>
@@ -59,6 +60,7 @@ export default function Mixes({ ctx }: { ctx: Ctx }) {
             {detail.components.map((c) => <Fragment2 key={c.silo_id} k={siloName(c.silo_id)} v={kgText(c.kg)} />)}
             <dt>Alter Stall</dt><dd>{kgText(detail.feed_alt_kg)}</dd>
             <dt>Neuer Stall</dt><dd>{kgText(detail.feed_neu_kg)}</dd>
+            {(detail.feed_tenne_kg ?? 0) > 0 && <><dt>Tenne</dt><dd>{kgText(detail.feed_tenne_kg!)}</dd></>}
             {detail.additives.map((a, i) => <Fragment2 key={i} k={`Zusatz: ${a.name}`} v={`${a.amount.toLocaleString('de-DE')} ${a.unit}${a.batch ? ` · Charge ${a.batch}` : ''}`} />)}
             {detail.note && <><dt>Notiz</dt><dd>{detail.note}</dd></>}
           </dl>
@@ -83,8 +85,9 @@ function MixForm({ ctx, onClose }: { ctx: Ctx; onClose: () => void }) {
   const [additives, setAdditives] = useState<(Omit<Additive, 'amount'> & { amount: number | null })[]>([])
   const [alt, setAlt] = useState<number | null>(null)
   const [neu, setNeu] = useState<number | null>(null)
+  const [tenne, setTenne] = useState<number | null>(null)
   const [note, setNote] = useState('')
-  const [stable, setStable] = useState<Stable>('alt')
+  const [stable, setStable] = useState<BatchStable>('alt')
   const [planStep, setPlanStep] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const suggested = nextPlanStep(data, stable)
@@ -98,13 +101,14 @@ function MixForm({ ctx, onClose }: { ctx: Ctx; onClose: () => void }) {
     setAmounts(a)
     setAdditives(Object.entries(step.additives).filter(([, v]) => v > 0).map(([name, amount]) => ({ name, amount, unit: 'kg', batch: '' })))
     const total = stepTotal(step)
+    setTenne(null)
     if (stable === 'alt') { setAlt(total); setNeu(null) } else { setNeu(total); setAlt(null) }
     setPlanStep(step.no)
   }
   const [err, setErr] = useState<string | null>(null)
 
   const total = Object.values(amounts).reduce<number>((s, v) => s + (v ?? 0), 0)
-  const fed = (alt ?? 0) + (neu ?? 0)
+  const fed = (alt ?? 0) + (neu ?? 0) + (tenne ?? 0)
   const valid = total > 0 && fed > 0
 
   const save = async () => {
@@ -114,7 +118,7 @@ function MixForm({ ctx, onClose }: { ctx: Ctx; onClose: () => void }) {
         mixed_at: new Date(when).toISOString(),
         components: data.silos.filter((s) => (amounts[s.id] ?? 0) > 0).map((s) => ({ silo_id: s.id, kg: amounts[s.id]! })),
         additives: additives.filter((a) => a.name.trim()).map((a) => ({ name: a.name.trim(), amount: a.amount ?? 0, unit: a.unit, ...(a.batch ? { batch: a.batch } : {}) })),
-        feed_alt_kg: alt ?? 0, feed_neu_kg: neu ?? 0,
+        feed_alt_kg: alt ?? 0, feed_neu_kg: neu ?? 0, feed_tenne_kg: tenne ?? 0,
         note: note.trim() || null, created_by: api.userName, plan_step: planStep,
       })
       await reload(); onClose()
@@ -129,7 +133,7 @@ function MixForm({ ctx, onClose }: { ctx: Ctx; onClose: () => void }) {
       <div className="form-row">
         <span>Für</span>
         <div className="segmented">
-          {STABLES.map((st) => <button key={st.id} className={stable === st.id ? 'active' : ''} onClick={() => { setStable(st.id); setPlanStep(null) }}>{st.title}</button>)}
+          {BATCH_STABLES.map((st) => <button key={st.id} className={stable === st.id ? 'active' : ''} onClick={() => { setStable(st.id); setPlanStep(null) }}>{st.title}</button>)}
         </div>
       </div>
       {suggested
@@ -183,10 +187,12 @@ function MixForm({ ctx, onClose }: { ctx: Ctx; onClose: () => void }) {
       <h3>Fütterung</h3>
       <div className="form-row"><span>Alter Stall</span><NumberField value={alt} onChange={setAlt} aria="Alter Stall" /></div>
       <div className="form-row"><span>Neuer Stall</span><NumberField value={neu} onChange={setNeu} aria="Neuer Stall" /></div>
+      <div className="form-row"><span>Tenne</span><NumberField value={tenne} onChange={setTenne} aria="Tenne" /></div>
       <div className="quick">
-        <button onClick={() => { setAlt(total || null); setNeu(null) }}>Alles Alter Stall</button>
-        <button onClick={() => { setNeu(total || null); setAlt(null) }}>Alles Neuer Stall</button>
-        <button onClick={() => { const h = Math.round(total / 2); setAlt(h || null); setNeu(total - h || null) }}>Halb/Halb</button>
+        <button onClick={() => { setAlt(total || null); setNeu(null); setTenne(null) }}>Alles Alter Stall</button>
+        <button onClick={() => { setNeu(total || null); setAlt(null); setTenne(null) }}>Alles Neuer Stall</button>
+        <button onClick={() => { setTenne(total || null); setAlt(null); setNeu(null) }}>Alles Tenne</button>
+        <button onClick={() => { const h = Math.round(total / 2); setAlt(h || null); setNeu(total - h || null); setTenne(null) }}>Halb/Halb</button>
       </div>
       {fed > 0 && Math.abs(fed - total) > 1 && <p className="warn-text small">Gefüttert {kgText(fed)}, gemischt {kgText(total)}.</p>}
 
@@ -197,10 +203,10 @@ function MixForm({ ctx, onClose }: { ctx: Ctx; onClose: () => void }) {
 }
 
 function exportCsv(mixes: Mix[], siloName: (id: string) => string) {
-  const rows = [['Zeitpunkt', 'Entnahme', 'Gesamt kg', 'Alter Stall kg', 'Neuer Stall kg', 'Zusatzstoffe', 'Erfasst von', 'Notiz']]
+  const rows = [['Zeitpunkt', 'Plan', 'Entnahme', 'Gesamt kg', 'Alter Stall kg', 'Neuer Stall kg', 'Tenne kg', 'Zusatzstoffe', 'Erfasst von', 'Notiz']]
   for (const m of mixes) {
-    rows.push([fmtDate(m.mixed_at, true), m.components.map((c) => `${siloName(c.silo_id)} ${c.kg}`).join(' + '),
-      String(m.components.reduce((s, c) => s + c.kg, 0)), String(m.feed_alt_kg), String(m.feed_neu_kg),
+    rows.push([fmtDate(m.mixed_at, true), m.plan_step ?? '', m.components.map((c) => `${siloName(c.silo_id)} ${c.kg}`).join(' + '),
+      String(m.components.reduce((s, c) => s + c.kg, 0)), String(m.feed_alt_kg), String(m.feed_neu_kg), String(m.feed_tenne_kg ?? 0),
       m.additives.map((a) => `${a.name} ${a.amount} ${a.unit}${a.batch ? ` Charge ${a.batch}` : ''}`).join('; '), m.created_by, m.note ?? ''])
   }
   const csv = '﻿' + rows.map((r) => r.map((c) => `"${c.replace(/"/g, '""')}"`).join(';')).join('\n')

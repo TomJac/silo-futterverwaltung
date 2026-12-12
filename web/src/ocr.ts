@@ -7,6 +7,8 @@ export interface ScanResult {
   feedType?: string
   noteNumber?: string
   supplier?: string
+  /** Silo-Nummer laut Lieferschein */
+  siloNo?: number
   rawText: string
 }
 
@@ -26,9 +28,20 @@ export async function recognize(image: Blob, onProgress?: (p: number) => void): 
 export function parseDeliveryNote(text: string): ScanResult {
   const lines = text.split('\n').map((l) => l.trim()).filter(Boolean)
   const r: ScanResult = { rawText: text }
+  const after = (label: RegExp, value: RegExp, span = 3): RegExpMatchArray | null => {
+    // Wert in derselben Zeile wie das Etikett oder in den nächsten Zeilen (Tabellen werden oft zeilenweise erkannt)
+    for (let i = 0; i < lines.length; i++) {
+      if (!label.test(lines[i])) continue
+      for (let k = 0; k <= span && i + k < lines.length; k++) {
+        const src = (k === 0 ? lines[i].replace(label, ' ').replace(/^[\s:/.]+/, '') : lines[i + k]).trim()
+        const m = src.match(value)
+        if (m) return m
+      }
+    }
+    return null
+  }
 
-  // Menge: "Netto 12.340 kg", "Menge 12,34 t", "12 340 kg". Größter Wert = meist Gesamt-/Nettogewicht.
-  // Steht eine Netto-Angabe da, hat sie Vorrang (Brutto enthält das Fahrzeuggewicht).
+  // Menge: Netto-Gewicht hat Vorrang (Brutto/W1/W2 enthalten das Fahrzeug), sonst größte Mengenangabe.
   const amountsIn = (s: string) => {
     const out: number[] = []
     for (const m of s.matchAll(/(\d{1,3}(?:[.\s]\d{3})+(?:,\d+)?|\d+(?:,\d+)?)\s*(kg|t|to)\b/gi)) {
@@ -38,28 +51,39 @@ export function parseDeliveryNote(text: string): ScanResult {
     return out
   }
   const netto = lines.filter((l) => /netto/i.test(l)).flatMap(amountsIn)
-  const amounts = netto.length ? netto : amountsIn(lines.filter((l) => !/brutto|tara/i.test(l)).join('\n'))
+  const amounts = netto.length ? netto : amountsIn(lines.filter((l) => !/brutto|tara|w[äa]gung|\bW[12]\b|bestellmenge/i.test(l)).join('\n'))
   if (amounts.length) r.amountKg = Math.max(...amounts)
 
-  // Datum: 12.12.2026 oder 12.12.26
-  const dm = text.match(/\b(\d{1,2})\.(\d{1,2})\.(\d{2,4})\b/)
-  if (dm) {
-    let y = Number(dm[3]); if (y < 100) y += 2000
-    const mo = Number(dm[2]), d = Number(dm[1])
-    if (mo >= 1 && mo <= 12 && d >= 1 && d <= 31) r.date = `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`
+  // Datum: bevorzugt nach „Lieferdatum“, sonst erstes Datum (nicht „Haltbar“)
+  const toIso = (m: RegExpMatchArray) => {
+    let y = Number(m[3]); if (y < 100) y += 2000
+    const mo = Number(m[2]), d = Number(m[1])
+    return mo >= 1 && mo <= 12 && d >= 1 && d <= 31 ? `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}` : undefined
   }
+  const DATE = /\b(\d{1,2})\.(\d{1,2})\.(\d{2,4})\b/
+  const dm = after(/liefer\s*datum/i, DATE) ?? lines.filter((l) => !/haltbar/i.test(l)).map((l) => l.match(DATE)).find(Boolean) ?? null
+  if (dm) r.date = toIso(dm)
 
-  // Lieferscheinnummer
-  const nl = lines.find((l) => /(lieferschein|ls)[\s.-]*(nr|nummer|no)/i.test(l))
-  const nm = nl?.match(/\d[\d\-/]{3,}/)
+  // Lieferscheinnummer: Zahl nach „Lieferschein-Nr.“
+  const nm = after(/(lieferschein|ls)[\s.-]*(nr|nummer|no)\.?/i, /\b\d[\d\-/]{4,}\b/)
   if (nm) r.noteNumber = nm[0]
 
-  // Futtersorte: Zeile mit typischen Begriffen
-  const words = ['futter', 'mast', 'ferkel', 'sauen', 'mehl', 'pellet', 'korn', 'mineral', 'aufzucht', 'vormast', 'endmast', 'mischung']
-  r.feedType = lines.find((l) => l.length < 60 && words.some((w) => l.toLowerCase().includes(w)))
+  // Futtersorte: nach „Sorte/Artikel“ (Artikelnummer davor wird entfernt), sonst Zeile mit typischen Begriffen
+  const sm = after(/^(sorte\s*\/\s*artikel|sorte|artikel)/i, /^(?:\d{4,}\s+)?(?!brutto|netto|tara|bestell|menge|w[äa]gung)([A-Za-zÄÖÜäöü][\wÄÖÜäöüß.\- ]{2,40})$/i, 2)
+  if (sm) r.feedType = sm[1].trim()
+  else {
+    const words = ['futter', 'mast', 'ferkel', 'sauen', 'mehl', 'pellet', 'gran', 'korn', 'mineral', 'aufzucht', 'start', 'finish', 'lento', 'sprint']
+    r.feedType = lines.find((l) => l.length < 40 && words.some((w) => l.toLowerCase().includes(w)))
+  }
 
-  // Lieferant: erste Kopfzeile mit Buchstaben
-  r.supplier = lines.find((l) => l.length > 3 && /[a-zäöü]{3}/i.test(l))
+  // Silo-Nummer auf dem Lieferschein: eigenständiges „Silo 3“ (nicht Hinweise wie „Für Silo 2 max. …“)
+  const silo = lines.map((l) => l.match(/^silo\s*(?:nr\.?)?\s*(\d{1,2})$/i)).find(Boolean) ?? after(/^silo$/i, /^(\d{1,2})$/, 1)
+  if (silo) r.siloNo = Number(silo[1])
+
+  // Lieferant: erste Zeile mit Rechtsform (GmbH, KG, eG, AG), ohne Adressteil
+  const sup = lines.find((l) => /\b(GmbH|KG|eG|AG)\b/.test(l) && !/\d\s*(kg|t)\b/i.test(l) && !/^firma/i.test(l))
+  if (sup) r.supplier = sup.split(/\s[·•-]\s|,|\s{2,}/)[0].replace(/^(hausanschrift|amtsgericht)\s*/i, '').trim()
+  else r.supplier = lines.find((l) => l.length > 3 && /[a-zäöü]{3}/i.test(l))
   return r
 }
 

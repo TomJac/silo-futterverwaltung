@@ -92,8 +92,11 @@ function DeliveryForm({ ctx, onClose }: { ctx: Ctx; onClose: () => void }) {
       if (r.feedType) { setFeedType(r.feedType); found.push('Sorte') }
       if (r.noteNumber) { setNoteNumber(r.noteNumber); found.push('Nummer') }
       if (r.supplier && !supplier) { setSupplier(r.supplier); found.push('Lieferant') }
-      const match = r.feedType && data.silos.find((s) => s.feed_type && r.feedType!.toLowerCase().includes(s.feed_type.toLowerCase()))
-      if (match) setSiloId(match.id)
+      // Silo: zuerst über die Silo-Nr. auf dem Lieferschein, sonst über die Futtersorte
+      const byNo = r.siloNo != null ? data.silos.find((s) => s.note_silo_no === r.siloNo) : undefined
+      const byFeed = r.feedType ? data.silos.find((s) => s.feed_type && r.feedType!.toLowerCase().includes(s.feed_type.toLowerCase())) : undefined
+      const match = byNo ?? byFeed
+      if (match) { setSiloId(match.id); found.push('Silo') }
       setScanMsg(found.length ? `Erkannt: ${found.join(', ')}. Bitte prüfen.` : 'Nichts erkannt, bitte von Hand eintragen. Das Bild wird trotzdem gespeichert.')
     } catch {
       setScanMsg('Texterkennung nicht möglich (keine Internetverbindung?). Das Bild wird trotzdem gespeichert.')

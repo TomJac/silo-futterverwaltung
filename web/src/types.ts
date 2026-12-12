@@ -1,7 +1,17 @@
-export type Stable = 'alt' | 'neu'
+/** Alle Ställe, die gefüttert werden; die Tenne nimmt Restferkel auf. */
+export type Stable = 'alt' | 'neu' | 'tenne'
+export type BatchStable = 'alt' | 'neu'
 export const STABLES: { id: Stable; title: string }[] = [
   { id: 'alt', title: 'Alter Stall' },
   { id: 'neu', title: 'Neuer Stall' },
+  { id: 'tenne', title: 'Tenne' },
+]
+/** Ställe, die in Durchgängen belegt werden */
+export const BATCH_STABLES = STABLES.filter((s): s is { id: BatchStable; title: string } => s.id !== 'tenne')
+export const stableTitle = (id: string) => STABLES.find((s) => s.id === id)?.title ?? id
+export type SizeClass = 'gross' | 'mittel' | 'klein'
+export const SIZE_CLASSES: { id: SizeClass; title: string }[] = [
+  { id: 'gross', title: 'Groß' }, { id: 'mittel', title: 'Mittel' }, { id: 'klein', title: 'Klein' },
 ]
 
 export interface Silo {
@@ -12,6 +22,8 @@ export interface Silo {
   reorder_threshold_kg: number
   lead_time_days: number
   feed_type: string | null
+  /** Silo-Nummer auf dem Lieferschein */
+  note_silo_no?: number | null
 }
 
 export interface Delivery {
@@ -37,6 +49,7 @@ export interface Mix {
   additives: Additive[]
   feed_alt_kg: number
   feed_neu_kg: number
+  feed_tenne_kg?: number | null
   note: string | null
   /** Schritt aus dem Mischplan, z. B. "M3" */
   plan_step?: string | null
@@ -59,7 +72,7 @@ export interface StockCorrection {
 
 export interface Batch {
   id: string
-  stable: Stable
+  stable: BatchStable
   start_date: string // yyyy-mm-dd
   animal_count: number
   /** Einstallgewicht in kg pro Tier */
@@ -77,9 +90,14 @@ export interface AnimalEvent {
   id: string
   stable: Stable
   event_date: string // yyyy-mm-dd
-  kind: 'verkauf' | 'verlust'
+  kind: 'verkauf' | 'verlust' | 'umstallung'
   count: number
-  weight_kg: number | null // Gesamtgewicht beim Verkauf
+  /** Gesamtgewicht (Verkauf, Verlust, optional Umstallung) */
+  weight_kg: number | null
+  /** Ziel bei Umstallung */
+  to_stable?: Stable | null
+  /** Größenklasse bei Verlusten */
+  size_class?: SizeClass | null
   partner: string | null   // Abnehmer
   note: string | null      // z. B. Verlustursache
   created_by: string

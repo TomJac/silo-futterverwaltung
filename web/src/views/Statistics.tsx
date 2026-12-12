@@ -4,7 +4,7 @@ import type { Ctx } from '../App'
 import { dailyPerStable, kgText, stockAt } from '../domain'
 import { fmtDate } from './ui'
 
-const COLORS = { alt: '#a0672b', neu: '#2b7a8a' }
+const COLORS = { alt: '#a0672b', neu: '#2b7a8a', tenne: '#8a8f3a' }
 const SILO_COLORS = ['#2f5d3a', '#c48a1b', '#6a4c93']
 const DAY = 86_400_000
 
@@ -14,6 +14,7 @@ export default function Statistics({ ctx }: { ctx: Ctx }) {
   const daily = useMemo(() => dailyPerStable(data, days), [data, days])
   const sumAlt = daily.reduce((s, r) => s + r.alt, 0)
   const sumNeu = daily.reduce((s, r) => s + r.neu, 0)
+  const sumTenne = daily.reduce((s, r) => s + r.tenne, 0)
 
   // Bestandsverlauf (Vergangenheit) und Prognose bis leer (max. 60 Tage)
   const stockSeries = useMemo(() => {
@@ -45,6 +46,7 @@ export default function Statistics({ ctx }: { ctx: Ctx }) {
       <div className="grid">
         <section className="card kpi"><div className="muted">Alter Stall</div><div className="kpi-value">{kgText(sumAlt)}</div><div className="small">Ø {kgText(sumAlt / days)} pro Tag</div></section>
         <section className="card kpi"><div className="muted">Neuer Stall</div><div className="kpi-value">{kgText(sumNeu)}</div><div className="small">Ø {kgText(sumNeu / days)} pro Tag</div></section>
+        {sumTenne > 0 && <section className="card kpi"><div className="muted">Tenne</div><div className="kpi-value">{kgText(sumTenne)}</div><div className="small">Ø {kgText(sumTenne / days)} pro Tag</div></section>}
       </div>
       <section className="card">
         <h2>Fütterung pro Tag</h2>
@@ -57,7 +59,8 @@ export default function Statistics({ ctx }: { ctx: Ctx }) {
               <Tooltip formatter={(v) => kgText(Number(v))} />
               <Legend />
               <Bar dataKey="alt" name="Alter Stall" stackId="s" fill={COLORS.alt} />
-              <Bar dataKey="neu" name="Neuer Stall" stackId="s" fill={COLORS.neu} radius={[3, 3, 0, 0]} />
+              <Bar dataKey="neu" name="Neuer Stall" stackId="s" fill={COLORS.neu} />
+              {sumTenne > 0 && <Bar dataKey="tenne" name="Tenne" stackId="s" fill={COLORS.tenne} />}
             </BarChart>
           </ResponsiveContainer>
         </div>
