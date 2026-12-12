@@ -45,7 +45,6 @@ export function StableMap({ ctx, stable, title, alive, onAddNote, children, acti
         <h2 style={{ margin: 0 }}>{title}</h2>
         <button className="primary" onClick={() => onAddNote(stable, sel)}>+ Notiz{sel ? ` (${spotText({ compartment: sel.compartment, pen: sel.pen })})` : ''}</button>
       </div>
-      {children}
       {actions}
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Schema ${title}`}>
         {Array.from({ length: COMPARTMENTS }, (_, ci) => {
@@ -81,6 +80,7 @@ export function StableMap({ ctx, stable, title, alive, onAddNote, children, acti
         <text x={W / 2} y={H / 2} className="sm-aisle-t" transform={`rotate(-90 ${W / 2} ${H / 2})`} dominantBaseline="middle">Mittelgang</text>
       </svg>
       <p className="hint">{alive ? `Ca. ${Math.round(alive / (COMPARTMENTS * PENS))} Ferkel je Bucht (gleichmäßig verteilt). ` : ''}Abteil oder Bucht antippen: Notizen dazu anzeigen. Punkt = Notiz der letzten 14 Tage.</p>
+      {children}
       <h3>Notizen {sel ? `· ${spotText({ compartment: sel.compartment, pen: sel.pen })}` : ''} {sel && <button className="link small" onClick={() => setSel(null)}>alle zeigen</button>}</h3>
       {list.length === 0 ? <Empty>Keine Notizen{sel ? ' für diese Stelle' : ''}.</Empty> : (
         <ul className="list">
@@ -123,7 +123,6 @@ export function TenneNotes({ ctx, alive, onAddNote, children, actions }: { ctx: 
         <h2 style={{ margin: 0 }}>Tenne <span className="muted small">(Restferkel)</span></h2>
         <button className="primary" onClick={() => onAddNote('tenne', pen ? { compartment: 0, pen } : null)}>+ Notiz{pen ? ` (Bucht ${pen})` : ''}</button>
       </div>
-      {children}
       {actions}
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Schema Tenne" className="tenne-svg">
         {Array.from({ length: TENNE_PENS }, (_, i) => {
@@ -140,6 +139,7 @@ export function TenneNotes({ ctx, alive, onAddNote, children, actions }: { ctx: 
         })}
       </svg>
       <p className="hint">{alive ? `${alive} Restferkel, gleichmäßig verteilt. ` : 'Zurzeit leer. '}Bucht antippen: Notizen dazu anzeigen.</p>
+      {children}
       <h3>Notizen {pen ? `· Bucht ${pen}` : ''} {pen && <button className="link small" onClick={() => setPen(null)}>alle zeigen</button>}</h3>
       {list.length === 0 ? <Empty>Keine Notizen{pen ? ' für diese Bucht' : ''}.</Empty> : (
         <ul className="list">{list.map((j) => (
