@@ -4,6 +4,7 @@ import { BATCH_STABLES } from '../types'
 import { fmtDate } from './ui'
 import { MixRow, byNewest } from './Mixes'
 import { openTasks } from './Tasks'
+import Plant from './Plant'
 
 export default function Dashboard({ ctx }: { ctx: Ctx }) {
   const { data, windowDays } = ctx
@@ -18,6 +19,7 @@ export default function Dashboard({ ctx }: { ctx: Ctx }) {
           <button className="primary" onClick={() => ctx.go('mixes', 'new')}>+ Mischung</button>
         </div>
       </div>
+      <Plant ctx={ctx} />
       <div className="grid">
         {data.silos.map((s) => {
           const f = ctx.forecasts[s.id]
