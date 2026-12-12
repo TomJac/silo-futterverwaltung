@@ -6,6 +6,7 @@ import { BATCH_STABLES } from '../types'
 import { fmtDate } from './ui'
 import { MixRow, byNewest } from './Mixes'
 import { openTasks } from './Tasks'
+import Plant from './Plant'
 
 export default function Dashboard({ ctx }: { ctx: Ctx }) {
   const { data } = ctx
@@ -23,32 +24,7 @@ export default function Dashboard({ ctx }: { ctx: Ctx }) {
       </div>
       <RoundCard ctx={ctx} onStart={setRound} />
       {round && <RoundSheet ctx={ctx} kind={round} onClose={() => setRound(null)} />}
-      <section className="card feed-summary">
-        <div className="page-head small-head"><h2 style={{ margin: 0 }}>Futter</h2><button className="link" onClick={() => ctx.go('feed')}>Zur Anlage</button></div>
-        <ul className="list">
-          {data.silos.map((s) => {
-            const f = ctx.forecasts[s.id]
-            if (!f) return null
-            return (
-              <li key={s.id} className="row" onClick={() => ctx.go('feed')}>
-                <div><div className="row-title">{s.name} {f.needsOrderNow && <span className="badge warn">Bestellen</span>}</div>
-                  <div className="muted small">{kgText(f.stockKg)} von {kgText(s.capacity_kg)} · leer am {f.emptyDate ? fmtDate(f.emptyDate) : '–'} · bestellen bis {f.orderByDate ? (f.needsOrderNow ? 'jetzt' : fmtDate(f.orderByDate)) : '–'}</div></div>
-                <strong>{s.capacity_kg ? Math.round(Math.min(1, f.stockKg / s.capacity_kg) * 100) : 0} %</strong>
-              </li>
-            )
-          })}
-          {(['alt', 'neu'] as const).map((st) => {
-            const l = ctx.feedLevels[st]
-            return (
-              <li key={st} className="row" onClick={() => ctx.go('feed')}>
-                <div><div className="row-title">Fütterung {st === 'alt' ? 'Alter Stall' : 'Neuer Stall'}</div>
-                  <div className="muted small">ca. {kgText(l.kg)} · {kgText(l.perDayKg)}/Tag{l.emptyAt ? ` · leer ca. ${new Date(l.emptyAt).toLocaleString('de-DE', { weekday: 'short', hour: '2-digit', minute: '2-digit' })} Uhr` : ''}</div></div>
-                <strong>{Math.round(l.ratio * 100)} %</strong>
-              </li>
-            )
-          })}
-        </ul>
-      </section>
+      <Plant ctx={ctx} />
       {data.batches.length > 0 && (
         <div className="grid">
           {BATCH_STABLES.map((st) => {

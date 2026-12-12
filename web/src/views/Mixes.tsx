@@ -41,9 +41,6 @@ export default function Mixes({ ctx }: { ctx: Ctx }) {
     <>
       <div className="page-head small-head">
         <h2 style={{ margin: 0 }}>Mischprotokoll</h2>
-        <div className="actions">
-          <button onClick={() => exportCsv(mixes, siloName)} disabled={!mixes.length}>CSV-Export</button>
-        </div>
       </div>
       {pending.map((m) => (
         <div key={m.id} className="mixer-bar">
@@ -223,16 +220,3 @@ export function MixForm({ ctx, onClose }: { ctx: Ctx; onClose: () => void }) {
   )
 }
 
-function exportCsv(mixes: Mix[], siloName: (id: string) => string) {
-  const rows = [['Zeitpunkt', 'Plan', 'Entnahme', 'Gesamt kg', 'Alter Stall kg', 'Neuer Stall kg', 'Tenne kg', 'Zusatzstoffe', 'Erfasst von', 'Notiz']]
-  for (const m of mixes) {
-    rows.push([fmtDate(m.mixed_at, true), m.plan_step ?? '', m.components.map((c) => `${siloName(c.silo_id)} ${c.kg}`).join(' + '),
-      String(m.components.reduce((s, c) => s + c.kg, 0)), String(m.feed_alt_kg), String(m.feed_neu_kg), String(m.feed_tenne_kg ?? 0),
-      m.additives.map((a) => `${a.name} ${a.amount} ${a.unit}${a.batch ? ` Charge ${a.batch}` : ''}`).join('; '), m.created_by, m.note ?? ''])
-  }
-  const csv = '﻿' + rows.map((r) => r.map((c) => `"${c.replace(/"/g, '""')}"`).join(';')).join('\n')
-  const a = document.createElement('a')
-  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }))
-  a.download = `mischprotokoll-${new Date().toISOString().slice(0, 10)}.csv`
-  a.click()
-}
