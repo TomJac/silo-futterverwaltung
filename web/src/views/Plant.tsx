@@ -6,7 +6,7 @@ import { byNewest } from './Mixes'
 const tons = (kg: number) => kg >= 1000 ? `${(kg / 1000).toLocaleString('de-DE', { maximumFractionDigits: 1 })} t` : `${Math.round(kg)} kg`
 
 /** Schema der Siloanlage (wie im Futterraum, von links):
- *  Außensilo draußen → Trogschnecke über den Silos → Mischer mit Waage; Innensilo → Mischer;
+ *  Außensilo draußen → Trogschnecke über den Silos → Mischer mit Waage; Innensilo → direkt in den Mischer;
  *  Mischer → Steigschnecke → Fütterungssilos Alter Stall / Neuer Stall. */
 export default function Plant({ ctx }: { ctx: Ctx }) {
   const { data, forecasts } = ctx
@@ -92,8 +92,8 @@ export default function Plant({ ctx }: { ctx: Ctx }) {
           <text x="590" y="464" className="p-sub">letzte Mischung</text>
         </g>
 
-        {/* Innensilo → Steigschnecke → Trogschnecke */}
-        <path d="M812 345 L765 345 L690 76" className="p-pipe flow" markerEnd="url(#arr)" />
+        {/* Innensilo → Schnecke direkt in den Mischer */}
+        <path d="M812 345 L768 345 L672 150 L640 150" className="p-pipe flow" markerEnd="url(#arr)" />
         <path d="M905 30 L905 125" className="p-pipe" />
         <text x="912" y="28" className="p-sub" textAnchor="start">Befüllung</text>
         <g className="p-click" onClick={() => ctx.go('deliveries')}>
@@ -106,7 +106,7 @@ export default function Plant({ ctx }: { ctx: Ctx }) {
           <text x="830" y="464" className="p-sub">{tons(i.stock)}</text>
         </g>
       </svg>
-      <p className="hint">Antippen: Silo → Lieferungen, Mischer → neue Mischung. Gefüttert heute: Alter Stall {kgText(fedToday('feed_alt_kg'))}, Neuer Stall {kgText(fedToday('feed_neu_kg'))}{tenneToday ? `, Tenne ${kgText(tenneToday)}` : ''}.</p>
+      <p className="hint">Antippen: Silo → Lieferungen, Mischer → neue Mischung. Die Tenne wird per Mehlkarre aus dem Mischer versorgt. Gefüttert heute: Alter Stall {kgText(fedToday('feed_alt_kg'))}, Neuer Stall {kgText(fedToday('feed_neu_kg'))}{tenneToday ? `, Tenne ${kgText(tenneToday)}` : ''}.</p>
     </section>
   )
 }
