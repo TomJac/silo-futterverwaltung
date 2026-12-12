@@ -111,15 +111,30 @@ export function kgText(kg: number): string {
 // Die Kurve wird mit dem tatsächlich gefütterten Verbrauch abgeglichen (Korrekturfaktor).
 
 export type StableId = 'alt' | 'neu'
-export interface DBatch { stable: StableId; start_date: string; animal_count: number }
+export interface DBatch { stable: StableId; start_date: string; animal_count: number; start_weight_kg?: number | null }
 export interface GrowthSettings {
-  curve: number[]          // kg pro Tier und Tag, Index 0 = Woche 1
+  /** Tageskurve des Futterlieferanten: kg pro Tier und Tag, Index = Aufzuchttag */
+  daily?: number[]
+  /** Lebendmasse in kg je Aufzuchttag (nur zur Anzeige) */
+  weight?: number[]
+  /** Aufzuchttag der Kurve, der dem Einstalltag entspricht (z. B. 10 ≙ 7 kg) */
+  start_day?: number
+  curve: number[]          // Wochenwerte, nur ohne Tageskurve: kg pro Tier und Tag, Index 0 = Woche 1
   duration_days: number    // Haltungsdauer pro Durchgang
   cycle_days: number       // Abstand zwischen zwei Einstallungen
 }
-// Ferkelaufzucht ab ca. 7 kg, 7,5 Wochen Haltung (ca. 7 → 30 kg, Futterverwertung ~1:1,6),
-// danach 3 Tage Reinigung bis zur nächsten Einstallung im 8-Wochen-Rhythmus.
+// Futterkurve Ferkel des Futterlieferanten (Startgewicht 6 kg, 500 g/Tag, FuV 1,58), Aufzuchttag 0–49.
+// Die Ferkel kommen mit ca. 7 kg (≙ Aufzuchttag 10) und bleiben 7,5 Wochen (53 Tage);
+// über Tag 49 hinaus wird die Kurve mit ihrer letzten Steigung fortgeschrieben.
+// Danach 3 Tage Reinigung bis zur nächsten Einstallung im 8-Wochen-Rhythmus.
 export const DEFAULT_GROWTH: GrowthSettings = {
+  daily: [0.21, 0.21, 0.22, 0.22, 0.23, 0.23, 0.24, 0.25, 0.27, 0.28, 0.29, 0.31, 0.32, 0.34, 0.35, 0.38, 0.40, 0.43, 0.45, 0.48,
+    0.51, 0.55, 0.58, 0.62, 0.66, 0.69, 0.73, 0.77, 0.80, 0.85, 0.88, 0.93, 0.97, 1.02, 1.06, 1.10, 1.14, 1.19, 1.22, 1.27,
+    1.31, 1.34, 1.38, 1.43, 1.47, 1.51, 1.56, 1.60, 1.64, 1.69],
+  weight: [6.00, 6.08, 6.15, 6.23, 6.31, 6.40, 6.51, 6.62, 6.75, 6.89, 7.05, 7.24, 7.44, 7.67, 7.92, 8.19, 8.50, 8.82, 9.18, 9.56,
+    9.96, 10.39, 10.85, 11.33, 11.84, 12.37, 12.93, 13.51, 14.11, 14.74, 15.38, 16.05, 16.74, 17.44, 18.17, 18.91, 19.66, 20.44, 21.22, 22.02,
+    22.83, 23.65, 24.49, 25.33, 26.18, 27.03, 27.89, 28.76, 29.63, 30.51],
+  start_day: 10,
   curve: [0.2, 0.35, 0.5, 0.65, 0.8, 0.95, 1.1, 1.2],
   duration_days: 53,
   cycle_days: 56,
@@ -152,15 +167,53 @@ export function activeBatch(stable: StableId, batches: DBatch[], day: number, g:
     projected = true
   }
   const dayInBatch = Math.floor((startOfDay(day) - startOfDay(start)) / DAY)
-  if (dayInBatch >= g.duration_days) return { start, dayInBatch, animals: 0, projected, empty: true }
-  return { start, dayInBatch, animals: known.animal_count, projected, empty: false }
+  const startWeight = known.start_weight_kg ?? null
+  if (dayInBatch >= g.duration_days) return { start, dayInBatch, animals: 0, projected, empty: true, startWeight }
+  return { start, dayInBatch, animals: known.animal_count, projected, empty: false, startWeight }
+}
+
+/** Wert einer Tageskurve; jenseits des Endes mit der Steigung der letzten 5 Tage fortgeschrieben. */
+function fromDaily(arr: number[], i: number): number {
+  if (i < 0 || arr.length === 0) return 0
+  if (i < arr.length) return arr[i]
+  const n = arr.length - 1, k = Math.min(5, n)
+  const slope = k > 0 ? (arr[n] - arr[n - k]) / k : 0
+  return arr[n] + slope * (i - n)
+}
+
+/** Aufzuchttag der Kurve, an dem die Ferkel das Einstallgewicht haben (gebrochen, interpoliert). */
+export function curveDayForWeight(g: GrowthSettings, kg: number | null | undefined): number {
+  const w = g.weight
+  if (!w?.length || !kg) return g.start_day ?? 0
+  if (kg <= w[0]) return 0
+  for (let i = 1; i < w.length; i++) if (w[i] >= kg) return i - 1 + (kg - w[i - 1]) / (w[i] - w[i - 1])
+  const slope = (w[w.length - 1] - w[w.length - 6]) / 5
+  return w.length - 1 + (kg - w[w.length - 1]) / slope
+}
+
+const atFrac = (arr: number[], x: number) => {
+  const i = Math.floor(x), f = x - i
+  return fromDaily(arr, i) * (1 - f) + fromDaily(arr, i + 1) * f
+}
+
+/** Aufnahme pro Tier an Haltungstag `day` – aus der Tageskurve (ab dem Einstallgewicht), sonst aus den Wochenwerten. */
+export function intakeFor(g: GrowthSettings, day: number, startWeight?: number | null): number {
+  if (day < 0 || day >= g.duration_days) return 0
+  if (g.daily?.length) return atFrac(g.daily, curveDayForWeight(g, startWeight) + day)
+  return intakePerAnimal(g.curve, day, g.duration_days)
+}
+
+/** Geschätztes Gewicht pro Tier an Haltungstag `day`: laut Gewichtskurve ab Einstallgewicht. */
+export function weightFor(g: GrowthSettings, day: number, startWeight?: number | null): number | null {
+  if (g.weight?.length) return atFrac(g.weight, curveDayForWeight(g, startWeight) + day)
+  return startWeight ? startWeight + 0.5 * day : null
 }
 
 /** Erwarteter Tagesbedarf eines Stalls laut Kurve (ohne Korrekturfaktor). */
 export function expectedStableDemand(stable: StableId, batches: DBatch[], day: number, g: GrowthSettings): number {
   const b = activeBatch(stable, batches, day, g)
   if (!b || b.empty) return 0
-  return b.animals * intakePerAnimal(g.curve, b.dayInBatch, g.duration_days)
+  return b.animals * intakeFor(g, b.dayInBatch, b.startWeight)
 }
 
 /** Verhältnis Ist-Fütterung zu Kurve der letzten `days` Tage, auf 0,6–1,6 begrenzt. */

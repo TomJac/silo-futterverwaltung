@@ -1,5 +1,5 @@
 import type { FarmData } from '../types'
-import { DEFAULT_GROWTH, intakePerAnimal } from '../domain'
+import { DEFAULT_GROWTH, intakeFor } from '../domain'
 import { DEFAULT_MIX_PLAN } from '../mixplan'
 import { uid, type Api } from './api'
 
@@ -18,29 +18,30 @@ function seed(): FarmData {
   const deliveries = [
     { id: uid(), silo_id: a, delivered_at: day(22, 10), feed_type: 'Lento Finish', amount_kg: 26000, supplier: 'Raiffeisen', note_number: '4711-201', scan_path: null, created_by: 'Thomas' },
     { id: uid(), silo_id: b, delivered_at: day(22, 10), feed_type: 'Lento Start', amount_kg: 3400, supplier: 'Raiffeisen', note_number: '4711-202', scan_path: null, created_by: 'Thomas' },
-    { id: uid(), silo_id: b, delivered_at: day(9, 11), feed_type: 'Lento Start', amount_kg: 1800, supplier: 'Raiffeisen', note_number: '4711-260', scan_path: null, created_by: 'Thomas' },
+    { id: uid(), silo_id: a, delivered_at: day(8, 10), feed_type: 'Lento Finish', amount_kg: 25000, supplier: 'Raiffeisen', note_number: '4711-255', scan_path: null, created_by: 'Thomas' },
+    { id: uid(), silo_id: b, delivered_at: day(9, 11), feed_type: 'Lento Start', amount_kg: 2500, supplier: 'Raiffeisen', note_number: '4711-260', scan_path: null, created_by: 'Thomas' },
   ]
   const mixes = []
   for (let n = 21; n >= 0; n--) {
     // Ställe versetzt belegt: Alter Stall vor 23 Tagen, Neuer Stall vor 51 Tagen eingestallt
     const g = DEFAULT_GROWTH
     const jitter = 0.95 + ((n * 37) % 10) / 100
-    const alt = Math.round(840 * intakePerAnimal(g.curve, 23 - n, g.duration_days) * jitter)
-    const neu = Math.round(840 * intakePerAnimal(g.curve, 51 - n, g.duration_days) * jitter)
+    const alt = Math.round(840 * intakeFor(g, 23 - n, 7) * jitter)
+    const neu = Math.round(840 * intakeFor(g, 51 - n, 7.2) * jitter)
     const total = alt + neu
-    const kb = Math.round(total * 0.16)
+    const kb = Math.round(total * 0.1)
     const ka = total - kb
     mixes.push({
       id: uid(), mixed_at: day(n, 6), created_by: n % 3 ? 'Thomas' : 'Lukas', note: null,
       components: [{ silo_id: a, kg: ka }, { silo_id: b, kg: kb }],
-      additives: n % 7 === 0 ? [{ name: 'Mineralfutter', amount: 12, unit: 'kg', batch: 'M-0912' }] : [],
+      additives: n % 7 === 0 ? [{ name: 'OC12', amount: 3, unit: 'kg' }, { name: 'Vitamine', amount: 1.5, unit: 'kg' }] : [],
       feed_alt_kg: alt, feed_neu_kg: neu,
     })
   }
   const dateAgo = (n: number) => new Date(now - n * DAY).toISOString().slice(0, 10)
   const batches = [
-    { id: uid(), stable: 'alt' as const, start_date: dateAgo(23), animal_count: 840, note: null },
-    { id: uid(), stable: 'neu' as const, start_date: dateAgo(51), animal_count: 840, note: null },
+    { id: uid(), stable: 'alt' as const, start_date: dateAgo(23), animal_count: 840, start_weight_kg: 7, note: null },
+    { id: uid(), stable: 'neu' as const, start_date: dateAgo(51), animal_count: 840, start_weight_kg: 7.2, note: null },
   ]
   return { silos, deliveries, mixes, corrections: [], batches, growth: structuredClone(DEFAULT_GROWTH), mixPlan: structuredClone(DEFAULT_MIX_PLAN) }
 }

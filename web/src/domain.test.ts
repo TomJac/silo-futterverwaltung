@@ -82,3 +82,23 @@ describe('Wachstumsprognose', () => {
     expect(gf.series[10].demandKg).toBeGreaterThan(gf.series[1].demandKg)
   })
 })
+
+import { weightFor, intakeFor, curveDayForWeight } from './domain'
+describe('Tageskurve und Gewicht', () => {
+  const g = DEFAULT_GROWTH
+  it('startet beim Einstallgewicht', () => {
+    expect(curveDayForWeight(g, 7)).toBeCloseTo(9.7, 1)
+    expect(weightFor(g, 0, 7)).toBeCloseTo(7, 1)
+    expect(weightFor(g, 0, 6)).toBeCloseTo(6, 1)
+  })
+  it('liest Futteraufnahme und Gewicht aus der Kurve', () => {
+    expect(intakeFor(g, 0, 6)).toBeCloseTo(0.21)
+    expect(intakeFor(g, 49, 6)).toBeCloseTo(1.69)
+    expect(weightFor(g, 49, 6)).toBeCloseTo(30.51)
+  })
+  it('schreibt über das Kurvenende hinaus fort', () => {
+    const w = weightFor(g, 52, 7)!
+    expect(w).toBeGreaterThan(30.51)
+    expect(w).toBeLessThan(45)
+  })
+})

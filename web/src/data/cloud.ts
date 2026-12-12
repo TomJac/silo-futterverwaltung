@@ -51,7 +51,7 @@ export function createCloudApi(farmId: string, userName: string): Api {
         deliveries: deliveries.map((d) => num(d, ['amount_kg'])),
         mixes: mixes.map((m) => num(m, ['feed_alt_kg', 'feed_neu_kg'])),
         corrections: corrections.map((c) => num(c, ['measured_kg'])),
-        batches: batches.map((b) => num(b, ['animal_count'])),
+        batches: batches.map((b) => ({ ...num(b, ['animal_count']), start_weight_kg: b.start_weight_kg == null ? null : Number(b.start_weight_kg) })),
         growth: farm.data?.growth ?? structuredClone(DEFAULT_GROWTH),
         mixPlan: farm.data?.mix_plan ?? structuredClone(DEFAULT_MIX_PLAN),
       }

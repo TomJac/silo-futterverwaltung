@@ -62,10 +62,13 @@ export interface Batch {
   stable: Stable
   start_date: string // yyyy-mm-dd
   animal_count: number
+  /** Einstallgewicht in kg pro Tier */
+  start_weight_kg?: number | null
   note: string | null
 }
 
-export interface GrowthSettings { curve: number[]; duration_days: number; cycle_days: number }
+export type { GrowthSettings } from "./domain"
+import type { GrowthSettings } from "./domain"
 
 export interface FarmData {
   batches: Batch[]
