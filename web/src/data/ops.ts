@@ -1,0 +1,63 @@
+import type { FarmData } from '../types'
+import { DEFAULT_GROWTH } from '../domain'
+import { DEFAULT_MIX_PLAN } from '../mixplan'
+
+/**
+ * Alle Änderungen an den Betriebsdaten als reine Funktionen.
+ * Genutzt vom Demo-Modus (Browser-Speicher) und vom lokalen Server (Home Assistant / Docker),
+ * damit beide genau gleich rechnen.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Args = any[]
+const nowIso = () => new Date().toISOString()
+
+export function normalize(data: FarmData, uid: () => string): FarmData {
+  data.silos ??= []
+  data.deliveries ??= []
+  data.mixes ??= []
+  data.corrections ??= []
+  data.batches ??= []
+  data.growth ??= structuredClone(DEFAULT_GROWTH)
+  data.mixPlan ??= structuredClone(DEFAULT_MIX_PLAN)
+  data.events ??= []
+  data.journal ??= []
+  data.tasks ??= []
+  data.feedSilos ??= { alt: 4000, neu: 4000 }
+  data.people ??= ['Thomas']
+  data.lockMinutes ??= 30
+  if (!data.silos.length) {
+    data.silos = [
+      { id: uid(), name: 'Außensilo', sort_index: 1, capacity_kg: 30000, reorder_threshold_kg: 7500, lead_time_days: 2, feed_type: null, note_silo_no: 3 },
+      { id: uid(), name: 'Innensilo', sort_index: 2, capacity_kg: 3500, reorder_threshold_kg: 875, lead_time_days: 2, feed_type: null, note_silo_no: 2 },
+    ]
+  }
+  return data
+}
+
+export const OPS = {
+  updatePeople(d: FarmData, [p, m]: Args) { d.people = p; d.lockMinutes = m },
+  updateSilo(d: FarmData, [s]: Args) { d.silos = d.silos.map((x) => (x.id === s.id ? s : x)) },
+  addDelivery(d: FarmData, [x, scan_path]: Args, uid: () => string) { d.deliveries.push({ ...x, id: uid(), scan_path: scan_path ?? null, created_at: nowIso() }) },
+  deleteDelivery(d: FarmData, [id]: Args) { d.deliveries = d.deliveries.filter((x) => x.id !== id) },
+  addMix(d: FarmData, [m]: Args, uid: () => string) { d.mixes.push({ ...m, id: uid(), created_at: nowIso() }) },
+  conveyMix(d: FarmData, [id, f, at]: Args) { d.mixes = d.mixes.map((m) => (m.id === id ? { ...m, ...f, conveyed_at: at } : m)) },
+  updateFeedSilos(d: FarmData, [f]: Args) { d.feedSilos = f },
+  deleteMix(d: FarmData, [id]: Args) { d.mixes = d.mixes.filter((m) => m.id !== id) },
+  addCorrection(d: FarmData, [c]: Args, uid: () => string) { d.corrections.push({ ...c, id: uid() }) },
+  saveTask(d: FarmData, [t]: Args, uid: () => string) {
+    if (t.id) d.tasks = d.tasks.map((x) => (x.id === t.id ? { ...x, ...t } : x))
+    else d.tasks.push({ ...t, id: uid(), created_at: nowIso() })
+  },
+  deleteTask(d: FarmData, [id]: Args) { d.tasks = d.tasks.filter((x) => x.id !== id) },
+  addJournal(d: FarmData, [j]: Args, uid: () => string) { d.journal.push({ ...j, id: uid(), created_at: nowIso() }) },
+  deleteJournal(d: FarmData, [id]: Args) { d.journal = d.journal.filter((j) => j.id !== id) },
+  addEvent(d: FarmData, [e]: Args, uid: () => string) { d.events.push({ ...e, id: uid() }) },
+  deleteEvent(d: FarmData, [id]: Args) { d.events = d.events.filter((e) => e.id !== id) },
+  addBatch(d: FarmData, [b]: Args, uid: () => string) { d.batches.push({ ...b, id: uid() }) },
+  deleteBatch(d: FarmData, [id]: Args) { d.batches = d.batches.filter((b) => b.id !== id) },
+  updateGrowth(d: FarmData, [g]: Args) { d.growth = g },
+  updateMixPlan(d: FarmData, [p]: Args) { d.mixPlan = p },
+} satisfies Record<string, (d: FarmData, a: Args, uid: () => string) => void>
+
+export type OpName = keyof typeof OPS
+export const isOp = (s: string): s is OpName => Object.prototype.hasOwnProperty.call(OPS, s)

@@ -3,10 +3,25 @@ import type { Session } from '@supabase/supabase-js'
 import App from './App'
 import { cloudConfigured, createCloudApi, myFarm, supabase } from './data/cloud'
 import { createDemoApi } from './data/demo'
+import { createLocalApi, localServerAvailable } from './data/local'
 import type { Api } from './data/api'
 
 /** Entscheidet zwischen Demo-Modus und Cloud (Anmeldung → Betrieb wählen → App). */
 export default function Root() {
+  // Läuft die App auf dem eigenen Server im Betrieb (Docker / Home Assistant)? Dann ohne Konten und Cloud.
+  const [local, setLocal] = useState<boolean | undefined>(undefined)
+  useEffect(() => { localServerAvailable().then(setLocal) }, [])
+  if (local === undefined) return <Centered title="Silo"><p className="muted">Lädt …</p></Centered>
+  if (local) return <LocalRoot />
+  return <HostedRoot />
+}
+
+function LocalRoot() {
+  const api = useMemo(() => createLocalApi(localStorage.getItem('silo-current-user') ?? ''), [])
+  return <App api={api} />
+}
+
+function HostedRoot() {
   const [demo, setDemo] = useState(!cloudConfigured || localStorage.getItem('silo-force-demo') === '1')
   if (demo) return <DemoRoot onExit={cloudConfigured ? () => { localStorage.removeItem('silo-force-demo'); setDemo(false) } : undefined} />
   return <CloudRoot onDemo={() => { localStorage.setItem('silo-force-demo', '1'); setDemo(true) }} />

@@ -1,0 +1,7 @@
+**/node_modules
+**/dist
+web/.env
+web/.env.local
+.git
+ios-native-SiloApp
+supabase

@@ -1,0 +1,136 @@
+/**
+ * Lokaler Server für die Silo-App (Docker neben Home Assistant).
+ * - liefert die Web-App aus (web/dist)
+ * - speichert alle Daten als JSON-Datei in DATA_DIR (Standard /data), Lieferschein-Fotos in DATA_DIR/scans
+ * - meldet Änderungen per Server-Sent-Events an alle offenen Geräte
+ * - legt täglich eine Sicherung an (DATA_DIR/backups, die letzten 30 werden behalten)
+ * Keine Abhängigkeiten außer Node.js.
+ */
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
+import { randomUUID } from 'node:crypto'
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync, readdirSync, unlinkSync, createReadStream, statSync } from 'node:fs'
+import { join, extname, normalize as normPath } from 'node:path'
+import type { FarmData } from '../web/src/types'
+import { OPS, isOp, normalize } from '../web/src/data/ops'
+
+const PORT = Number(process.env.PORT ?? 8099)
+const DATA_DIR = process.env.DATA_DIR ?? '/data'
+const WEB_DIR = process.env.WEB_DIR ?? join(process.cwd(), 'web')
+const DATA_FILE = join(DATA_DIR, 'silo.json')
+const SCAN_DIR = join(DATA_DIR, 'scans')
+const BACKUP_DIR = join(DATA_DIR, 'backups')
+const MAX_BODY = 15 * 1024 * 1024
+
+for (const d of [DATA_DIR, SCAN_DIR, BACKUP_DIR]) mkdirSync(d, { recursive: true })
+
+let data: FarmData & { appliedOps?: string[] } = normalize(existsSync(DATA_FILE) ? JSON.parse(readFileSync(DATA_FILE, 'utf8')) : {}, randomUUID)
+function persist() {
+  const tmp = DATA_FILE + '.tmp'
+  writeFileSync(tmp, JSON.stringify(data))
+  renameSync(tmp, DATA_FILE) // atomar: nie eine halb geschriebene Datei
+}
+const applied = new Set<string>((data as FarmData & { appliedOps?: string[] }).appliedOps ?? [])
+persist()
+
+function backup() {
+  const day = new Date().toISOString().slice(0, 10)
+  const file = join(BACKUP_DIR, `silo-${day}.json`)
+  if (!existsSync(file)) writeFileSync(file, JSON.stringify(data))
+  const all = readdirSync(BACKUP_DIR).filter((f) => f.startsWith('silo-')).sort()
+  for (const f of all.slice(0, Math.max(0, all.length - 30))) unlinkSync(join(BACKUP_DIR, f))
+}
+backup()
+setInterval(backup, 60 * 60 * 1000)
+
+const clients = new Set<ServerResponse>()
+function broadcast() {
+  for (const c of clients) c.write(`event: change\ndata: ${Date.now()}\n\n`)
+}
+setInterval(() => { for (const c of clients) c.write(': ping\n\n') }, 25_000)
+
+const MIME: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json',
+  '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon',
+  '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.wasm': 'application/wasm', '.txt': 'text/plain',
+}
+
+function readBody(req: IncomingMessage): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    const parts: Buffer[] = []; let size = 0
+    req.on('data', (c: Buffer) => { size += c.length; if (size > MAX_BODY) { reject(new Error('zu groß')); req.destroy() } else parts.push(c) })
+    req.on('end', () => resolve(Buffer.concat(parts)))
+    req.on('error', reject)
+  })
+}
+const send = (res: ServerResponse, code: number, body: unknown, type = 'application/json') => {
+  res.writeHead(code, { 'content-type': type, 'cache-control': 'no-store' })
+  res.end(typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body))
+}
+
+function serveFile(res: ServerResponse, file: string, cache: boolean) {
+  const type = MIME[extname(file).toLowerCase()] ?? 'application/octet-stream'
+  res.writeHead(200, { 'content-type': type, 'cache-control': cache ? 'public, max-age=31536000, immutable' : 'no-cache', 'content-length': statSync(file).size })
+  createReadStream(file).pipe(res)
+}
+
+const server = createServer(async (req, res) => {
+  try {
+    // Pfad ohne Präfix: funktioniert auch hinter einem Reverse-Proxy mit Unterpfad
+    const path = decodeURIComponent(new URL(req.url ?? '/', 'http://x').pathname)
+    const api = path.lastIndexOf('/api/')
+    if (api >= 0) {
+      const route = path.slice(api + 5)
+      if (route === 'health') return send(res, 200, { app: 'silo', ok: true })
+      if (route === 'data' && req.method === 'GET') { const { appliedOps: _a, ...rest } = data; void _a; return send(res, 200, rest) }
+      if (route === 'events') {
+        res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive', 'x-accel-buffering': 'no' })
+        res.write(': ok\n\n'); clients.add(res)
+        req.on('close', () => clients.delete(res))
+        return
+      }
+      if (route === 'op' && req.method === 'POST') {
+        const { op, args, ids, opId } = JSON.parse((await readBody(req)).toString('utf8'))
+        if (typeof op !== 'string' || !isOp(op) || !Array.isArray(args)) return send(res, 400, { error: 'unbekannte Aktion' })
+        // Jede Aktion nur einmal übernehmen (Geräte reichen offline Erfasstes nach und wiederholen bei Abbruch)
+        if (opId && applied.has(opId)) return send(res, 200, { ok: true, duplicate: true })
+        const given: string[] = Array.isArray(ids) ? ids.filter((x: unknown) => typeof x === 'string') : []
+        OPS[op](data, args, () => given.shift() ?? randomUUID())
+        if (opId) { applied.add(opId); data.appliedOps = [...applied].slice(-2000) }
+        persist(); broadcast()
+        return send(res, 200, { ok: true })
+      }
+      if (route === 'scan' && req.method === 'POST') {
+        const buf = await readBody(req)
+        const ext = (req.headers['content-type'] ?? '').includes('png') ? '.png' : (req.headers['content-type'] ?? '').includes('webp') ? '.webp' : '.jpg'
+        const name = randomUUID() + ext
+        writeFileSync(join(SCAN_DIR, name), buf)
+        return send(res, 200, { path: name })
+      }
+      if (route.startsWith('scan/') && req.method === 'GET') {
+        const name = route.slice(5)
+        if (!/^[\w-]+\.(jpg|png|webp)$/.test(name) || !existsSync(join(SCAN_DIR, name))) return send(res, 404, { error: 'nicht gefunden' })
+        return serveFile(res, join(SCAN_DIR, name), true)
+      }
+      if (route === 'backup' && req.method === 'GET') {
+        res.writeHead(200, { 'content-type': 'application/json', 'content-disposition': `attachment; filename="silo-${new Date().toISOString().slice(0, 10)}.json"` })
+        return res.end(JSON.stringify(data))
+      }
+      return send(res, 404, { error: 'nicht gefunden' })
+    }
+    // Statische Dateien der App; unbekannte Pfade → index.html
+    const rel = normPath(path).replace(/^(\.\.[/\\])+/, '')
+    const assetIdx = rel.lastIndexOf('/assets/')
+    const candidates = [join(WEB_DIR, rel), assetIdx >= 0 ? join(WEB_DIR, rel.slice(assetIdx)) : '', join(WEB_DIR, '/' + rel.split('/').pop())]
+    for (const f of candidates) {
+      if (f && f.startsWith(WEB_DIR) && existsSync(f) && statSync(f).isFile()) return serveFile(res, f, f.includes('/assets/'))
+    }
+    return serveFile(res, join(WEB_DIR, 'index.html'), false)
+  } catch (e) {
+    console.error(e)
+    if (!res.headersSent) send(res, 500, { error: String((e as Error).message ?? e) })
+    else res.end()
+  }
+})
+
+server.listen(PORT, () => console.log(`Silo-App läuft auf Port ${PORT}, Daten in ${DATA_DIR}`))
+for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { persist(); process.exit(0) })

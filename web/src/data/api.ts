@@ -8,7 +8,7 @@ export interface Member { user_id: string; display_name: string; role: 'owner' |
 
 /** Gemeinsame Schnittstelle für Demo-Modus (Browser-Speicher) und Supabase. */
 export interface Api {
-  mode: 'demo' | 'cloud'
+  mode: 'demo' | 'cloud' | 'local'
   userName: string
   load(): Promise<FarmData>
   /** Ruft `cb` auf, wenn andere Geräte etwas geändert haben. Gibt eine Abmeldefunktion zurück. */
@@ -38,6 +38,15 @@ export interface Api {
   farmInfo?(): Promise<{ name: string; invite_code: string; members: Member[]; isOwner: boolean }>
   savePushSubscription?(sub: PushSubscriptionJSON): Promise<void>
   signOut?(): Promise<void>
+  /** Nur lokaler Server: offline? und wie viele Einträge warten auf Übertragung */
+  offlineInfo?(): { offline: boolean; pending: number }
 }
 
-export const uid = () => crypto.randomUUID()
+/** Eindeutige ID. crypto.randomUUID gibt es nur bei https/localhost; im Hof-Netz per http daher mit Ersatz. */
+export const uid = (): string => {
+  if (typeof crypto.randomUUID === 'function') return crypto.randomUUID()
+  const b = crypto.getRandomValues(new Uint8Array(16))
+  b[6] = (b[6] & 0x0f) | 0x40; b[8] = (b[8] & 0x3f) | 0x80
+  const h = [...b].map((x) => x.toString(16).padStart(2, '0')).join('')
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`
+}

@@ -35,7 +35,26 @@ Die Kurve ist **selbstlernend**: Aus allen vergangenen Stall-Tagen mit Fütterun
 
 Daraus ergeben sich Leer-Datum und „Bestellen bis“ (Meldebestand erreicht oder Leer-Datum minus Lieferzeit, das frühere). Ohne Durchgänge rechnet die App mit dem Durchschnitt der letzten Tage. Kurve, Haltungsdauer und Rhythmus sind unter **Einstellungen** änderbar.
 
-## Einrichtung
+## Lokal betreiben (eigener Server, z. B. neben Home Assistant)
+
+Ohne Cloud und ohne Konten: Die App und ihre Daten laufen in einem Docker-Container im Hof-Netz.
+
+```bash
+git clone https://github.com/TomJac/silo-futterverwaltung.git
+cd silo-futterverwaltung
+docker compose up -d --build
+```
+
+Danach auf jedem Gerät im WLAN `http://<IP-des-Servers>:8099` öffnen. Auf iPhone/iPad in Safari über Teilen → „Zum Home-Bildschirm“ als App ablegen. Benutzer werden unter Einstellungen → „Benutzer am Gerät“ angelegt.
+
+- **Daten:** `./silo-data/silo.json` (alle Einträge), `./silo-data/scans/` (Lieferschein-Fotos), `./silo-data/backups/` (eine Sicherung pro Tag, die letzten 30 bleiben). Unter Einstellungen → Konto lässt sich zusätzlich eine Sicherung herunterladen.
+- **Mehrere Geräte:** Änderungen erscheinen sofort auf allen offenen Geräten.
+- **Server aus oder WLAN weg:** Die App ist auf dem Gerät gespeichert und läuft mit dem zuletzt geladenen Stand weiter. Neue Einträge werden im Gerät gepuffert (Hinweis oben: „… Einträge warten auf Übertragung“) und automatisch nachgereicht, sobald der Server wieder erreichbar ist. Jeder Eintrag hat eine eigene Kennung, der Server übernimmt ihn genau einmal.
+- **Konflikte:** Fast alles sind neue Einträge (Mischung, Lieferung, Verlust, Notiz). Die kommen von allen Geräten vollständig an, nichts wird überschrieben. Nur bei Einstellungen (Silo, Futterkurve, Mischplan, Benutzer) gilt: Die zuletzt übertragene Änderung zählt. Fotos von Lieferscheinen werden nur online gespeichert; offline wird die Lieferung ohne Foto erfasst.
+- **Fernzugriff:** nur über VPN ins Hof-Netz (z. B. WireGuard oder Tailscale), den Port 8099 nicht ins Internet freigeben.
+- **Update:** `git pull && docker compose up -d --build`.
+
+## Einrichtung (Cloud mit Supabase)
 
 ### 1. Supabase (Datenbank, Anmeldung, Speicher)
 1. Kostenloses Projekt auf [supabase.com](https://supabase.com) anlegen (Region Frankfurt).

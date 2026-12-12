@@ -2,6 +2,7 @@ import type { FarmData } from '../types'
 import { DEFAULT_GROWTH, intakeFor } from '../domain'
 import { DEFAULT_MIX_PLAN } from '../mixplan'
 import { uid, type Api } from './api'
+import { OPS, normalize, type OpName } from './ops'
 
 const KEY = 'silo-demo-data-v12'
 const DAY = 86_400_000
@@ -81,51 +82,40 @@ function seed(): FarmData {
 }
 
 export function createDemoApi(userName: string): Api {
-  let data: FarmData = JSON.parse(localStorage.getItem(KEY) || 'null') ?? seed()
-  data.batches ??= []
-  data.growth ??= structuredClone(DEFAULT_GROWTH)
-  data.mixPlan ??= structuredClone(DEFAULT_MIX_PLAN)
-  data.events ??= []
-  data.journal ??= []
-  data.tasks ??= []
-  data.feedSilos ??= { alt: 4000, neu: 4000 }
-  data.people ??= ['Thomas', 'Lukas']
-  data.lockMinutes ??= 30
+  const data: FarmData = normalize(JSON.parse(localStorage.getItem(KEY) || 'null') ?? seed(), uid)
+  data.people = data.people.length ? data.people : ['Thomas', 'Lukas']
   const scans = new Map<string, string>()
   const save = () => localStorage.setItem(KEY, JSON.stringify(data))
   save()
+  const run = (op: OpName, ...a: unknown[]) => { OPS[op](data, a, uid); save() }
   return {
     mode: 'demo',
     userName,
     async load() { return structuredClone(data) },
-    async updatePeople(p, m) { data.people = p; data.lockMinutes = m; save() },
     subscribe() { return () => {} },
-    async updateSilo(s) { data.silos = data.silos.map((x) => (x.id === s.id ? s : x)); save() },
     async addDelivery(d, scan) {
       let scan_path: string | null = null
       if (scan) { scan_path = uid(); scans.set(scan_path, URL.createObjectURL(scan)) }
-      data.deliveries.push({ ...d, id: uid(), scan_path, created_at: new Date().toISOString() }); save()
+      run('addDelivery', d, scan_path)
     },
-    async deleteDelivery(id) { data.deliveries = data.deliveries.filter((d) => d.id !== id); save() },
-    async addMix(m) { data.mixes.push({ ...m, id: uid(), created_at: new Date().toISOString() }); save() },
-    async conveyMix(id, f, at) { data.mixes = data.mixes.map((m) => (m.id === id ? { ...m, ...f, conveyed_at: at } : m)); save() },
-    async updateFeedSilos(f) { data.feedSilos = f; save() },
-    async deleteMix(id) { data.mixes = data.mixes.filter((m) => m.id !== id); save() },
-    async addCorrection(c) { data.corrections.push({ ...c, id: uid() }); save() },
-    async saveTask(t) {
-      if (t.id) data.tasks = data.tasks.map((x) => (x.id === t.id ? { ...x, ...t } as typeof x : x))
-      else data.tasks.push({ ...t, id: uid(), created_at: new Date().toISOString() })
-      save()
-    },
-    async deleteTask(id) { data.tasks = data.tasks.filter((x) => x.id !== id); save() },
-    async addJournal(j) { data.journal.push({ ...j, id: uid(), created_at: new Date().toISOString() }); save() },
-    async deleteJournal(id) { data.journal = data.journal.filter((j) => j.id !== id); save() },
-    async addEvent(e) { data.events.push({ ...e, id: uid() }); save() },
-    async deleteEvent(id) { data.events = data.events.filter((e) => e.id !== id); save() },
-    async addBatch(b) { data.batches.push({ ...b, id: uid() }); save() },
-    async deleteBatch(id) { data.batches = data.batches.filter((b) => b.id !== id); save() },
-    async updateGrowth(g) { data.growth = g; save() },
-    async updateMixPlan(p) { data.mixPlan = p; save() },
+    async updatePeople(...a: unknown[]) { run('updatePeople', ...a) },
+    async updateSilo(...a: unknown[]) { run('updateSilo', ...a) },
+    async deleteDelivery(...a: unknown[]) { run('deleteDelivery', ...a) },
+    async addMix(...a: unknown[]) { run('addMix', ...a) },
+    async conveyMix(...a: unknown[]) { run('conveyMix', ...a) },
+    async updateFeedSilos(...a: unknown[]) { run('updateFeedSilos', ...a) },
+    async deleteMix(...a: unknown[]) { run('deleteMix', ...a) },
+    async addCorrection(...a: unknown[]) { run('addCorrection', ...a) },
+    async saveTask(...a: unknown[]) { run('saveTask', ...a) },
+    async deleteTask(...a: unknown[]) { run('deleteTask', ...a) },
+    async addJournal(...a: unknown[]) { run('addJournal', ...a) },
+    async deleteJournal(...a: unknown[]) { run('deleteJournal', ...a) },
+    async addEvent(...a: unknown[]) { run('addEvent', ...a) },
+    async deleteEvent(...a: unknown[]) { run('deleteEvent', ...a) },
+    async addBatch(...a: unknown[]) { run('addBatch', ...a) },
+    async deleteBatch(...a: unknown[]) { run('deleteBatch', ...a) },
+    async updateGrowth(...a: unknown[]) { run('updateGrowth', ...a) },
+    async updateMixPlan(...a: unknown[]) { run('updateMixPlan', ...a) },
     async scanUrl(path) { return scans.get(path) ?? null },
   }
 }

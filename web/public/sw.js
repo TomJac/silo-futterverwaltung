@@ -1,5 +1,5 @@
 // Service Worker: App-Shell offline verfügbar machen und Web-Push-Mitteilungen anzeigen.
-const CACHE = 'silo-v1'
+const CACHE = 'silo-v2'
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(['./', './index.html', './manifest.webmanifest', './icon.svg'])))
@@ -15,6 +15,8 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url)
   if (e.request.method !== 'GET' || url.origin !== self.location.origin) return
+  // Daten und Live-Meldungen des lokalen Servers nie zwischenspeichern (das macht die App selbst)
+  if (url.pathname.includes('/api/') && !url.pathname.endsWith('/api/health')) return
   e.respondWith(
     fetch(e.request)
       .then((res) => {

@@ -55,6 +55,7 @@ export default function Settings({ ctx }: { ctx: Ctx }) {
       <Fold title={<>Konto</>}>
         <p>Angemeldet als <strong>{api.userName}</strong>{api.mode === 'demo' ? ' (Demo)' : ''} <button className="link" onClick={ctx.switchUser}>Benutzer wechseln</button></p>
         {api.signOut && <button onClick={() => api.signOut!()}>Abmelden</button>}
+        {api.mode === 'local' && <p>Daten liegen auf dem Server im Betrieb. <a href="./api/backup" download>Sicherung herunterladen</a> (zusätzlich legt der Server jeden Tag selbst eine an).</p>}
         {api.mode === 'demo' && (
           <div className="actions">
             <ConfirmButton className="" label="Demo-Daten zurücksetzen" onConfirm={() => { resetDemo(); location.reload() }} />

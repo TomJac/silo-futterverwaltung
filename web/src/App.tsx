@@ -104,6 +104,7 @@ export default function App({ api, onLeaveDemo }: { api: Api; onLeaveDemo?: () =
       <main>
         <div className="userbar">{api.mode === 'demo' && <span className="demo-tag" title="Daten nur in diesem Browser">Demo</span>}<span className="who"><strong>{user}</strong></span><button onClick={lock}>Benutzer wechseln</button></div>
         {error && <div className="notice">Verbindungsproblem: {error}</div>}
+        {(() => { const o = api.offlineInfo?.(); return o && (o.offline || o.pending > 0) ? <div className="notice offline">{o.offline ? 'Server nicht erreichbar, Arbeit läuft auf diesem Gerät weiter.' : 'Übertrage …'}{o.pending ? ` ${o.pending} ${o.pending === 1 ? 'Eintrag wartet' : 'Einträge warten'} auf Übertragung.` : ''}</div> : null })()}
         {orderAlerts.length > 0 && tab !== 'settings' && (
           <div className="alert">
             <strong>Futter bestellen:</strong> {orderAlerts.map((a) => a.silo.name).join(', ')}
