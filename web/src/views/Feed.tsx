@@ -1,12 +1,13 @@
-import { useState } from 'react'
-import type { Ctx } from '../App'
+import { useEffect, useState } from 'react'
+import { isDeliveryAction, type Ctx } from '../App'
 import Plant from './Plant'
 import Mixes from './Mixes'
 import Deliveries from './Deliveries'
 
 /** Futter: Schema der Anlage, Mischprotokoll und Lieferungen auf einer Seite. */
 export default function Feed({ ctx }: { ctx: Ctx }) {
-  const [view, setView] = useState<'mixes' | 'deliveries'>(ctx.action === 'new-delivery' ? 'deliveries' : 'mixes')
+  const [view, setView] = useState<'mixes' | 'deliveries'>(isDeliveryAction(ctx.action) ? 'deliveries' : 'mixes')
+  useEffect(() => { if (isDeliveryAction(ctx.action)) setView('deliveries'); else if (ctx.action === 'new-mix') setView('mixes') }, [ctx.action])
   const go = (v: 'mixes' | 'deliveries', action: 'new-mix' | 'new-delivery') => { setView(v); ctx.go('feed', action) }
   return (
     <>

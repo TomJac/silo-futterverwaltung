@@ -61,7 +61,7 @@ export default function Plant({ ctx }: { ctx: Ctx }) {
 
         {/* Außensilo → Steigförderer → Trogschnecke */}
         <path d="M82 66 L82 38 L205 38 L205 50" className="p-pipe flow" markerEnd="url(#arr)" />
-        <g className="p-click" onClick={() => ctx.go('feed', 'new-delivery')}>
+        <g className="p-click" onClick={() => ctx.go('feed', outer ? `new-delivery:${outer.id}` : 'new-delivery')}>
           <path className="p-body" d={cylPath(35, 70, 94, 240, 50)} />
           {fill(cylPath(35, 70, 94, 240, 50), 62, 370, 35, 94, o.ratio, 'clip-out', o.warn)}
           <path className="p-outline" d={cylPath(35, 70, 94, 240, 50)} />
@@ -106,7 +106,7 @@ export default function Plant({ ctx }: { ctx: Ctx }) {
         <path d="M812 345 L768 345 L672 150 L640 150" className="p-pipe flow" markerEnd="url(#arr)" />
         <path d="M905 30 L905 125" className="p-pipe" />
         <text x="912" y="28" className="p-sub" textAnchor="start">Befüllung</text>
-        <g className="p-click" onClick={() => ctx.go('feed', 'new-delivery')}>
+        <g className="p-click" onClick={() => ctx.go('feed', inner ? `new-delivery:${inner.id}` : 'new-delivery')}>
           <path className="p-body" d={shapePath(740, 125, 180, 160)} />
           {fill(shapePath(740, 125, 180, 160), 125, 330, 740, 180, i.ratio, 'clip-in', i.warn)}
           <path className="p-outline" d={shapePath(740, 125, 180, 160)} />
@@ -133,6 +133,7 @@ export default function Plant({ ctx }: { ctx: Ctx }) {
                 <dt>Leer am</dt><dd className="big">{f.emptyDate ? <>{fmtDate(f.emptyDate)} <span className="muted">({Math.floor(f.daysLeft!)} Tage)</span></> : '–'}</dd>
                 <dt>Bestellen bis</dt><dd className={f.needsOrderNow ? 'warn-text' : ''}>{f.orderByDate ? (f.needsOrderNow ? 'jetzt' : fmtDate(f.orderByDate)) : '–'}</dd>
               </dl>
+              <button className="wide silo-delivery" onClick={() => ctx.go('feed', `new-delivery:${s.id}`)}>+ Lieferung {s.name}</button>
             </div>
           )
         })}

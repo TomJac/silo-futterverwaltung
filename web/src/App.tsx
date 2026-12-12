@@ -21,7 +21,8 @@ const TABS: { id: Tab; title: string; icon: string; short?: string }[] = [
   { id: 'settings', title: 'Einstellungen', icon: '⚙', short: 'Optionen' },
 ]
 
-export type Action = 'new-mix' | 'new-delivery'
+export type Action = 'new-mix' | 'new-delivery' | `new-delivery:${string}`
+export const isDeliveryAction = (a: Action | null): a is Action => !!a && a.startsWith('new-delivery')
 
 export interface Ctx {
   api: Api

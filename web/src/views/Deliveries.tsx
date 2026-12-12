@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { Ctx } from '../App'
+import { isDeliveryAction, type Ctx } from '../App'
 import type { Delivery } from '../types'
 import { kgText } from '../domain'
 import { compressImage, recognize } from '../ocr'
@@ -7,10 +7,11 @@ import { ConfirmButton, Empty, NumberField, Sheet, fmtDate } from './ui'
 
 export default function Deliveries({ ctx }: { ctx: Ctx }) {
   const { data, api, reload } = ctx
-  const [showNew, setShowNew] = useState(ctx.action === 'new-delivery')
+  const [showNew, setShowNew] = useState(false)
+  const [preset, setPreset] = useState<string | null>(null)
   const [detail, setDetail] = useState<Delivery | null>(null)
   const [scanUrl, setScanUrl] = useState<string | null>(null)
-  useEffect(() => { if (ctx.action === 'new-delivery') { setShowNew(true); ctx.clearAction() } }, [ctx])
+  useEffect(() => { if (isDeliveryAction(ctx.action)) { setPreset(ctx.action.split(':')[1] ?? null); setShowNew(true); ctx.clearAction() } }, [ctx])
   useEffect(() => {
     setScanUrl(null)
     if (detail?.scan_path) api.scanUrl(detail.scan_path).then(setScanUrl)
@@ -42,7 +43,7 @@ export default function Deliveries({ ctx }: { ctx: Ctx }) {
           </ul>
         )}
       </section>
-      {showNew && <DeliveryForm ctx={ctx} onClose={() => setShowNew(false)} />}
+      {showNew && <DeliveryForm ctx={ctx} silo={preset} onClose={() => setShowNew(false)} />}
       {detail && (
         <Sheet title="Lieferung" onClose={() => setDetail(null)} footer={
           <ConfirmButton label="Lieferung löschen" onConfirm={async () => { await api.deleteDelivery(detail.id); setDetail(null); reload() }} />
@@ -63,11 +64,12 @@ export default function Deliveries({ ctx }: { ctx: Ctx }) {
   )
 }
 
-function DeliveryForm({ ctx, onClose }: { ctx: Ctx; onClose: () => void }) {
+function DeliveryForm({ ctx, silo, onClose }: { ctx: Ctx; silo?: string | null; onClose: () => void }) {
   const { data, api, reload } = ctx
   const fileRef = useRef<HTMLInputElement>(null)
-  const [siloId, setSiloId] = useState(data.silos[0]?.id ?? '')
-  const [feedType, setFeedType] = useState(data.silos[0]?.feed_type ?? '')
+  const start = data.silos.find((s) => s.id === silo) ?? data.silos[0]
+  const [siloId, setSiloId] = useState(start?.id ?? '')
+  const [feedType, setFeedType] = useState(start?.feed_type ?? '')
   const [amount, setAmount] = useState<number | null>(null)
   const [date, setDate] = useState(new Date().toISOString().slice(0, 10))
   const [supplier, setSupplier] = useState('')

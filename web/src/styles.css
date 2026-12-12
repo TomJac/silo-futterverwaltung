@@ -266,3 +266,4 @@ button.big { min-height: 56px; font-size: 1.1rem; }
   .round-slot.due, .round-stable.bad, .round-fs.low { background: #3a2b1a; }
 }
 .round-title { display: flex; justify-content: space-between; align-items: center; gap: .5rem; }
+.silo-delivery { margin-top: .6rem; min-height: 44px; }
