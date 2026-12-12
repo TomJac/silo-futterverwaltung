@@ -54,24 +54,19 @@ export function Withdrawals({ ctx, silos }: { ctx: Ctx; silos: Silo[] }) {
 }
 
 /** Protokoll: jede Entnahme aus Außen- oder Innensilo (aus den Mischungen), neueste zuerst */
-export function WithdrawalLog({ ctx }: { ctx: Ctx }) {
+export function WithdrawalLog({ ctx, siloId }: { ctx: Ctx; siloId: string }) {
   const { data } = ctx
-  const [silo, setSilo] = useState<string | 'alle'>('alle')
   const [all, setAll] = useState(false)
   const name = (id: string) => data.silos.find((s) => s.id === id)?.name ?? '?'
   const rows = data.mixes
     .flatMap((m) => m.components.filter((c) => c.kg > 0).map((c) => ({ key: m.id + c.silo_id, at: m.mixed_at, silo: c.silo_id, kg: c.kg, by: m.created_by, step: m.plan_step })))
-    .filter((r) => silo === 'alle' || r.silo === silo)
+    .filter((r) => r.silo === siloId)
     .sort((a, b) => b.at.localeCompare(a.at))
   const shown = all ? rows : rows.slice(0, 10)
   return (
     <>
       <div className="page-head small-head">
-        <h2 style={{ margin: 0 }}>Entnahmeprotokoll</h2>
-        <div className="segmented">
-          <button className={silo === 'alle' ? 'active' : ''} onClick={() => setSilo('alle')}>Alle</button>
-          {data.silos.map((s) => <button key={s.id} className={silo === s.id ? 'active' : ''} onClick={() => setSilo(s.id)}>{s.name}</button>)}
-        </div>
+        <h2 style={{ margin: 0 }}>Entnahmen {name(siloId)}</h2>
       </div>
       <section className="card">
         {rows.length === 0 ? <Empty>Noch keine Entnahmen.</Empty> : (<>
@@ -79,8 +74,8 @@ export function WithdrawalLog({ ctx }: { ctx: Ctx }) {
             {shown.map((r) => (
               <li key={r.key} className="row">
                 <div>
-                  <div className="row-title">{name(r.silo)}</div>
-                  <div className="muted small">{fmtDate(r.at, true)}{r.step ? ` · ${r.step}` : ''} · {r.by}</div>
+                  <div className="row-title">{fmtDate(r.at, true)}</div>
+                  <div className="muted small">{r.step ? `${r.step} · ` : ''}{r.by}</div>
                 </div>
                 <strong>{kgText(r.kg)}</strong>
               </li>
