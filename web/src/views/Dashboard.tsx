@@ -2,11 +2,11 @@ import type { Ctx } from '../App'
 import { activeBatch, kgText } from '../domain'
 import { STABLES } from '../types'
 import { fmtDate } from './ui'
-import { MixRow } from './Mixes'
+import { MixRow, byNewest } from './Mixes'
 
 export default function Dashboard({ ctx }: { ctx: Ctx }) {
   const { data, windowDays } = ctx
-  const recent = [...data.mixes].sort((a, b) => b.mixed_at.localeCompare(a.mixed_at)).slice(0, 5)
+  const recent = [...data.mixes].sort(byNewest).slice(0, 5)
   const siloName = (id: string) => data.silos.find((s) => s.id === id)?.name ?? '?'
   return (
     <>

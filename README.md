@@ -5,6 +5,7 @@ Web-App für iPhone, iPad und PC zur Verwaltung von zwei Futtersilos (Außensilo
 ## Funktionen
 
 - **Übersicht:** Füllstand je Silo, Bedarf pro Tag, voraussichtliches Leer-Datum, „Bestellen bis“, Hinweis bei Bestellbedarf, aktueller Durchgang je Stall
+- **Mischplan:** Vorlagen M1–M14 aus dem Futterplan Ferkel (Lento Start/Finish, OC12, Vitamine). Die App schlägt je Stall den nächsten Schritt des laufenden Durchgangs vor; der Plan ist unter Einstellungen änderbar.
 - **Mischungen:** Entnahme laut Mischerwaage aus einem oder beiden Silos, optionale Zusatzstoffe (Menge, Einheit, Charge), Aufteilung auf Alten und Neuen Stall, Protokoll mit Zeitpunkt und Benutzer, CSV-Export
 - **Lieferungen:** Silo, Futtersorte, Menge, Lieferdatum. Optional den Lieferschein fotografieren, die Texterkennung trägt Menge (Netto), Datum, Sorte, Nummer und Lieferant vor. Das Foto wird gespeichert.
 - **Statistik:** Fütterung pro Stall und Tag (7/14/30/90 Tage), Bestandsverlauf mit Prognose
@@ -27,7 +28,7 @@ Daraus ergeben sich Leer-Datum und „Bestellen bis“ (Meldebestand erreicht od
 
 ### 1. Supabase (Datenbank, Anmeldung, Speicher)
 1. Kostenloses Projekt auf [supabase.com](https://supabase.com) anlegen (Region Frankfurt).
-2. Im SQL-Editor nacheinander `supabase/migrations/001_schema.sql` und `003_growth.sql` ausführen.
+2. Im SQL-Editor nacheinander `supabase/migrations/001_schema.sql`, `003_growth.sql` und `004_mix_plan.sql` ausführen.
 3. Unter *Project Settings → API* die *Project URL* und den *anon key* notieren.
 
 ### 2. Web-App veröffentlichen (z. B. Vercel)

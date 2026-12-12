@@ -5,7 +5,8 @@ import type { Member } from '../data/api'
 import { activeBatch, DEFAULT_GROWTH, intakePerAnimal, kgText, stockAt } from '../domain'
 import { resetDemo } from '../data/demo'
 import { enableNotifications, isStandalone } from '../reminders'
-import { ConfirmButton, NumberField, fmtDate } from './ui'
+import { ConfirmButton, NumberField, fmtDate, parseNum } from './ui'
+import { DEFAULT_MIX_PLAN, siloForFeed, stepTotal } from '../mixplan'
 
 export default function Settings({ ctx }: { ctx: Ctx }) {
   const { api, data, windowDays, setWindowDays } = ctx
@@ -35,6 +36,7 @@ export default function Settings({ ctx }: { ctx: Ctx }) {
 
       <BatchSettings ctx={ctx} />
       <GrowthCurve ctx={ctx} />
+      <MixPlanEditor ctx={ctx} />
 
       {data.silos.map((s) => <SiloSettings key={s.id} silo={s} ctx={ctx} />)}
 
@@ -165,6 +167,46 @@ function GrowthCurve({ ctx }: { ctx: Ctx }) {
       <div className="actions">
         <button className="primary" disabled={!dirty} onClick={async () => { await api.updateGrowth({ ...g, curve }); await reload(); setSaved(true); setTimeout(() => setSaved(false), 2000) }}>{saved ? 'Gespeichert ✓' : 'Speichern'}</button>
         <button onClick={() => setG(structuredClone(DEFAULT_GROWTH))}>Standardwerte</button>
+      </div>
+    </section>
+  )
+}
+
+function MixPlanEditor({ ctx }: { ctx: Ctx }) {
+  const { api, data, reload } = ctx
+  const [plan, setPlan] = useState(data.mixPlan)
+  const [saved, setSaved] = useState(false)
+  useEffect(() => setPlan(data.mixPlan), [data.mixPlan])
+  const dirty = JSON.stringify(plan) !== JSON.stringify(data.mixPlan)
+  const cols = [...plan.feeds.map((n) => ({ n, kind: 'feeds' as const })), ...plan.additives.map((n) => ({ n, kind: 'additives' as const }))]
+  const set = (i: number, kind: 'feeds' | 'additives', name: string, v: number) =>
+    setPlan({ ...plan, steps: plan.steps.map((st, j) => (j === i ? { ...st, [kind]: { ...st[kind], [name]: v } } : st)) })
+  return (
+    <section className="card">
+      <h2>Mischplan (Vorlagen)</h2>
+      <p className="hint">Die ersten Mischungen jedes Durchgangs. Beim Erfassen einer Mischung schlägt die App den nächsten Schritt für den gewählten Stall vor. {plan.feeds.map((f) => `${f} kommt aus: ${siloForFeed(f, data.silos)?.name ?? '?'}`).join(' · ')} (über „Aktuelle Futtersorte“ beim Silo änderbar).</p>
+      <div className="scroll">
+        <table className="plan-table">
+          <thead><tr><th>Nr.</th>{cols.map((c) => <th key={c.n}>{c.n} [kg]</th>)}<th>Gesamt</th></tr></thead>
+          <tbody>
+            {plan.steps.map((st, i) => (
+              <tr key={st.no}>
+                <td>{st.no}</td>
+                {cols.map((c) => (
+                  <td key={c.n}><input key={String(st[c.kind][c.n])} inputMode="decimal" aria-label={`${st.no} ${c.n}`} defaultValue={String(st[c.kind][c.n] ?? 0).replace('.', ',')}
+                    onBlur={(e) => set(i, c.kind, c.n, parseNum(e.target.value) ?? 0)} /></td>
+                ))}
+                <td>{stepTotal(st)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div className="actions">
+        <button onClick={() => setPlan({ ...plan, steps: [...plan.steps, { no: `M${plan.steps.length + 1}`, feeds: Object.fromEntries(plan.feeds.map((f) => [f, 0])), additives: Object.fromEntries(plan.additives.map((a) => [a, 0])) }] })}>+ Schritt</button>
+        {plan.steps.length > 1 && <button onClick={() => setPlan({ ...plan, steps: plan.steps.slice(0, -1) })}>Letzten Schritt entfernen</button>}
+        <button className="primary" disabled={!dirty} onClick={async () => { await api.updateMixPlan(plan); await reload(); setSaved(true); setTimeout(() => setSaved(false), 2000) }}>{saved ? 'Gespeichert ✓' : 'Speichern'}</button>
+        <ConfirmButton className="" label="Plan aus Datei wiederherstellen" onConfirm={() => setPlan(structuredClone(DEFAULT_MIX_PLAN))} />
       </div>
     </section>
   )

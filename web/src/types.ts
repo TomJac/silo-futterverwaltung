@@ -38,9 +38,15 @@ export interface Mix {
   feed_alt_kg: number
   feed_neu_kg: number
   note: string | null
+  /** Schritt aus dem Mischplan, z. B. "M3" */
+  plan_step?: string | null
   created_by: string
   created_at?: string
 }
+
+/** Mischplan je Durchgang: Schritt M1, M2 … mit kg je Futtersorte und Zusatzstoff */
+export interface MixPlanStep { no: string; feeds: Record<string, number>; additives: Record<string, number> }
+export interface MixPlan { feeds: string[]; additives: string[]; steps: MixPlanStep[] }
 
 export interface StockCorrection {
   id: string
@@ -64,6 +70,7 @@ export interface GrowthSettings { curve: number[]; duration_days: number; cycle_
 export interface FarmData {
   batches: Batch[]
   growth: GrowthSettings
+  mixPlan: MixPlan
   silos: Silo[]
   deliveries: Delivery[]
   mixes: Mix[]

@@ -1,5 +1,6 @@
 import type { FarmData } from '../types'
 import { DEFAULT_GROWTH, intakePerAnimal } from '../domain'
+import { DEFAULT_MIX_PLAN } from '../mixplan'
 import { uid, type Api } from './api'
 
 const KEY = 'silo-demo-data'
@@ -10,14 +11,14 @@ function seed(): FarmData {
   const a = uid(), b = uid()
   const now = Date.now()
   const silos = [
-    { id: a, name: 'Außensilo', sort_index: 1, capacity_kg: 30000, reorder_threshold_kg: 7500, lead_time_days: 2, feed_type: 'Mastfutter MK 2' },
-    { id: b, name: 'Innensilo', sort_index: 2, capacity_kg: 3500, reorder_threshold_kg: 875, lead_time_days: 2, feed_type: 'Vormastfutter' },
+    { id: a, name: 'Außensilo', sort_index: 1, capacity_kg: 30000, reorder_threshold_kg: 7500, lead_time_days: 2, feed_type: 'Lento Finish' },
+    { id: b, name: 'Innensilo', sort_index: 2, capacity_kg: 3500, reorder_threshold_kg: 875, lead_time_days: 2, feed_type: 'Lento Start' },
   ]
   const day = (n: number, h = 7) => { const d = new Date(now - n * DAY); d.setHours(h, 0, 0, 0); return d.toISOString() }
   const deliveries = [
-    { id: uid(), silo_id: a, delivered_at: day(22, 10), feed_type: 'Mastfutter MK 2', amount_kg: 26000, supplier: 'Raiffeisen', note_number: '4711-201', scan_path: null, created_by: 'Thomas' },
-    { id: uid(), silo_id: b, delivered_at: day(22, 10), feed_type: 'Vormastfutter', amount_kg: 3400, supplier: 'Raiffeisen', note_number: '4711-202', scan_path: null, created_by: 'Thomas' },
-    { id: uid(), silo_id: b, delivered_at: day(9, 11), feed_type: 'Vormastfutter', amount_kg: 1800, supplier: 'Raiffeisen', note_number: '4711-260', scan_path: null, created_by: 'Thomas' },
+    { id: uid(), silo_id: a, delivered_at: day(22, 10), feed_type: 'Lento Finish', amount_kg: 26000, supplier: 'Raiffeisen', note_number: '4711-201', scan_path: null, created_by: 'Thomas' },
+    { id: uid(), silo_id: b, delivered_at: day(22, 10), feed_type: 'Lento Start', amount_kg: 3400, supplier: 'Raiffeisen', note_number: '4711-202', scan_path: null, created_by: 'Thomas' },
+    { id: uid(), silo_id: b, delivered_at: day(9, 11), feed_type: 'Lento Start', amount_kg: 1800, supplier: 'Raiffeisen', note_number: '4711-260', scan_path: null, created_by: 'Thomas' },
   ]
   const mixes = []
   for (let n = 21; n >= 0; n--) {
@@ -41,13 +42,14 @@ function seed(): FarmData {
     { id: uid(), stable: 'alt' as const, start_date: dateAgo(23), animal_count: 840, note: null },
     { id: uid(), stable: 'neu' as const, start_date: dateAgo(51), animal_count: 840, note: null },
   ]
-  return { silos, deliveries, mixes, corrections: [], batches, growth: structuredClone(DEFAULT_GROWTH) }
+  return { silos, deliveries, mixes, corrections: [], batches, growth: structuredClone(DEFAULT_GROWTH), mixPlan: structuredClone(DEFAULT_MIX_PLAN) }
 }
 
 export function createDemoApi(userName: string): Api {
   let data: FarmData = JSON.parse(localStorage.getItem(KEY) || 'null') ?? seed()
   data.batches ??= []
   data.growth ??= structuredClone(DEFAULT_GROWTH)
+  data.mixPlan ??= structuredClone(DEFAULT_MIX_PLAN)
   const scans = new Map<string, string>()
   const save = () => localStorage.setItem(KEY, JSON.stringify(data))
   save()
@@ -69,6 +71,7 @@ export function createDemoApi(userName: string): Api {
     async addBatch(b) { data.batches.push({ ...b, id: uid() }); save() },
     async deleteBatch(id) { data.batches = data.batches.filter((b) => b.id !== id); save() },
     async updateGrowth(g) { data.growth = g; save() },
+    async updateMixPlan(p) { data.mixPlan = p; save() },
     async scanUrl(path) { return scans.get(path) ?? null },
   }
 }

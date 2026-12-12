@@ -127,3 +127,11 @@ dd.big { font-weight: 700; font-size: 1.05rem; }
 .silo-input { border-bottom: 1px solid var(--line); padding-bottom: .4rem; margin-bottom: .2rem; }
 button.chip { min-height: 40px; padding: .4rem .85rem; border-radius: 999px; font-size: .95rem; }
 button.chip.active { background: var(--green); border-color: var(--green); color: #fff; }
+.badge.plan { background: var(--green-2); color: var(--green); margin-left: .5rem; font-size: .75rem; padding: .1rem .5rem; }
+button.chip.next { border: 2px solid var(--green); font-weight: 700; }
+.plan-steps button.chip { min-width: 52px; }
+.plan-table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+.plan-table th, .plan-table td { padding: .25rem .3rem; text-align: right; border-bottom: 1px solid var(--line); }
+.plan-table th:first-child, .plan-table td:first-child { text-align: left; }
+.plan-table input { width: 72px; min-height: 36px; padding: .3rem .4rem; text-align: right; font-size: 16px; }
+.scroll { overflow-x: auto; }

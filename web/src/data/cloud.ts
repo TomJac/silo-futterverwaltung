@@ -2,6 +2,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import type { FarmData } from '../types'
 import { uid, type Api, type Member } from './api'
 import { DEFAULT_GROWTH } from '../domain'
+import { DEFAULT_MIX_PLAN } from '../mixplan'
 
 const url = import.meta.env.VITE_SUPABASE_URL as string | undefined
 const key = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined
@@ -43,7 +44,7 @@ export function createCloudApi(farmId: string, userName: string): Api {
         fetchAll<any>(() => db.from('mixes').select('*').eq('farm_id', farmId).order('mixed_at')),
         fetchAll<any>(() => db.from('stock_corrections').select('*').eq('farm_id', farmId).order('measured_at')),
         fetchAll<any>(() => db.from('batches').select('*').eq('farm_id', farmId).order('start_date')),
-        db.from('farms').select('growth').eq('id', farmId).single(),
+        db.from('farms').select('growth, mix_plan').eq('id', farmId).single(),
       ])
       return {
         silos: silos.map((s) => num(s, ['capacity_kg', 'reorder_threshold_kg', 'lead_time_days', 'sort_index'])),
@@ -52,6 +53,7 @@ export function createCloudApi(farmId: string, userName: string): Api {
         corrections: corrections.map((c) => num(c, ['measured_kg'])),
         batches: batches.map((b) => num(b, ['animal_count'])),
         growth: farm.data?.growth ?? structuredClone(DEFAULT_GROWTH),
+        mixPlan: farm.data?.mix_plan ?? structuredClone(DEFAULT_MIX_PLAN),
       }
     },
     subscribe(cb) {
@@ -82,6 +84,7 @@ export function createCloudApi(farmId: string, userName: string): Api {
     async addCorrection(c) { check(await db.from('stock_corrections').insert({ ...c, farm_id: farmId })) },
     async addBatch(b) { check(await db.from('batches').insert({ ...b, farm_id: farmId })) },
     async deleteBatch(id) { check(await db.from('batches').delete().eq('id', id)) },
+    async updateMixPlan(p) { check(await db.from('farms').update({ mix_plan: p }).eq('id', farmId)) },
     async updateGrowth(g) { check(await db.from('farms').update({ growth: g }).eq('id', farmId)) },
     async scanUrl(path) {
       const { data } = await db.storage.from('delivery-notes').createSignedUrl(path, 3600)

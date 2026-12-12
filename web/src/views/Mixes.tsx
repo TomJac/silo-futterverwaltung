@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { Ctx } from '../App'
-import type { Additive, Mix } from '../types'
+import { STABLES, type Additive, type Mix, type MixPlanStep, type Stable } from '../types'
+import { nextPlanStep, siloForFeed, stepTotal } from '../mixplan'
 import { kgText, stockAt } from '../domain'
 import { ConfirmButton, Empty, NumberField, Sheet, fmtDate, localInput } from './ui'
 
@@ -10,7 +11,7 @@ export function MixRow({ mix, siloName }: { mix: Mix; siloName: (id: string) => 
   return (
     <div className="row">
       <div>
-        <div className="row-title">{fmtDate(mix.mixed_at, true)}</div>
+        <div className="row-title">{fmtDate(mix.mixed_at, true)}{mix.plan_step && <span className="badge plan">{mix.plan_step}</span>}</div>
         <div>{mix.components.map((c) => `${siloName(c.silo_id)} ${kgText(c.kg)}`).join(' + ')}</div>
         <div className="muted small">
           {feeds.join(' · ')}
@@ -29,7 +30,7 @@ export default function Mixes({ ctx }: { ctx: Ctx }) {
   const [detail, setDetail] = useState<Mix | null>(null)
   useEffect(() => { if (ctx.action === 'new') { setShowNew(true); ctx.clearAction() } }, [ctx])
   const siloName = (id: string) => data.silos.find((s) => s.id === id)?.name ?? '?'
-  const mixes = [...data.mixes].sort((a, b) => b.mixed_at.localeCompare(a.mixed_at))
+  const mixes = [...data.mixes].sort(byNewest)
 
   return (
     <>
@@ -67,6 +68,8 @@ export default function Mixes({ ctx }: { ctx: Ctx }) {
   )
 }
 
+export const byNewest = (a: Mix, b: Mix) => b.mixed_at.localeCompare(a.mixed_at) || (b.created_at ?? '').localeCompare(a.created_at ?? '')
+
 /** Übliche Mischungsgrößen pro Silo und Standard-Zusatzstoffe des Betriebs */
 const MIX_PRESETS = [500, 1000]
 const STANDARD_ADDITIVES = ['OC12', 'Vitamine']
@@ -81,7 +84,23 @@ function MixForm({ ctx, onClose }: { ctx: Ctx; onClose: () => void }) {
   const [alt, setAlt] = useState<number | null>(null)
   const [neu, setNeu] = useState<number | null>(null)
   const [note, setNote] = useState('')
+  const [stable, setStable] = useState<Stable>('alt')
+  const [planStep, setPlanStep] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const suggested = nextPlanStep(data, stable)
+
+  const applyStep = (step: MixPlanStep) => {
+    const a: Record<string, number | null> = {}
+    for (const [feed, kg] of Object.entries(step.feeds)) {
+      const silo = siloForFeed(feed, data.silos)
+      if (silo && kg > 0) a[silo.id] = (a[silo.id] ?? 0) + kg
+    }
+    setAmounts(a)
+    setAdditives(Object.entries(step.additives).filter(([, v]) => v > 0).map(([name, amount]) => ({ name, amount, unit: 'kg', batch: '' })))
+    const total = stepTotal(step)
+    if (stable === 'alt') { setAlt(total); setNeu(null) } else { setNeu(total); setAlt(null) }
+    setPlanStep(step.no)
+  }
   const [err, setErr] = useState<string | null>(null)
 
   const total = Object.values(amounts).reduce<number>((s, v) => s + (v ?? 0), 0)
@@ -96,7 +115,7 @@ function MixForm({ ctx, onClose }: { ctx: Ctx; onClose: () => void }) {
         components: data.silos.filter((s) => (amounts[s.id] ?? 0) > 0).map((s) => ({ silo_id: s.id, kg: amounts[s.id]! })),
         additives: additives.filter((a) => a.name.trim()).map((a) => ({ name: a.name.trim(), amount: a.amount ?? 0, unit: a.unit, ...(a.batch ? { batch: a.batch } : {}) })),
         feed_alt_kg: alt ?? 0, feed_neu_kg: neu ?? 0,
-        note: note.trim() || null, created_by: api.userName,
+        note: note.trim() || null, created_by: api.userName, plan_step: planStep,
       })
       await reload(); onClose()
     } catch (e) { setErr(String((e as Error).message ?? e)); setBusy(false) }
@@ -105,6 +124,22 @@ function MixForm({ ctx, onClose }: { ctx: Ctx; onClose: () => void }) {
   return (
     <Sheet title="Neue Mischung" onClose={onClose} footer={<button className="primary wide" disabled={!valid || busy} onClick={save}>{busy ? 'Speichert …' : 'Mischung speichern'}</button>}>
       <label>Zeitpunkt<input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} /></label>
+
+      <h3>Vorlage aus dem Mischplan</h3>
+      <div className="form-row">
+        <span>Für</span>
+        <div className="segmented">
+          {STABLES.map((st) => <button key={st.id} className={stable === st.id ? 'active' : ''} onClick={() => { setStable(st.id); setPlanStep(null) }}>{st.title}</button>)}
+        </div>
+      </div>
+      {suggested
+        ? <p className="hint">Als Nächstes im {stable === 'alt' ? 'Alten Stall' : 'Neuen Stall'}: <strong>{suggested.no}</strong> ({Object.entries(suggested.feeds).filter(([, v]) => v > 0).map(([f, v]) => `${f} ${v} kg`).join(' + ')})</p>
+        : <p className="hint">Mischplan für diesen Durchgang abgeschlossen. Mengen frei eintragen.</p>}
+      <div className="quick plan-steps">
+        {data.mixPlan.steps.map((st) => (
+          <button key={st.no} className={'chip' + (planStep === st.no ? ' active' : '') + (suggested?.no === st.no && planStep !== st.no ? ' next' : '')} onClick={() => applyStep(st)}>{st.no}</button>
+        ))}
+      </div>
 
       <h3>Entnahme in den Mischer</h3>
       <p className="hint">Gewicht laut Mischerwaage. Bei Mischungen aus beiden Silos beide Werte eintragen.</p>
