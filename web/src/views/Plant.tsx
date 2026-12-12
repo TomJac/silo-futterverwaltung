@@ -61,7 +61,7 @@ export default function Plant({ ctx }: { ctx: Ctx }) {
 
         {/* Außensilo → Steigförderer → Trogschnecke */}
         <path d="M82 66 L82 38 L205 38 L205 50" className="p-pipe flow" markerEnd="url(#arr)" />
-        <g className="p-click" onClick={() => ctx.go('deliveries')}>
+        <g className="p-click" onClick={() => ctx.go('feed', 'new-delivery')}>
           <path className="p-body" d={cylPath(35, 70, 94, 240, 50)} />
           {fill(cylPath(35, 70, 94, 240, 50), 62, 370, 35, 94, o.ratio, 'clip-out', o.warn)}
           <path className="p-outline" d={cylPath(35, 70, 94, 240, 50)} />
@@ -88,7 +88,7 @@ export default function Plant({ ctx }: { ctx: Ctx }) {
         <path d="M290 100 L290 125" className="p-pipe flow" markerEnd="url(#arr)" />
         <path d="M445 100 L445 125" className="p-pipe flow" markerEnd="url(#arr)" />
         <text x="470" y="92" className="p-sub" textAnchor="middle">Steigschnecke</text>
-        <g className="p-click" onClick={() => (pending.length ? setConvey(pending[pending.length - 1]) : ctx.go('mixes', 'new'))}>
+        <g className="p-click" onClick={() => (pending.length ? setConvey(pending[pending.length - 1]) : ctx.go('feed', 'new-mix'))}>
           <path className="p-body mixer" d={cylPath(548, 115, 84, 175, 60)} />
           {inMix > 0 && fill(cylPath(548, 115, 84, 175, 60), 107, 360, 548, 84, Math.min(1, inMix / 3000), 'clip-mix', false)}
           <path className="p-outline" d={cylPath(548, 115, 84, 175, 60)} />
@@ -106,7 +106,7 @@ export default function Plant({ ctx }: { ctx: Ctx }) {
         <path d="M812 345 L768 345 L672 150 L640 150" className="p-pipe flow" markerEnd="url(#arr)" />
         <path d="M905 30 L905 125" className="p-pipe" />
         <text x="912" y="28" className="p-sub" textAnchor="start">Befüllung</text>
-        <g className="p-click" onClick={() => ctx.go('deliveries')}>
+        <g className="p-click" onClick={() => ctx.go('feed', 'new-delivery')}>
           <path className="p-body" d={shapePath(740, 125, 180, 160)} />
           {fill(shapePath(740, 125, 180, 160), 125, 330, 740, 180, i.ratio, 'clip-in', i.warn)}
           <path className="p-outline" d={shapePath(740, 125, 180, 160)} />
@@ -138,7 +138,7 @@ export default function Plant({ ctx }: { ctx: Ctx }) {
         })}
       </div>
       {convey && <ConveySheet ctx={ctx} mix={convey} onClose={() => setConvey(null)} />}
-      <p className="hint">Prognose nach Ferkelwachstum, abgeglichen mit dem tatsächlichen Verbrauch. Antippen: Silo → Lieferungen, Mischer → {inMix > 0 ? 'fördern' : 'neue Mischung'}. Fütterungssilos: Inhalt aus den Förderungen minus berechnetem Verbrauch{fl.alt.emptyAt ? `; Alter Stall leer ca. ${fmtWhen(fl.alt.emptyAt)}` : ''}{fl.neu.emptyAt ? `, Neuer Stall ca. ${fmtWhen(fl.neu.emptyAt)}` : ''}. Die Tenne wird per Mehlkarre aus dem Mischer versorgt. Gefördert heute: Alter Stall {kgText(fedToday('feed_alt_kg'))}, Neuer Stall {kgText(fedToday('feed_neu_kg'))}{tenneToday ? `, Tenne ${kgText(tenneToday)}` : ''}.</p>
+      <p className="hint">Prognose nach Ferkelwachstum, abgeglichen mit dem tatsächlichen Verbrauch. Antippen: Silo → neue Lieferung, Mischer → {inMix > 0 ? 'fördern' : 'neue Mischung'}. Fütterungssilos: Inhalt aus den Förderungen minus berechnetem Verbrauch{fl.alt.emptyAt ? `; Alter Stall leer ca. ${fmtWhen(fl.alt.emptyAt)}` : ''}{fl.neu.emptyAt ? `, Neuer Stall ca. ${fmtWhen(fl.neu.emptyAt)}` : ''}. Die Tenne wird per Mehlkarre aus dem Mischer versorgt. Gefördert heute: Alter Stall {kgText(fedToday('feed_alt_kg'))}, Neuer Stall {kgText(fedToday('feed_neu_kg'))}{tenneToday ? `, Tenne ${kgText(tenneToday)}` : ''}.</p>
     </section>
   )
 }

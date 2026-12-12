@@ -29,21 +29,20 @@ export function MixRow({ mix, siloName }: { mix: Mix; siloName: (id: string) => 
 
 export default function Mixes({ ctx }: { ctx: Ctx }) {
   const { data, api, reload } = ctx
-  const [showNew, setShowNew] = useState(ctx.action === 'new')
+  const [showNew, setShowNew] = useState(ctx.action === 'new-mix')
   const [detail, setDetail] = useState<Mix | null>(null)
   const [convey, setConvey] = useState<Mix | null>(null)
   const pending = data.mixes.filter(inMixer).sort(byNewest)
-  useEffect(() => { if (ctx.action === 'new') { setShowNew(true); ctx.clearAction() } }, [ctx])
+  useEffect(() => { if (ctx.action === 'new-mix') { setShowNew(true); ctx.clearAction() } }, [ctx])
   const siloName = (id: string) => data.silos.find((s) => s.id === id)?.name ?? '?'
   const mixes = [...data.mixes].sort(byNewest)
 
   return (
     <>
-      <div className="page-head">
-        <h1>Mischprotokoll</h1>
+      <div className="page-head small-head">
+        <h2 style={{ margin: 0 }}>Mischprotokoll</h2>
         <div className="actions">
           <button onClick={() => exportCsv(mixes, siloName)} disabled={!mixes.length}>CSV-Export</button>
-          <button className="primary" onClick={() => setShowNew(true)}>+ Neue Mischung</button>
         </div>
       </div>
       {pending.map((m) => (

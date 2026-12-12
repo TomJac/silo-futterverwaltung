@@ -7,10 +7,10 @@ import { ConfirmButton, Empty, NumberField, Sheet, fmtDate } from './ui'
 
 export default function Deliveries({ ctx }: { ctx: Ctx }) {
   const { data, api, reload } = ctx
-  const [showNew, setShowNew] = useState(ctx.action === 'new')
+  const [showNew, setShowNew] = useState(ctx.action === 'new-delivery')
   const [detail, setDetail] = useState<Delivery | null>(null)
   const [scanUrl, setScanUrl] = useState<string | null>(null)
-  useEffect(() => { if (ctx.action === 'new') { setShowNew(true); ctx.clearAction() } }, [ctx])
+  useEffect(() => { if (ctx.action === 'new-delivery') { setShowNew(true); ctx.clearAction() } }, [ctx])
   useEffect(() => {
     setScanUrl(null)
     if (detail?.scan_path) api.scanUrl(detail.scan_path).then(setScanUrl)
@@ -20,9 +20,8 @@ export default function Deliveries({ ctx }: { ctx: Ctx }) {
 
   return (
     <>
-      <div className="page-head">
-        <h1>Lieferungen</h1>
-        <div className="actions"><button className="primary" onClick={() => setShowNew(true)}>+ Neue Lieferung</button></div>
+      <div className="page-head small-head">
+        <h2 style={{ margin: 0 }}>Lieferungen</h2>
       </div>
       <section className="card">
         {list.length === 0 ? <Empty>Noch keine Lieferungen erfasst.</Empty> : (

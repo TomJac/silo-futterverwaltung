@@ -4,24 +4,24 @@ import type { FarmData } from './types'
 import { feedSiloLevel, growthForecast, learnCurve, type FeedSiloLevel, type GrowthForecast, type LearnedCurve } from './domain'
 import { checkLocalReminder } from './reminders'
 import Dashboard from './views/Dashboard'
-import Deliveries from './views/Deliveries'
-import Mixes from './views/Mixes'
+import Feed from './views/Feed'
 import Statistics from './views/Statistics'
 import Animals from './views/Animals'
 import Settings from './views/Settings'
 import Tasks, { openTasks } from './views/Tasks'
 import { LockScreen, useUserLock } from './views/Lock'
 
-export type Tab = 'overview' | 'mixes' | 'deliveries' | 'animals' | 'tasks' | 'stats' | 'settings'
+export type Tab = 'overview' | 'feed' | 'animals' | 'tasks' | 'stats' | 'settings'
 const TABS: { id: Tab; title: string; icon: string; short?: string }[] = [
   { id: 'overview', title: 'Übersicht', icon: '◉', short: 'Start' },
-  { id: 'mixes', title: 'Mischungen', icon: '⇄', short: 'Mischen' },
-  { id: 'deliveries', title: 'Lieferungen', icon: '▤', short: 'Liefern' },
+  { id: 'feed', title: 'Futter', icon: '⇄' },
   { id: 'animals', title: 'Ferkel', icon: '◍' },
   { id: 'tasks', title: 'Aufgaben', icon: '☑' },
   { id: 'stats', title: 'Statistik', icon: '▥' },
   { id: 'settings', title: 'Einstellungen', icon: '⚙', short: 'Optionen' },
 ]
+
+export type Action = 'new-mix' | 'new-delivery'
 
 export interface Ctx {
   api: Api
@@ -33,8 +33,8 @@ export interface Ctx {
   /** Füllstand der Fütterungssilos (berechnet) */
   feedLevels: { alt: FeedSiloLevel; neu: FeedSiloLevel }
   setWindowDays: (n: number) => void
-  go: (t: Tab, action?: 'new') => void
-  action: 'new' | null
+  go: (t: Tab, action?: Action) => void
+  action: Action | null
   clearAction: () => void
   onLeaveDemo?: () => void
   /** Benutzer wechseln (zeigt den Sperrbildschirm) */
@@ -45,7 +45,7 @@ export default function App({ api, onLeaveDemo }: { api: Api; onLeaveDemo?: () =
   const [data, setData] = useState<FarmData | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [tab, setTab] = useState<Tab>('overview')
-  const [action, setAction] = useState<'new' | null>(null)
+  const [action, setAction] = useState<Action | null>(null)
   const [windowDays, setWindowDaysState] = useState(Number(localStorage.getItem('silo-window-days') ?? 14))
   const setWindowDays = (n: number) => { localStorage.setItem('silo-window-days', String(n)); setWindowDaysState(n) }
 
@@ -108,8 +108,7 @@ export default function App({ api, onLeaveDemo }: { api: Api; onLeaveDemo?: () =
           </div>
         )}
         {tab === 'overview' && <Dashboard ctx={ctx} />}
-        {tab === 'mixes' && <Mixes ctx={ctx} />}
-        {tab === 'deliveries' && <Deliveries ctx={ctx} />}
+        {tab === 'feed' && <Feed ctx={ctx} />}
         {tab === 'animals' && <Animals ctx={ctx} />}
         {tab === 'tasks' && <Tasks ctx={ctx} />}
         {tab === 'stats' && <Statistics ctx={ctx} />}
