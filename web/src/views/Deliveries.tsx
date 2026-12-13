@@ -72,6 +72,9 @@ export default function Deliveries({ ctx }: { ctx: Ctx }) {
   )
 }
 
+/** Standard-Futtersorten: Lento Start fürs Innensilo, Lento Finish fürs Außensilo */
+const FEED_TYPES = ['Lento Start', 'Lento Finish']
+
 function DeliveryForm({ ctx, silo, delivery, onClose }: { ctx: Ctx; silo?: string | null; delivery?: Delivery; onClose: () => void }) {
   const { data, api, reload } = ctx
   const fileRef = useRef<HTMLInputElement>(null)
@@ -144,11 +147,16 @@ function DeliveryForm({ ctx, silo, delivery, onClose }: { ctx: Ctx; silo?: strin
         {preview && <img className="scan" src={preview} alt="Lieferschein" />}
       </div>}
       <label>Silo
-        <select value={siloId} onChange={(e) => { setSiloId(e.target.value); const s = data.silos.find((x) => x.id === e.target.value); if (!feedType && s?.feed_type) setFeedType(s.feed_type) }}>
+        <select value={siloId} onChange={(e) => { setSiloId(e.target.value); const s = data.silos.find((x) => x.id === e.target.value); if (s?.feed_type) setFeedType(s.feed_type) }}>
           {data.silos.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
         </select>
       </label>
-      <label>Futtersorte<input value={feedType} onChange={(e) => setFeedType(e.target.value)} /></label>
+      <label>Futtersorte
+        <select value={feedType} onChange={(e) => setFeedType(e.target.value)}>
+          {!feedType && <option value="">Bitte wählen</option>}
+          {[...new Set([...FEED_TYPES, ...data.silos.map((s) => s.feed_type).filter(Boolean), feedType].filter(Boolean) as string[])].map((f) => <option key={f} value={f}>{f}</option>)}
+        </select>
+      </label>
       <NumberField label="Menge" value={amount} onChange={setAmount} />
       <label>Lieferdatum<input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></label>
       <label>Lieferant <span className="muted small">(optional)</span><input value={supplier} onChange={(e) => setSupplier(e.target.value)} /></label>

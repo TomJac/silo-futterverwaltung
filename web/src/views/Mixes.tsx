@@ -19,10 +19,11 @@ export function splitText(data: FarmData, stable: 'alt' | 'neu', at: number, kg:
   return sh.map((x) => `${x.rest ? 'Rest ' : ''}${x.batch ? fmtDate(x.batch.start_date).slice(0, 6) : 'Plan'} ${kgText(x.kg)}`).join(' · ')
 }
 
-export function MixRow({ mix, siloName, batchStart = () => null }: { mix: Mix; siloName: (id: string) => string; batchStart?: (id: string) => string | null }) {
+export function MixRow({ mix, siloName, batchStart = () => null, focus }: { mix: Mix; siloName: (id: string) => string; batchStart?: (id: string) => string | null; focus?: 'alt' | 'neu' | 'tenne' }) {
   // Rest im Mischer: rechts die geförderte Menge, solange er nicht gefördert ist die Restmenge
   const fedKg = (mix.feed_alt_kg || 0) + (mix.feed_neu_kg || 0) + (mix.feed_tenne_kg || 0)
   const total = mix.carry_kg && fedKg > 0 ? fedKg : mixTotal(mix)
+  const focusKg = focus ? (focus === 'alt' ? mix.feed_alt_kg : focus === 'neu' ? mix.feed_neu_kg : mix.feed_tenne_kg) ?? 0 : null
   const bl = (id?: string | null) => { const b = id ? batchStart(id) : null; return b ? ` (DG ${fmtDate(b).slice(0, 6)})` : '' }
   const ab = (c?: number[] | null) => (c?.length ? ` (Abt. ${c.join(', ')})` : '')
   const feeds = [mix.feed_alt_kg > 0 && `Alter Stall ${kgText(mix.feed_alt_kg)}${bl(mix.feed_alt_batch)}${ab(mix.feed_alt_comps)}`, mix.feed_neu_kg > 0 && `Neuer Stall ${kgText(mix.feed_neu_kg)}${bl(mix.feed_neu_batch)}${ab(mix.feed_neu_comps)}`,
@@ -38,7 +39,7 @@ export function MixRow({ mix, siloName, batchStart = () => null }: { mix: Mix; s
           {` · ${mix.created_by}`}<EditedNote item={mix} />
         </div>
       </div>
-      <strong>{kgText(total)}</strong>
+      {focusKg != null ? <div className="row-end"><strong>{kgText(focusKg)}</strong><span className="muted small">von {kgText(total)}</span></div> : <strong>{kgText(total)}</strong>}
     </div>
   )
 }
@@ -53,7 +54,9 @@ export default function Mixes({ ctx }: { ctx: Ctx }) {
   const pending = data.mixes.filter(inMixer).sort(byNewest)
   useEffect(() => { if (ctx.action === 'new-mix') { setShowNew(true); ctx.clearAction() } }, [ctx])
   const siloName = (id: string) => data.silos.find((s) => s.id === id)?.name ?? '?'
-  const mixes = [...data.mixes].sort(byNewest)
+  const [filter, setFilter] = useState<'alle' | 'neu' | 'alt' | 'tenne'>('alle')
+  const fedTo = (m: Mix, st: 'neu' | 'alt' | 'tenne') => ((st === 'alt' ? m.feed_alt_kg : st === 'neu' ? m.feed_neu_kg : m.feed_tenne_kg) ?? 0) > 0
+  const mixes = [...data.mixes].filter((m) => filter === 'alle' || fedTo(m, filter)).sort(byNewest)
 
   return (
     <>
@@ -68,9 +71,13 @@ export default function Mixes({ ctx }: { ctx: Ctx }) {
       ))}
       {convey && <ConveySheet ctx={ctx} mix={convey} onClose={() => setConvey(null)} />}
       <section className="card">
-        {mixes.length === 0 ? <Empty>Noch keine Mischungen erfasst.</Empty> : (<>
+        <div className="segmented mix-filter" role="group" aria-label="Filter je Stall">
+          {([['alle', 'Alle'], ['neu', 'Neuer Stall'], ['alt', 'Alter Stall'], ['tenne', 'Tenne']] as const).map(([k, t]) =>
+            <button key={k} className={filter === k ? 'active' : ''} aria-pressed={filter === k} onClick={() => { setFilter(k); setAll(false) }}>{t}</button>)}
+        </div>
+        {mixes.length === 0 ? <Empty>{filter === 'alle' ? 'Noch keine Mischungen erfasst.' : 'Keine Mischungen für diesen Stall.'}</Empty> : (<>
           <ul className="list">
-            {(all ? mixes : mixes.slice(0, 8)).map((m) => <li key={m.id}><button className="row-btn" onClick={() => setDetail(m)}><MixRow mix={m} siloName={siloName} batchStart={(id) => data.batches.find((b) => b.id === id)?.start_date ?? null} /></button></li>)}
+            {(all ? mixes : mixes.slice(0, 8)).map((m) => <li key={m.id}><button className="row-btn" onClick={() => setDetail(m)}><MixRow mix={m} siloName={siloName} batchStart={(id) => data.batches.find((b) => b.id === id)?.start_date ?? null} focus={filter === 'alle' ? undefined : filter} /></button></li>)}
           </ul>
         <MoreButton total={mixes.length} shown={8} all={all} onToggle={() => setAll(!all)} /></>
         )}
