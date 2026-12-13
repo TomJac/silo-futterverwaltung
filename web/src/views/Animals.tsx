@@ -2,7 +2,7 @@ import { useState } from 'react'
 import type { Ctx } from '../App'
 import { BATCH_STABLES, SIZE_CLASSES, STABLES, stableTitle, type AnimalEvent, type BatchStable, type SizeClass, type Stable } from '../types'
 import { activeBatch, batchStock, groupsAt, kgText, tenneState, weightFor, weightFromFeed } from '../domain'
-import { ConfirmButton, Empty, NumberField, Sheet, fmtDate } from './ui'
+import { ConfirmButton, EditedNote, Empty, NumberField, Sheet, fmtDate } from './ui'
 import { JournalForm } from './Journal'
 import { StableMap, TenneNotes, type Spot } from './StableMap'
 import { LossSpotPicker, emptySpot, spotLabel, spotValid } from './LossSpot'
@@ -15,7 +15,9 @@ const KIND_TITLE: Record<AnimalEvent['kind'], string> = { verkauf: 'Verkauf', ve
 
 export default function Animals({ ctx, stable }: { ctx: Ctx; stable: Stable }) {
   const { data, api, reload } = ctx
-  const [form, setForm] = useState<{ kind: Kind | 'einstallung' | 'notiz'; stable: Stable; spot?: Spot; batch?: Batch } | null>(null)
+  const [form, setForm] = useState<{ kind: Kind | 'einstallung' | 'notiz'; stable: Stable; spot?: Spot; batch?: Batch; event?: AnimalEvent } | null>(null)
+  const editEvent = (e: AnimalEvent) => setForm({ kind: e.kind as Kind, stable: e.stable, event: e })
+  const editBatch = (b: Batch) => setForm({ kind: 'einstallung', stable: b.stable, batch: b })
   const tn = tenneState(data, data.batches, data.growth, Date.now())
   const tenneWeight = tn.curveDay != null && data.growth.weight?.length ? weightFor({ ...data.growth, start_day: tn.curveDay }, 0) : null
   const tenneEvents = data.events.filter((e) => e.stable === 'tenne')
@@ -43,7 +45,7 @@ export default function Animals({ ctx, stable }: { ctx: Ctx; stable: Stable }) {
           return (
             <StableMap key={st.id} ctx={ctx} stable={st.id} title={st.title} alive={b?.totalAlive ?? 0}
               onAddNote={(s, spot) => setForm({ kind: 'notiz', stable: s, spot })}
-              actions={buttons(st.id)} footer={<><BatchList ctx={ctx} stable={st.id} onEdit={(b) => setForm({ kind: 'einstallung', stable: st.id, batch: b })} /><LossList ctx={ctx} stable={st.id} /><Movements ctx={ctx} stable={st.id} /></>}>
+              actions={buttons(st.id)} footer={<><BatchList ctx={ctx} stable={st.id} onEdit={(b) => setForm({ kind: 'einstallung', stable: st.id, batch: b })} /><LossList ctx={ctx} stable={st.id} onEdit={editEvent} /><Movements ctx={ctx} stable={st.id} onEdit={editEvent} onEditBatch={editBatch} /></>}>
               {!batch || !s ? <p className="muted">Kein aktueller Durchgang eingetragen.</p> : (
                 <>
                   <div className="kpis">
@@ -75,7 +77,7 @@ export default function Animals({ ctx, stable }: { ctx: Ctx; stable: Stable }) {
           )
         })}
       </div>
-      {stable === 'tenne' && <TenneNotes ctx={ctx} alive={tn.alive} onAddNote={(s, spot) => setForm({ kind: 'notiz', stable: s, spot })} actions={buttons('tenne')} footer={<><LossList ctx={ctx} stable="tenne" /><Movements ctx={ctx} stable="tenne" /></>}>
+      {stable === 'tenne' && <TenneNotes ctx={ctx} alive={tn.alive} onAddNote={(s, spot) => setForm({ kind: 'notiz', stable: s, spot })} actions={buttons('tenne')} footer={<><LossList ctx={ctx} stable="tenne" onEdit={editEvent} /><Movements ctx={ctx} stable="tenne" onEdit={editEvent} onEditBatch={editBatch} /></>}>
           <div className="kpis">
             <div><div className="muted small">Im Stall</div><div className="kpi-value">{num(tn.alive)}</div></div>
             <div><div className="muted small">Verluste</div><div className="kpi-value">{num(tenneEvents.filter((e) => e.kind === 'verlust').reduce((s, e) => s + e.count, 0))}</div></div>
@@ -87,14 +89,14 @@ export default function Animals({ ctx, stable }: { ctx: Ctx; stable: Stable }) {
           </dl>
       </TenneNotes>}
       {form?.kind === 'notiz' && <JournalForm ctx={ctx} stable={form.stable} spot={form.spot ?? null} onClose={() => setForm(null)} />}
-      {form && form.kind !== 'einstallung' && form.kind !== 'notiz' && <EventForm ctx={ctx} kind={form.kind} stable={form.stable} onClose={() => setForm(null)} />}
+      {form && form.kind !== 'einstallung' && form.kind !== 'notiz' && <EventForm ctx={ctx} kind={form.kind} stable={form.stable} event={form.event} onClose={() => setForm(null)} />}
       {form?.kind === 'einstallung' && <BatchForm ctx={ctx} stable={form.stable === 'neu' ? 'neu' : 'alt'} batch={form.batch} onClose={() => setForm(null)} />}
     </>
   )
 }
 
 /** Verluste eines Stalls als eigene Liste: jedes Tier einzeln mit Bucht, Größe und Ursache */
-function LossList({ ctx, stable }: { ctx: Ctx; stable: Stable }) {
+function LossList({ ctx, stable, onEdit }: { ctx: Ctx; stable: Stable; onEdit: (e: AnimalEvent) => void }) {
   const { data, api, reload } = ctx
   const [all, setAll] = useState(false)
   // Nur Verluste der Tiere, die jetzt im Stall stehen: ab Einstallung der ältesten Gruppe (Restferkel eingeschlossen)
@@ -113,10 +115,11 @@ function LossList({ ctx, stable }: { ctx: Ctx; stable: Stable }) {
             <li key={e.id} className="row">
               <div>
                 <div className="row-title">{spotLabel(e) || 'Ohne Ortsangabe'}{e.size_class ? <span className="badge warn loss-size">{SIZE_CLASSES.find((c) => c.id === e.size_class)?.title}</span> : null}</div>
-                <div className="muted small">{[fmtDate(e.event_date), e.note ?? '', e.created_by].filter(Boolean).join(' · ')}</div>
+                <div className="muted small">{[fmtDate(e.event_date), e.note ?? '', e.created_by].filter(Boolean).join(' · ')}<EditedNote item={e} /></div>
               </div>
               <div className="row-end">
                 <strong className="warn-text">−{num(e.count)}</strong>
+                <button className="link small" onClick={() => onEdit(e)}>Bearbeiten</button>
                 <ConfirmButton className="link danger-text small" label="Löschen" onConfirm={async () => { await api.deleteEvent(e.id); reload() }} />
               </div>
             </li>
@@ -129,14 +132,14 @@ function LossList({ ctx, stable }: { ctx: Ctx; stable: Stable }) {
 }
 
 /** Tierbewegungen eines Stalls: Einstallungen, Verkäufe, Umstallungen hinein und hinaus (Verluste stehen in eigener Liste) */
-function Movements({ ctx, stable }: { ctx: Ctx; stable: Stable }) {
+function Movements({ ctx, stable, onEdit, onEditBatch }: { ctx: Ctx; stable: Stable; onEdit: (e: AnimalEvent) => void; onEditBatch: (b: Batch) => void }) {
   const { data, api, reload } = ctx
   const [all, setAll] = useState(false)
-  type Row = { id: string; date: string; title: string; detail: string; delta: number; warn?: boolean; del?: () => Promise<void> }
+  type Row = { id: string; date: string; title: string; detail: string; delta: number; warn?: boolean; del?: () => Promise<void>; edit?: () => void; edited?: AnimalEvent | Batch }
   const rows: Row[] = []
   for (const b of data.batches) {
     if (b.stable !== stable) continue
-    rows.push({ id: 'b' + b.id, date: b.start_date, title: 'Einstallung', delta: b.animal_count,
+    rows.push({ id: 'b' + b.id, date: b.start_date, title: 'Einstallung', delta: b.animal_count, edit: () => onEditBatch(b), edited: b,
       detail: [b.start_weight_kg ? `${num(b.start_weight_kg, 1)} kg` : '', b.supplier ?? ''].filter(Boolean).join(' · ') })
   }
   for (const e of data.events) {
@@ -150,7 +153,7 @@ function Movements({ ctx, stable }: { ctx: Ctx; stable: Stable }) {
       e.partner ?? '', e.note ?? '', e.created_by,
     ].filter(Boolean).join(' · ')
     rows.push({ id: e.id, date: e.event_date, title, detail, delta: incoming ? e.count : -e.count,
-      del: async () => { await api.deleteEvent(e.id); reload() } })
+      del: async () => { await api.deleteEvent(e.id); reload() }, edit: e.kind === 'abschluss' ? undefined : () => onEdit(e), edited: e })
   }
   rows.sort((a, b) => b.date.localeCompare(a.date))
   const shown = all ? rows : rows.slice(0, 3)
@@ -163,10 +166,11 @@ function Movements({ ctx, stable }: { ctx: Ctx; stable: Stable }) {
             <li key={r.id} className="row">
               <div>
                 <div className="row-title">{r.title}</div>
-                <div className="muted small">{fmtDate(r.date)}{r.detail ? ` · ${r.detail}` : ''}</div>
+                <div className="muted small">{fmtDate(r.date)}{r.detail ? ` · ${r.detail}` : ''}{r.edited && <EditedNote item={r.edited} />}</div>
               </div>
               <div className="row-end">
                 <strong className={r.warn ? 'warn-text' : ''}>{r.delta > 0 ? '+' : '−'}{num(Math.abs(r.delta))}</strong>
+                {r.edit && <button className="link small" onClick={r.edit}>Bearbeiten</button>}
                 {r.del && <ConfirmButton className="link danger-text small" label="Löschen" onConfirm={r.del} />}
               </div>
             </li>
@@ -178,34 +182,37 @@ function Movements({ ctx, stable }: { ctx: Ctx; stable: Stable }) {
   )
 }
 
-function EventForm({ ctx, kind, stable: initial, onClose }: { ctx: Ctx; kind: Kind; stable: Stable; onClose: () => void }) {
+function EventForm({ ctx, kind, stable: initial, event, onClose }: { ctx: Ctx; kind: Kind; stable: Stable; event?: AnimalEvent; onClose: () => void }) {
   const { api, reload, data } = ctx
-  const [stable, setStable] = useState<Stable>(initial)
-  const [toStable, setToStable] = useState<Stable>(initial === 'tenne' ? 'alt' : 'tenne')
-  const [date, setDate] = useState(localDate())
-  const [count, setCount] = useState<number | null>(kind === 'verlust' ? 1 : null)
-  const [weight, setWeight] = useState<number | null>(null)
-  const [weightMode, setWeightMode] = useState<'gesamt' | 'tier'>(kind === 'verkauf' ? 'gesamt' : 'tier')
-  const [size, setSize] = useState<SizeClass | null>(null)
-  const [spot, setSpot] = useState(emptySpot())
-  const [partner, setPartner] = useState(kind === 'verkauf' ? lastPartner(data.events) : '')
-  const [note, setNote] = useState('')
+  const [stable, setStable] = useState<Stable>(event?.stable ?? initial)
+  const [toStable, setToStable] = useState<Stable>(event?.to_stable ?? (initial === 'tenne' ? 'alt' : 'tenne'))
+  const [date, setDate] = useState(event?.event_date ?? localDate())
+  const [count, setCount] = useState<number | null>(event ? event.count : kind === 'verlust' ? 1 : null)
+  const [weight, setWeight] = useState<number | null>(event?.weight_kg ?? null)
+  const [weightMode, setWeightMode] = useState<'gesamt' | 'tier'>(event || kind === 'verkauf' ? 'gesamt' : 'tier')
+  const [size, setSize] = useState<SizeClass | null>(event?.size_class ?? null)
+  const [spot, setSpot] = useState(event ? { compartment: event.compartment ?? null, pen: event.pen ?? null, sick_bay: !!event.sick_bay } : emptySpot())
+  const [partner, setPartner] = useState(event ? event.partner ?? '' : kind === 'verkauf' ? lastPartner(data.events) : '')
+  const [note, setNote] = useState(event?.note ?? '')
   const [busy, setBusy] = useState(false)
-  // Stehen mehrere Durchgänge im Stall (neue Ferkel + Restferkel), kann die Gruppe gewählt werden
-  const groups = stable === 'tenne' ? [] : groupsAt(stable, data.batches, data.events, Date.now(), data.growth).filter((x) => x.batch && x.alive > 0)
-  const [groupId, setGroupId] = useState<string | null>(null)
+  // Stehen mehrere Durchgänge im Stall (neue Ferkel + Restferkel), kann die Gruppe gewählt werden (Stand am gewählten Datum)
+  const groups = stable === 'tenne' ? [] : groupsAt(stable, data.batches, event ? data.events.filter((x) => x.id !== event.id) : data.events, new Date(`${date}T12:00:00`).getTime(), data.growth).filter((x) => x.batch && x.alive > 0)
+  const [groupId, setGroupId] = useState<string | null>(event?.batch_id ?? null)
   const chosen = groups.find((x) => x.batch!.id === groupId)?.batch!.id ?? null
   const total = weight == null ? null : weightMode === 'gesamt' ? weight : weight * (count ?? 0)
   const valid = !!count && count > 0 && (kind !== 'umstallung' || toStable !== stable) && (kind !== 'verlust' || spotValid(stable, spot))
   const save = async () => {
     setBusy(true)
     const loc = kind === 'verlust' ? { compartment: stable === 'tenne' ? null : spot.compartment, pen: spot.sick_bay ? null : spot.pen, sick_bay: stable !== 'tenne' && spot.sick_bay } : {}
-    await api.addEvent({ ...loc, stable, event_date: date, kind, count: kind === 'verlust' ? 1 : Math.round(count!), weight_kg: total,
+    const fields = { ...loc, stable, event_date: date, kind, count: kind === 'verlust' ? event?.count ?? 1 : Math.round(count!), weight_kg: total,
       to_stable: kind === 'umstallung' ? toStable : null, size_class: kind === 'verlust' ? size : null, batch_id: chosen,
-      partner: partner.trim() || null, note: note.trim() || null, created_by: api.userName })
+      partner: partner.trim() || null, note: note.trim() || null }
+    if (event) await api.updateEvent({ ...event, ...fields, edited_by: api.userName })
+    else await api.addEvent({ ...fields, created_by: api.userName })
     await reload(); onClose()
   }
-  const title = { verkauf: 'Verkauf erfassen', verlust: 'Verlust erfassen', umstallung: 'Ferkel umstallen' }[kind]
+  const title = event ? { verkauf: 'Verkauf bearbeiten', verlust: 'Verlust bearbeiten', umstallung: 'Umstallung bearbeiten' }[kind]
+    : { verkauf: 'Verkauf erfassen', verlust: 'Verlust erfassen', umstallung: 'Ferkel umstallen' }[kind]
   return (
     <Sheet title={title} onClose={onClose} footer={<button className="primary wide" disabled={!valid || busy} onClick={save}>Speichern</button>}>
       <StablePicker label={kind === 'umstallung' ? 'Von' : 'Stall'} options={STABLES} value={stable} onChange={(v) => { setStable(v); setSpot(emptySpot()); if (v === toStable) setToStable(v === 'tenne' ? 'alt' : 'tenne') }} />
@@ -253,7 +260,7 @@ function EventForm({ ctx, kind, stable: initial, onClose }: { ctx: Ctx; kind: Ki
   )
 }
 
-function BatchForm({ ctx, stable: initial, batch, onClose }: { ctx: Ctx; stable: BatchStable; batch?: Batch; onClose: () => void }) {
+export function BatchForm({ ctx, stable: initial, batch, onClose }: { ctx: Ctx; stable: BatchStable; batch?: Batch; onClose: () => void }) {
   const { api, reload, data } = ctx
   const last = [...data.batches].sort((a, b) => b.start_date.localeCompare(a.start_date))[0]
   const [stable, setStable] = useState<BatchStable>(batch?.stable ?? initial)
@@ -266,7 +273,7 @@ function BatchForm({ ctx, stable: initial, batch, onClose }: { ctx: Ctx; stable:
   const rest = batch ? [] : groupsAt(stable, data.batches, data.events, Date.now(), data.growth).filter((x) => x.batch && x.alive > 0)
   const save = async () => {
     const fields = { start_date: date, animal_count: Math.round(count!), start_weight_kg: weight, supplier: supplier.trim() || null, compartments: comps.length && comps.length < 4 ? comps : null }
-    if (batch) await api.updateBatch({ ...batch, ...fields })
+    if (batch) await api.updateBatch({ ...batch, ...fields, edited_by: api.userName })
     else await api.addBatch({ stable, ...fields, note: null })
     await reload(); onClose()
   }

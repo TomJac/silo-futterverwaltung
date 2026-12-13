@@ -3,7 +3,7 @@ import type { Ctx } from '../App'
 import { BATCH_STABLES, type Additive, type BatchStable, type Mix, type MixPlanStep } from '../types'
 import { nextPlanStep, siloForFeed, stepTotal } from '../mixplan'
 import { kgText, stockAt } from '../domain'
-import { ConfirmButton, Empty, NumberField, Sheet, fmtDate, localInput } from './ui'
+import { ConfirmButton, EditedNote, Empty, NumberField, Sheet, fmtDate, localInput } from './ui'
 import { MoreButton } from './ui'
 import { ConveySheet, ConveyTargets, RestHint, compsField, keepRest, mixTotal, suggestTarget, type Comps } from './Convey'
 import { uid } from '../data/api'
@@ -34,7 +34,7 @@ export function MixRow({ mix, siloName }: { mix: Mix; siloName: (id: string) => 
         <div className="muted small">
           {feeds.join(' · ')}
           {mix.additives.length > 0 && ` · Zusatz: ${mix.additives.map((a) => `${a.name} ${a.amount.toLocaleString('de-DE')} ${a.unit}`).join(', ')}`}
-          {` · ${mix.created_by}`}
+          {` · ${mix.created_by}`}<EditedNote item={mix} />
         </div>
       </div>
       <strong>{kgText(total)}</strong>
@@ -48,6 +48,7 @@ export default function Mixes({ ctx }: { ctx: Ctx }) {
   const [detail, setDetail] = useState<Mix | null>(null)
   const [all, setAll] = useState(false)
   const [convey, setConvey] = useState<Mix | null>(null)
+  const [editMix, setEditMix] = useState<Mix | null>(null)
   const pending = data.mixes.filter(inMixer).sort(byNewest)
   useEffect(() => { if (ctx.action === 'new-mix') { setShowNew(true); ctx.clearAction() } }, [ctx])
   const siloName = (id: string) => data.silos.find((s) => s.id === id)?.name ?? '?'
@@ -74,16 +75,18 @@ export default function Mixes({ ctx }: { ctx: Ctx }) {
         )}
       </section>
       {showNew && <MixForm ctx={ctx} onClose={() => setShowNew(false)} />}
+      {editMix && <MixForm ctx={ctx} mix={editMix} onClose={() => setEditMix(null)} />}
       {detail && (
         <Sheet title="Mischung" onClose={() => setDetail(null)} footer={
           <div className="actions" style={{ width: '100%' }}>
-            <ConfirmButton label="Mischung löschen" onConfirm={async () => { await api.deleteMix(detail.id); setDetail(null); reload() }} />
+            <ConfirmButton label="Löschen" onConfirm={async () => { await api.deleteMix(detail.id); setDetail(null); reload() }} />
+            <button className={inMixer(detail) ? '' : 'primary'} onClick={() => { setEditMix(detail); setDetail(null) }}>Bearbeiten</button>
             {inMixer(detail) && <button className="primary" onClick={() => { setConvey(detail); setDetail(null) }}>Fördern</button>}
           </div>
         }>
           <dl className="details">
             <dt>Zeitpunkt</dt><dd>{fmtDate(detail.mixed_at, true)}</dd>
-            <dt>Erfasst von</dt><dd>{detail.created_by}</dd>
+            <dt>Erfasst von</dt><dd>{detail.created_by}<EditedNote item={detail} /></dd>
             {!inMixer(detail) && detail.conveyed_at && <><dt>Gefördert</dt><dd>{fmtDate(detail.conveyed_at, true)}</dd></>}
             {detail.components.map((c) => <Fragment2 key={c.silo_id} k={siloName(c.silo_id)} v={kgText(c.kg)} />)}
             <dt>Alter Stall</dt><dd>{kgText(detail.feed_alt_kg)}{detail.feed_alt_comps?.length ? ` · Abteil ${detail.feed_alt_comps.join(', ')}` : ''}{splitText(data, 'alt', fedAt(detail), detail.feed_alt_kg, fedComps(detail, 'alt')) && <div className="muted small">Gebucht: {splitText(data, 'alt', fedAt(detail), detail.feed_alt_kg, fedComps(detail, 'alt'))}</div>}</dd>
@@ -98,6 +101,13 @@ export default function Mixes({ ctx }: { ctx: Ctx }) {
   )
 }
 
+/** Förderziel einer gespeicherten Mischung für das Formular */
+function feedOf(m: Mix) {
+  const kg = { alt: m.feed_alt_kg || null, neu: m.feed_neu_kg || null, tenne: m.feed_tenne_kg || null }
+  const set = (['alt', 'neu', 'tenne'] as const).filter((k) => (kg[k] ?? 0) > 0)
+  return { ...kg, target: set.length === 1 ? set[0] : set.length > 1 ? 'split' as const : null, comps: { alt: m.feed_alt_comps ?? [], neu: m.feed_neu_comps ?? [] } }
+}
+
 export const byNewest = (a: Mix, b: Mix) => b.mixed_at.localeCompare(a.mixed_at) || (b.created_at ?? '').localeCompare(a.created_at ?? '')
 
 /** Übliche Mischungsgrößen pro Silo und Standard-Zusatzstoffe des Betriebs */
@@ -106,18 +116,21 @@ const STANDARD_ADDITIVES = ['OC12', 'Vitamine']
 
 const Fragment2 = ({ k, v }: { k: string; v: string }) => <><dt>{k}</dt><dd>{v}</dd></>
 
-export function MixForm({ ctx, onClose }: { ctx: Ctx; onClose: () => void }) {
+export function MixForm({ ctx, mix, onClose }: { ctx: Ctx; mix?: Mix; onClose: () => void }) {
   const { data, api, reload } = ctx
-  const [when, setWhen] = useState(localInput())
-  const [amounts, setAmounts] = useState<Record<string, number | null>>({})
-  const [additives, setAdditives] = useState<(Omit<Additive, 'amount'> & { amount: number | null })[]>([])
+  const isRest = !!mix?.carry_kg
+  const [when, setWhen] = useState(localInput(mix ? new Date(mix.mixed_at) : undefined))
+  const [conveyWhen, setConveyWhen] = useState(localInput(mix?.conveyed_at ? new Date(mix.conveyed_at) : undefined))
+  const [amounts, setAmounts] = useState<Record<string, number | null>>(mix ? Object.fromEntries(mix.components.map((c) => [c.silo_id, c.kg])) : {})
+  const [additives, setAdditives] = useState<(Omit<Additive, 'amount'> & { amount: number | null })[]>(mix ? mix.additives.map((a) => ({ ...a, batch: a.batch ?? '' })) : [])
   const [feed, setFeed] = useState<{ alt: number | null; neu: number | null; tenne: number | null; target: 'alt' | 'neu' | 'tenne' | 'split' | null; comps?: Comps }>(
-    { alt: null, neu: null, tenne: null, target: null })
-  const [later, setLater] = useState(false)
+    mix ? feedOf(mix) : { alt: null, neu: null, tenne: null, target: null })
+  const wasInMixer = !!mix && inMixer(mix)
+  const [later, setLater] = useState(wasInMixer)
   const { alt, neu, tenne } = feed
-  const [note, setNote] = useState('')
+  const [note, setNote] = useState(mix?.note ?? '')
   const [stable, setStable] = useState<BatchStable>('alt')
-  const [planStep, setPlanStep] = useState<string | null>(null)
+  const [planStep, setPlanStep] = useState<string | null>(mix?.plan_step ?? null)
   const [busy, setBusy] = useState(false)
   const suggested = nextPlanStep(data, stable)
 
@@ -135,8 +148,10 @@ export function MixForm({ ctx, onClose }: { ctx: Ctx; onClose: () => void }) {
   }
   const [err, setErr] = useState<string | null>(null)
 
-  const total = Object.values(amounts).reduce<number>((s, v) => s + (v ?? 0), 0)
+  const total = isRest ? mix!.carry_kg! : Object.values(amounts).reduce<number>((s, v) => s + (v ?? 0), 0)
   const fed = (alt ?? 0) + (neu ?? 0) + (tenne ?? 0)
+  // Bereits als Rest im Mischer abgezweigte Mengen dieser Mischung
+  const childCarry = mix && !isRest ? data.mixes.filter((m) => m.parent_id === mix.id).reduce((s, m) => s + (m.carry_kg ?? 0), 0) : 0
   const valid = total > 0 && (later || fed > 0)
   // Bei „alles in eine Fütterung“ die Menge mitführen, wenn sich die Mischung ändert (eine eingetragene Teilmenge bleibt sonst stehen)
   const lastTotal = useRef(total)
@@ -151,6 +166,18 @@ export function MixForm({ ctx, onClose }: { ctx: Ctx; onClose: () => void }) {
   const save = async () => {
     setBusy(true); setErr(null)
     try {
+      if (mix) {
+        const conveyed = later ? null : new Date(conveyWhen).toISOString()
+        await api.updateMix({ ...mix, mixed_at: new Date(when).toISOString(),
+          components: isRest ? [] : data.silos.filter((s) => (amounts[s.id] ?? 0) > 0).map((s) => ({ silo_id: s.id, kg: amounts[s.id]! })),
+          additives: isRest ? [] : additives.filter((a) => a.name.trim()).map((a) => ({ name: a.name.trim(), amount: a.amount ?? 0, unit: a.unit, ...(a.batch ? { batch: a.batch } : {}) })),
+          feed_alt_kg: later ? 0 : alt ?? 0, feed_neu_kg: later ? 0 : neu ?? 0, feed_tenne_kg: later ? 0 : tenne ?? 0,
+          feed_alt_comps: !later && (alt ?? 0) > 0 ? compsField(feed.comps?.alt) : null, feed_neu_comps: !later && (neu ?? 0) > 0 ? compsField(feed.comps?.neu) : null,
+          conveyed_at: conveyed, note: note.trim() || null, plan_step: planStep, edited_by: api.userName })
+        // Lag die Mischung noch im Mischer und wird jetzt nur teilweise gefördert, bleibt der Rest im Mischer
+        if (wasInMixer && !later) await keepRest(ctx, mix, total - fed)
+        await reload(); onClose(); return
+      }
       const id = uid()
       await api.addMix({
         id,
@@ -168,9 +195,10 @@ export function MixForm({ ctx, onClose }: { ctx: Ctx; onClose: () => void }) {
   }
 
   return (
-    <Sheet title="Neue Mischung" onClose={onClose} footer={<button className="primary wide" disabled={!valid || busy} onClick={save}>{busy ? 'Speichert …' : 'Mischung speichern'}</button>}>
-      <label>Zeitpunkt<input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} /></label>
-
+    <Sheet title={mix ? (isRest ? 'Rest im Mischer bearbeiten' : 'Mischung bearbeiten') : 'Neue Mischung'} onClose={onClose} footer={<button className="primary wide" disabled={!valid || busy} onClick={save}>{busy ? 'Speichert …' : 'Mischung speichern'}</button>}>
+      <label>{mix ? 'Gemischt' : 'Zeitpunkt'}<input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} /></label>
+      {isRest && <p className="hint">Rest von {kgText(total)} aus einer Teilentnahme. Silo-Entnahme und Zusatzstoffe stehen bei der ursprünglichen Mischung.</p>}
+      {!isRest && <>
       <h3>Vorlage aus dem Mischplan</h3>
       <div className="form-row">
         <span>Für</span>
@@ -225,6 +253,7 @@ export function MixForm({ ctx, onClose }: { ctx: Ctx; onClose: () => void }) {
         ))}
         <button className="chip" onClick={() => setAdditives([...additives, { name: '', amount: null, unit: 'kg', batch: '' }])}>+ Anderer Zusatzstoff</button>
       </div>
+      </>}
 
       <h3>Fördern</h3>
       <div className="segmented wide-seg">
@@ -235,7 +264,10 @@ export function MixForm({ ctx, onClose }: { ctx: Ctx; onClose: () => void }) {
         <ConveyTargets ctx={ctx} total={total} value={feed} onChange={setFeed} />
         {(['alt', 'neu'] as const).map((st) => { const t = splitText(data, st, new Date(when).getTime(), feed[st] ?? 0, feed.comps?.[st]); return t && <p key={st} className="hint">Wird gebucht auf {st === 'alt' ? 'Alter Stall' : 'Neuer Stall'}: {t}</p> })}
         {!feed.target && <p className="hint">Vorschlag: {suggestTarget(ctx) === 'alt' ? 'Fütterung Alter Stall' : 'Fütterung Neuer Stall'} ist zuerst leer.</p>}
-        <RestHint total={total} sum={fed} />
+        {mix && <label>Gefördert<input type="datetime-local" value={conveyWhen} onChange={(e) => setConveyWhen(e.target.value)} /></label>}
+        {mix && !wasInMixer
+          ? (Math.abs(fed + childCarry - total) > 1 && <p className="warn-text small">Gefördert {kgText(fed)}{childCarry ? ` + Rest ${kgText(childCarry)}` : ''}, gemischt {kgText(total)}.</p>)
+          : <RestHint total={total} sum={fed} />}
       </>}
 
       <label>Notiz<textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} /></label>

@@ -82,3 +82,9 @@ export function MoreButton({ total, shown, all, onToggle }: { total: number; sho
   if (total <= shown && !all) return null
   return <button className="link small more-btn" onClick={onToggle}>{all ? 'Weniger zeigen' : `Alle ${total} zeigen`}</button>
 }
+
+/** Vermerk, wenn ein Eintrag nachträglich korrigiert wurde */
+export function EditedNote({ item }: { item: { edited_at?: string | null; edited_by?: string | null } }) {
+  if (!item.edited_at) return null
+  return <span className="muted small edited-note"> · bearbeitet{item.edited_by ? ` von ${item.edited_by}` : ''} am {fmtDate(item.edited_at)}</span>
+}

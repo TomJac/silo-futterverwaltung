@@ -15,13 +15,17 @@ export interface Api {
   subscribe(cb: () => void): () => void
   updateSilo(silo: Silo): Promise<void>
   addDelivery(d: NewDelivery, scan?: Blob): Promise<void>
+  updateDelivery(d: Delivery): Promise<void>
   deleteDelivery(id: string): Promise<void>
   addMix(m: NewMix): Promise<void>
+  updateMix(m: Mix): Promise<void>
   deleteMix(id: string): Promise<void>
   /** Mischung in die Fütterung fördern (Mengen je Stall + Zeitpunkt) */
   conveyMix(id: string, feeds: Pick<Mix, 'feed_alt_kg' | 'feed_neu_kg' | 'feed_tenne_kg' | 'feed_alt_comps' | 'feed_neu_comps'>, at: string): Promise<void>
   updateFeedSilos(f: { alt: number; neu: number }): Promise<void>
   addCorrection(c: NewCorrection): Promise<void>
+  updateCorrection(c: StockCorrection): Promise<void>
+  deleteCorrection(id: string): Promise<void>
   addBatch(b: Omit<Batch, 'id'>): Promise<void>
   addEvent(e: Omit<AnimalEvent, 'id'>): Promise<void>
   addJournal(j: Omit<JournalEntry, 'id'>): Promise<void>
@@ -30,6 +34,7 @@ export interface Api {
   deleteJournal(id: string): Promise<void>
   /** Eigene Notiz ändern */
   updateJournal(j: JournalEntry): Promise<void>
+  updateEvent(e: AnimalEvent): Promise<void>
   deleteEvent(id: string): Promise<void>
   updateBatch(b: Batch): Promise<void>
   deleteBatch(id: string): Promise<void>

@@ -14,6 +14,9 @@ export const SIZE_CLASSES: { id: SizeClass; title: string }[] = [
   { id: 'gross', title: 'Groß' }, { id: 'mittel', title: 'Mittel' }, { id: 'klein', title: 'Klein' },
 ]
 
+/** Vermerk der letzten Korrektur */
+export interface Edited { edited_at?: string | null; edited_by?: string | null }
+
 export interface Silo {
   id: string
   name: string
@@ -26,7 +29,7 @@ export interface Silo {
   note_silo_no?: number | null
 }
 
-export interface Delivery {
+export interface Delivery extends Edited {
   id: string
   silo_id: string
   delivered_at: string // ISO
@@ -42,7 +45,7 @@ export interface Delivery {
 export interface MixComponent { silo_id: string; kg: number }
 export interface Additive { name: string; amount: number; unit: string; batch?: string }
 
-export interface Mix {
+export interface Mix extends Edited {
   id: string
   mixed_at: string // ISO
   components: MixComponent[]
@@ -70,7 +73,7 @@ export interface Mix {
 export interface MixPlanStep { no: string; feeds: Record<string, number>; additives: Record<string, number> }
 export interface MixPlan { feeds: string[]; additives: string[]; steps: MixPlanStep[] }
 
-export interface StockCorrection {
+export interface StockCorrection extends Edited {
   id: string
   silo_id: string
   measured_at: string
@@ -79,7 +82,7 @@ export interface StockCorrection {
   created_by: string
 }
 
-export interface Batch {
+export interface Batch extends Edited {
   id: string
   stable: BatchStable
   start_date: string // yyyy-mm-dd
@@ -97,7 +100,7 @@ export type { GrowthSettings } from "./domain"
 import type { GrowthSettings } from "./domain"
 
 /** Abgang: Verkauf (mit Gesamtgewicht und Abnehmer) oder Verlust */
-export interface AnimalEvent {
+export interface AnimalEvent extends Edited {
   id: string
   stable: Stable
   event_date: string // yyyy-mm-dd

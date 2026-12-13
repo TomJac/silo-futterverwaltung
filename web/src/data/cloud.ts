@@ -26,6 +26,12 @@ const num = <T extends Record<string, unknown>>(row: T, keys: (keyof T)[]) => {
   return row
 }
 
+/** Felder, die beim Bearbeiten nicht überschrieben werden */
+const strip = <T extends object>(row: T) => {
+  const { id: _i, created_at: _c, farm_id: _f, ...rest } = row as T & { id?: unknown; created_at?: unknown; farm_id?: unknown }
+  return rest
+}
+
 export async function myFarm(): Promise<{ farmId: string; displayName: string } | null> {
   const { data } = await supabase!.from('farm_members').select('farm_id, display_name').limit(1).maybeSingle()
   return data ? { farmId: data.farm_id, displayName: data.display_name } : null
@@ -105,7 +111,12 @@ export function createCloudApi(farmId: string, userName: string): Api {
     async addEvent(e) { check(await db.from('animal_events').insert({ ...e, farm_id: farmId })) },
     async deleteEvent(id) { check(await db.from('animal_events').delete().eq('id', id)) },
     async addBatch(b) { check(await db.from('batches').insert({ ...b, farm_id: farmId })) },
-    async updateBatch(b) { check(await db.from('batches').update({ start_date: b.start_date, animal_count: b.animal_count, start_weight_kg: b.start_weight_kg ?? null, supplier: b.supplier ?? null, compartments: b.compartments ?? null, note: b.note ?? null }).eq('id', b.id)) },
+    async updateBatch(b) { check(await db.from('batches').update({ start_date: b.start_date, animal_count: b.animal_count, start_weight_kg: b.start_weight_kg ?? null, supplier: b.supplier ?? null, compartments: b.compartments ?? null, note: b.note ?? null, edited_by: b.edited_by ?? null, edited_at: new Date().toISOString() }).eq('id', b.id)) },
+    async updateDelivery(x) { check(await db.from('deliveries').update({ ...strip(x), edited_at: new Date().toISOString() }).eq('id', x.id)) },
+    async updateMix(m) { check(await db.from('mixes').update({ ...strip(m), edited_at: new Date().toISOString() }).eq('id', m.id)) },
+    async updateCorrection(c) { check(await db.from('stock_corrections').update({ ...strip(c), edited_at: new Date().toISOString() }).eq('id', c.id)) },
+    async deleteCorrection(id) { check(await db.from('stock_corrections').delete().eq('id', id)) },
+    async updateEvent(e) { check(await db.from('animal_events').update({ ...strip(e), edited_at: new Date().toISOString() }).eq('id', e.id)) },
     async deleteBatch(id) { check(await db.from('batches').delete().eq('id', id)) },
     async updateMixPlan(p) { check(await db.from('farms').update({ mix_plan: p }).eq('id', farmId)) },
     async updatePeople(p, m) { check(await db.from('farms').update({ people: p, lock_minutes: m }).eq('id', farmId)) },

@@ -1,13 +1,15 @@
 import { Fold } from './ui'
 import { useEffect, useState } from 'react'
 import type { Ctx } from '../App'
-import { BATCH_STABLES, type BatchStable, type Silo } from '../types'
+import { BATCH_STABLES, type Batch, type BatchStable, type Silo, type StockCorrection } from '../types'
+import { BatchForm } from './Animals'
+import { EMPTY_NOTE } from './Plant'
 import type { Member } from '../data/api'
 import { activeBatch, DEFAULT_EXIT_WEIGHT, DEFAULT_FCR, DEFAULT_GROWTH, intakeFor, kgText, stockAt, weightFor } from '../domain'
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { resetDemo } from '../data/demo'
 import { enableNotifications, isStandalone } from '../reminders'
-import { ConfirmButton, NumberField, fmtDate, parseNum } from './ui'
+import { ConfirmButton, EditedNote, NumberField, Sheet, fmtDate, localInput, parseNum } from './ui'
 import { DEFAULT_MIX_PLAN, siloForFeed, stepTotal } from '../mixplan'
 
 export default function Settings({ ctx }: { ctx: Ctx }) {
@@ -72,6 +74,9 @@ function SiloSettings({ silo, ctx }: { silo: Silo; ctx: Ctx }) {
   const [s, setS] = useState(silo)
   const [measured, setMeasured] = useState<number | null>(null)
   const [saved, setSaved] = useState(false)
+  const [editC, setEditC] = useState<StockCorrection | null>(null)
+  const [allC, setAllC] = useState(false)
+  const corrections = data.corrections.filter((c) => c.silo_id === silo.id).sort((a, b) => b.measured_at.localeCompare(a.measured_at))
   useEffect(() => setS(silo), [silo])
   const dirty = JSON.stringify(s) !== JSON.stringify(silo)
 
@@ -97,12 +102,52 @@ function SiloSettings({ silo, ctx }: { silo: Silo; ctx: Ctx }) {
           setMeasured(null); reload()
         }}>Übernehmen</button>
       </div>
+      {corrections.length > 0 && <>
+        <h3>Bisherige Inventuren und Leer-Meldungen</h3>
+        <ul className="list small">
+          {(allC ? corrections : corrections.slice(0, 3)).map((c) => (
+            <li key={c.id} className="row">
+              <div>
+                <div>{c.note === EMPTY_NOTE ? 'Silo leer gemeldet' : `Inventur ${kgText(c.measured_kg)}`}</div>
+                <div className="muted small">{fmtDate(c.measured_at, true)} · {c.created_by}{c.note && c.note !== EMPTY_NOTE ? ` · ${c.note}` : ''}<EditedNote item={c} /></div>
+              </div>
+              <div className="row-end">
+                <button className="link small" onClick={() => setEditC(c)}>Bearbeiten</button>
+                <ConfirmButton className="link danger-text small" label="Löschen" onConfirm={async () => { await api.deleteCorrection(c.id); reload() }} />
+              </div>
+            </li>
+          ))}
+        </ul>
+        {corrections.length > 3 && <button className="link small" onClick={() => setAllC(!allC)}>{allC ? 'Weniger zeigen' : `Alle ${corrections.length} zeigen`}</button>}
+      </>}
+      {editC && <CorrectionForm ctx={ctx} c={editC} onClose={() => setEditC(null)} />}
     </Fold>
+  )
+}
+
+/** Inventur oder Leer-Meldung korrigieren */
+function CorrectionForm({ ctx, c, onClose }: { ctx: Ctx; c: StockCorrection; onClose: () => void }) {
+  const { api, reload } = ctx
+  const [at, setAt] = useState(localInput(new Date(c.measured_at)))
+  const [kg, setKg] = useState<number | null>(c.measured_kg)
+  const [note, setNote] = useState(c.note ?? '')
+  return (
+    <Sheet title="Inventur bearbeiten" onClose={onClose} footer={
+      <button className="primary wide" disabled={kg == null} onClick={async () => {
+        await api.updateCorrection({ ...c, measured_at: new Date(at).toISOString(), measured_kg: kg!, note: kg === 0 && c.note === EMPTY_NOTE ? EMPTY_NOTE : note.trim() || null, edited_by: api.userName })
+        await reload(); onClose()
+      }}>Speichern</button>}>
+      <label>Zeitpunkt<input type="datetime-local" value={at} onChange={(e) => setAt(e.target.value)} /></label>
+      <NumberField label="Gemessener Bestand" value={kg} onChange={setKg} />
+      {c.note !== EMPTY_NOTE && <label>Notiz<input value={note} onChange={(e) => setNote(e.target.value)} /></label>}
+      <p className="hint">Ab diesem Zeitpunkt zählt die App den Bestand ab dem gemessenen Wert neu.</p>
+    </Sheet>
   )
 }
 
 function BatchSettings({ ctx }: { ctx: Ctx }) {
   const { api, data, reload } = ctx
+  const [editB, setEditB] = useState<Batch | null>(null)
   const today = new Date().toISOString().slice(0, 10)
   const [form, setForm] = useState<Record<BatchStable, { date: string; count: number | null; weight: number | null }>>({
     alt: { date: today, count: 840, weight: 7 }, neu: { date: today, count: 840, weight: 7 },
@@ -129,8 +174,11 @@ function BatchSettings({ ctx }: { ctx: Ctx }) {
                 <ul className="list small">
                   {list.slice(0, 4).map((x) => (
                     <li key={x.id} className="row">
-                      <span>{fmtDate(x.start_date)} · {x.animal_count} Tiere{x.start_weight_kg ? ` · ${x.start_weight_kg.toLocaleString('de-DE')} kg` : ''}</span>
-                      <ConfirmButton className="link danger-text" label="Löschen" onConfirm={async () => { await api.deleteBatch(x.id); reload() }} />
+                      <span>{fmtDate(x.start_date)} · {x.animal_count} Tiere{x.start_weight_kg ? ` · ${x.start_weight_kg.toLocaleString('de-DE')} kg` : ''}<EditedNote item={x} /></span>
+                      <span className="row-end">
+                        <button className="link small" onClick={() => setEditB(x)}>Bearbeiten</button>
+                        <ConfirmButton className="link danger-text small" label="Löschen" onConfirm={async () => { await api.deleteBatch(x.id); reload() }} />
+                      </span>
                     </li>
                   ))}
                 </ul>
@@ -139,6 +187,7 @@ function BatchSettings({ ctx }: { ctx: Ctx }) {
           )
         })}
       </div>
+      {editB && <BatchForm ctx={ctx} stable={editB.stable} batch={editB} onClose={() => setEditB(null)} />}
     </Fold>
   )
 }

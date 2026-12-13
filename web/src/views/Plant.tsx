@@ -141,7 +141,8 @@ export default function Plant({ ctx, compact = false }: { ctx: Ctx; compact?: bo
               </dl>
               {(() => {
                 const last = [...ctx.data.corrections].filter((c) => c.silo_id === s.id).sort((a, b) => b.measured_at.localeCompare(a.measured_at))[0]
-                return last?.note === EMPTY_NOTE && <p className="small warn-text">Leer gemeldet {fmtDate(last.measured_at, true)} von {last.created_by}</p>
+                return last?.note === EMPTY_NOTE && <p className="small warn-text">Leer gemeldet {fmtDate(last.measured_at, true)} von {last.created_by}{' '}
+                  <ConfirmButton className="link small" label="Rückgängig" onConfirm={async () => { await ctx.api.deleteCorrection(last.id); await ctx.reload() }} /></p>
               })()}
               <div className="silo-buttons">
                 <button className="silo-delivery" onClick={() => ctx.go('feed', `new-delivery:${s.id}`)}>+ Lieferung</button>

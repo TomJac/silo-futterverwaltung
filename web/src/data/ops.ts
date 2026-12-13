@@ -38,12 +38,16 @@ export const OPS = {
   updatePeople(d: FarmData, [p, m]: Args) { d.people = p; d.lockMinutes = m },
   updateSilo(d: FarmData, [s]: Args) { d.silos = d.silos.map((x) => (x.id === s.id ? s : x)) },
   addDelivery(d: FarmData, [x, scan_path]: Args, uid: () => string) { d.deliveries.push({ ...x, id: uid(), scan_path: scan_path ?? null, created_at: nowIso() }) },
+  updateDelivery(d: FarmData, [x]: Args) { d.deliveries = d.deliveries.map((o) => (o.id === x.id ? { ...o, ...x, id: o.id, created_at: o.created_at, edited_at: nowIso() } : o)) },
   deleteDelivery(d: FarmData, [id]: Args) { d.deliveries = d.deliveries.filter((x) => x.id !== id) },
   addMix(d: FarmData, [m]: Args, uid: () => string) { d.mixes.push({ ...m, id: m.id ?? uid(), created_at: nowIso() }) },
   conveyMix(d: FarmData, [id, f, at]: Args) { d.mixes = d.mixes.map((m) => (m.id === id ? { ...m, ...f, conveyed_at: at } : m)) },
   updateFeedSilos(d: FarmData, [f]: Args) { d.feedSilos = f },
+  updateMix(d: FarmData, [m]: Args) { d.mixes = d.mixes.map((o) => (o.id === m.id ? { ...o, ...m, id: o.id, created_at: o.created_at, edited_at: nowIso() } : o)) },
   deleteMix(d: FarmData, [id]: Args) { d.mixes = d.mixes.filter((m) => m.id !== id && m.parent_id !== id) },
   addCorrection(d: FarmData, [c]: Args, uid: () => string) { d.corrections.push({ ...c, id: uid() }) },
+  updateCorrection(d: FarmData, [c]: Args) { d.corrections = d.corrections.map((o) => (o.id === c.id ? { ...o, ...c, id: o.id, edited_at: nowIso() } : o)) },
+  deleteCorrection(d: FarmData, [id]: Args) { d.corrections = d.corrections.filter((c) => c.id !== id) },
   saveTask(d: FarmData, [t]: Args, uid: () => string) {
     if (t.id) d.tasks = d.tasks.map((x) => (x.id === t.id ? { ...x, ...t } : x))
     else d.tasks.push({ ...t, id: uid(), created_at: nowIso() })
@@ -55,10 +59,11 @@ export const OPS = {
   },
   deleteJournal(d: FarmData, [id]: Args) { d.journal = d.journal.filter((j) => j.id !== id) },
   addEvent(d: FarmData, [e]: Args, uid: () => string) { d.events.push({ ...e, id: uid() }) },
+  updateEvent(d: FarmData, [e]: Args) { d.events = d.events.map((o) => (o.id === e.id ? { ...o, ...e, id: o.id, edited_at: nowIso() } : o)) },
   deleteEvent(d: FarmData, [id]: Args) { d.events = d.events.filter((e) => e.id !== id) },
   addBatch(d: FarmData, [b]: Args, uid: () => string) { d.batches.push({ ...b, id: uid() }) },
   updateBatch(d: FarmData, [b]: Args) {
-    d.batches = d.batches.map((x) => (x.id === b.id ? { ...x, start_date: b.start_date, animal_count: b.animal_count, start_weight_kg: b.start_weight_kg ?? null, supplier: b.supplier ?? null, compartments: b.compartments ?? null, note: b.note ?? null } : x))
+    d.batches = d.batches.map((x) => (x.id === b.id ? { ...x, start_date: b.start_date, animal_count: b.animal_count, start_weight_kg: b.start_weight_kg ?? null, supplier: b.supplier ?? null, compartments: b.compartments ?? null, note: b.note ?? null, edited_by: b.edited_by ?? null, edited_at: nowIso() } : x))
   },
   deleteBatch(d: FarmData, [id]: Args) { d.batches = d.batches.filter((b) => b.id !== id) },
   updateGrowth(d: FarmData, [g]: Args) { d.growth = g },

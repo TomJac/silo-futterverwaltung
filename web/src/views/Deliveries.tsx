@@ -3,7 +3,7 @@ import { isDeliveryAction, type Ctx } from '../App'
 import type { Delivery } from '../types'
 import { kgText } from '../domain'
 import { compressImage, recognize } from '../ocr'
-import { ConfirmButton, Empty, NumberField, Sheet, fmtDate } from './ui'
+import { ConfirmButton, EditedNote, Empty, NumberField, Sheet, fmtDate } from './ui'
 import { MoreButton } from './ui'
 
 export default function Deliveries({ ctx }: { ctx: Ctx }) {
@@ -11,6 +11,7 @@ export default function Deliveries({ ctx }: { ctx: Ctx }) {
   const [showNew, setShowNew] = useState(false)
   const [preset, setPreset] = useState<string | null>(null)
   const [detail, setDetail] = useState<Delivery | null>(null)
+  const [editing, setEditing] = useState<Delivery | null>(null)
   const [scanUrl, setScanUrl] = useState<string | null>(null)
   useEffect(() => { if (isDeliveryAction(ctx.action)) { setPreset(ctx.action.split(':')[1] ?? null); setShowNew(true); ctx.clearAction() } }, [ctx])
   useEffect(() => {
@@ -35,7 +36,7 @@ export default function Deliveries({ ctx }: { ctx: Ctx }) {
                   <div className="row">
                     <div>
                       <div className="row-title">{d.feed_type || 'Futter'}</div>
-                      <div className="muted small">{siloName(d.silo_id)} · {fmtDate(d.delivered_at)} · {d.created_by}{d.scan_path ? ' · 📄' : ''}</div>
+                      <div className="muted small">{siloName(d.silo_id)} · {fmtDate(d.delivered_at)} · {d.created_by}{d.scan_path ? ' · 📄' : ''}<EditedNote item={d} /></div>
                     </div>
                     <strong>{kgText(d.amount_kg)}</strong>
                   </div>
@@ -47,9 +48,13 @@ export default function Deliveries({ ctx }: { ctx: Ctx }) {
         )}
       </section>
       {showNew && <DeliveryForm ctx={ctx} silo={preset} onClose={() => setShowNew(false)} />}
+      {editing && <DeliveryForm ctx={ctx} delivery={editing} onClose={() => setEditing(null)} />}
       {detail && (
         <Sheet title="Lieferung" onClose={() => setDetail(null)} footer={
-          <ConfirmButton label="Lieferung löschen" onConfirm={async () => { await api.deleteDelivery(detail.id); setDetail(null); reload() }} />
+          <div className="actions" style={{ width: '100%' }}>
+            <ConfirmButton label="Löschen" onConfirm={async () => { await api.deleteDelivery(detail.id); setDetail(null); reload() }} />
+            <button className="primary" onClick={() => { setEditing(detail); setDetail(null) }}>Bearbeiten</button>
+          </div>
         }>
           <dl className="details">
             <dt>Silo</dt><dd>{siloName(detail.silo_id)}</dd>
@@ -58,7 +63,7 @@ export default function Deliveries({ ctx }: { ctx: Ctx }) {
             <dt>Lieferdatum</dt><dd>{fmtDate(detail.delivered_at)}</dd>
             <dt>Lieferant</dt><dd>{detail.supplier || '–'}</dd>
             <dt>Lieferschein-Nr.</dt><dd>{detail.note_number || '–'}</dd>
-            <dt>Erfasst von</dt><dd>{detail.created_by}</dd>
+            <dt>Erfasst von</dt><dd>{detail.created_by}<EditedNote item={detail} /></dd>
           </dl>
           {scanUrl && <a href={scanUrl} target="_blank" rel="noreferrer"><img className="scan" src={scanUrl} alt="Lieferschein" /></a>}
         </Sheet>
@@ -67,16 +72,17 @@ export default function Deliveries({ ctx }: { ctx: Ctx }) {
   )
 }
 
-function DeliveryForm({ ctx, silo, onClose }: { ctx: Ctx; silo?: string | null; onClose: () => void }) {
+function DeliveryForm({ ctx, silo, delivery, onClose }: { ctx: Ctx; silo?: string | null; delivery?: Delivery; onClose: () => void }) {
   const { data, api, reload } = ctx
   const fileRef = useRef<HTMLInputElement>(null)
-  const start = data.silos.find((s) => s.id === silo) ?? data.silos[0]
+  const start = data.silos.find((s) => s.id === (delivery?.silo_id ?? silo)) ?? data.silos[0]
+  const origDate = delivery ? localDay(delivery.delivered_at) : null
   const [siloId, setSiloId] = useState(start?.id ?? '')
-  const [feedType, setFeedType] = useState(start?.feed_type ?? '')
-  const [amount, setAmount] = useState<number | null>(null)
-  const [date, setDate] = useState(new Date().toISOString().slice(0, 10))
-  const [supplier, setSupplier] = useState('')
-  const [noteNumber, setNoteNumber] = useState('')
+  const [feedType, setFeedType] = useState(delivery ? delivery.feed_type : start?.feed_type ?? '')
+  const [amount, setAmount] = useState<number | null>(delivery?.amount_kg ?? null)
+  const [date, setDate] = useState(origDate ?? new Date().toISOString().slice(0, 10))
+  const [supplier, setSupplier] = useState(delivery?.supplier ?? '')
+  const [noteNumber, setNoteNumber] = useState(delivery?.note_number ?? '')
   const [scan, setScan] = useState<Blob | null>(null)
   const [preview, setPreview] = useState<string | null>(null)
   const [progress, setProgress] = useState<number | null>(null)
@@ -114,7 +120,12 @@ function DeliveryForm({ ctx, silo, onClose }: { ctx: Ctx; silo?: string | null; 
     try {
       const today = new Date().toISOString().slice(0, 10)
       // Heutige Lieferung mit aktueller Uhrzeit, frühere mittags, damit die Reihenfolge zu den Mischungen passt.
-      const delivered_at = date === today ? new Date().toISOString() : new Date(`${date}T12:00:00`).toISOString()
+      const delivered_at = delivery && date === origDate ? delivery.delivered_at : date === today ? new Date().toISOString() : new Date(`${date}T12:00:00`).toISOString()
+      if (delivery) {
+        await api.updateDelivery({ ...delivery, silo_id: siloId, delivered_at, feed_type: feedType.trim(), amount_kg: amount,
+          supplier: supplier.trim() || null, note_number: noteNumber.trim() || null, edited_by: api.userName })
+        await reload(); onClose(); return
+      }
       await api.addDelivery({ silo_id: siloId, delivered_at, feed_type: feedType.trim(), amount_kg: amount,
         supplier: supplier.trim() || null, note_number: noteNumber.trim() || null, created_by: api.userName }, scan ?? undefined)
       const silo = data.silos.find((s) => s.id === siloId)
@@ -124,14 +135,14 @@ function DeliveryForm({ ctx, silo, onClose }: { ctx: Ctx; silo?: string | null; 
   }
 
   return (
-    <Sheet title="Neue Lieferung" onClose={onClose} footer={<button className="primary wide" disabled={!amount || !siloId || busy || progress !== null} onClick={save}>{busy ? 'Speichert …' : 'Lieferung speichern'}</button>}>
-      <div className="scan-box">
+    <Sheet title={delivery ? 'Lieferung bearbeiten' : 'Neue Lieferung'} onClose={onClose} footer={<button className="primary wide" disabled={!amount || !siloId || busy || progress !== null} onClick={save}>{busy ? 'Speichert …' : 'Lieferung speichern'}</button>}>
+      {!delivery && <div className="scan-box">
         <input ref={fileRef} type="file" accept="image/*" capture="environment" hidden onChange={(e) => onFile(e.target.files?.[0])} />
         <button onClick={() => fileRef.current?.click()}>📷 {scan ? 'Erneut fotografieren' : 'Lieferschein fotografieren (optional)'}</button>
         {progress !== null && <div className="progress"><div style={{ width: `${Math.round(progress * 100)}%` }} /><span>Lieferschein wird gelesen …</span></div>}
         {scanMsg && <p className="hint">{scanMsg}</p>}
         {preview && <img className="scan" src={preview} alt="Lieferschein" />}
-      </div>
+      </div>}
       <label>Silo
         <select value={siloId} onChange={(e) => { setSiloId(e.target.value); const s = data.silos.find((x) => x.id === e.target.value); if (!feedType && s?.feed_type) setFeedType(s.feed_type) }}>
           {data.silos.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
@@ -146,3 +157,6 @@ function DeliveryForm({ ctx, silo, onClose }: { ctx: Ctx; silo?: string | null; 
     </Sheet>
   )
 }
+
+/** yyyy-mm-dd in Ortszeit */
+const localDay = (iso: string) => { const d = new Date(iso); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
