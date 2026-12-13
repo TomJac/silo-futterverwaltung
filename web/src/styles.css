@@ -327,3 +327,8 @@ details.fold { padding-top: .6rem; padding-bottom: .6rem; }
 .convey-comps { margin: .6rem 0; }
 .convey-comps .form-row { margin: .2rem 0; }
 .rest-hint strong { color: var(--green); }
+.p-divider { stroke: var(--text); stroke-width: 2; }
+.p-pct.tiny { font-size: 15px; }
+.p-part-date { font-size: 11px; font-weight: 700; }
+.batch-targets { margin: .3rem 0 .6rem; }
+.convey-batch { margin-top: .6rem; }

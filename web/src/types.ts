@@ -56,6 +56,9 @@ export interface Mix extends Edited {
   /** Gezielt in diese Abteile gefördert (leer = alle Abteile des Stalls) */
   feed_alt_comps?: number[] | null
   feed_neu_comps?: number[] | null
+  /** Direkt auf diesen Durchgang gebucht (bei zwei Durchgängen im Stall) */
+  feed_alt_batch?: string | null
+  feed_neu_batch?: string | null
   /** Zeitpunkt der Förderung in die Fütterung; fehlt + keine Mengen = liegt noch im Mischer */
   conveyed_at?: string | null
   note: string | null

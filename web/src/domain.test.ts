@@ -322,3 +322,20 @@ describe('Durchgang beenden', () => {
     expect([s.alive, s.diff, s.movedIn]).toEqual([0, -2, 0])
   })
 })
+
+describe('Förderung direkt auf einen Durchgang', () => {
+  const g = DEFAULT_GROWTH
+  const batches = [
+    { id: 'b1', stable: 'alt' as const, start_date: '2026-10-01', animal_count: 840, start_weight_kg: 7 },
+    { id: 'b2', stable: 'alt' as const, start_date: '2026-11-26', animal_count: 630, start_weight_kg: 7 },
+  ]
+  const events = [{ stable: 'alt' as const, event_date: '2026-11-20', kind: 'verkauf' as const, count: 780, weight_kg: 780 * 31 }]
+  it('bucht die ganze Menge auf den gewählten Durchgang', () => {
+    const mixes = [{ mixed_at: '2026-12-02T08:00:00', components: [], feed_alt_kg: 400, feed_neu_kg: 0, feed_alt_batch: 'b1' },
+      { mixed_at: '2026-12-02T09:00:00', components: [], feed_alt_kg: 900, feed_neu_kg: 0, feed_alt_batch: 'b2' }]
+    const data = { deliveries: [], mixes, corrections: [], events, batches }
+    const now = new Date('2026-12-03T12:00').getTime()
+    expect(batchStock('alt', batches[0], data, g, now).fedKg).toBeCloseTo(400)
+    expect(batchStock('alt', batches[1], data, g, now).fedKg).toBeCloseTo(900)
+  })
+})

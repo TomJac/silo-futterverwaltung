@@ -2,7 +2,7 @@ import { useState } from 'react'
 import type { Ctx } from '../App'
 import { SIZE_CLASSES, STABLES, type SizeClass, type Stable } from '../types'
 import { activeBatch, inMixer, kgText, tenneState, weightFor } from '../domain'
-import { Sheet } from './ui'
+import { Sheet, fmtDate } from './ui'
 import { ConveySheet, mixTotal } from './Convey'
 import { MixForm } from './Mixes'
 import { LossSpotPicker, emptySpot, spotLabel, spotValid, type LossSpot } from './LossSpot'
@@ -161,6 +161,7 @@ export function RoundSheet({ ctx, kind, onClose }: { ctx: Ctx; kind: RoundKind; 
                 <span>Fütterung {id === 'alt' ? 'Alter' : 'Neuer'} Stall</span>
                 <strong>{pct} %</strong>
                 <span className="small muted">ca. {kgText(l.kg)}</span>
+                {l.parts && <span className="small muted">{l.parts.map((p) => `${p.rest ? 'Rest ' : ''}${fmtDate(p.batch.start_date).slice(0, 6)}: ${kgText(p.level.kg)}`).join(' · ')}</span>}
               </div>
             )
           })}

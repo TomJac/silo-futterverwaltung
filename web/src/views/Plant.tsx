@@ -1,7 +1,7 @@
 import type { Ctx } from '../App'
 import type { Silo } from '../types'
 import { useState } from 'react'
-import { inMixer, kgText, type FeedSiloLevel } from '../domain'
+import { inMixer, kgText, type FeedSiloLevel, type FeedSiloPart } from '../domain'
 import { ConveySheet, mixTotal } from './Convey'
 import { ConfirmButton, fmtDate } from './ui'
 
@@ -176,19 +176,36 @@ function cylPath(x: number, y: number, w: number, h: number, cone: number) {
 
 type FillFn = (d: string, top: number, bottom: number, x: number, w: number, ratio: number, id: string, warn: boolean) => JSX.Element
 
-function feedSilo(x: number, title: string, l: FeedSiloLevel, fill: FillFn, onClick: () => void) {
+function feedSilo(x: number, title: string, l: FeedSiloLevel & { parts?: FeedSiloPart[] | null }, fill: FillFn, onClick: () => void) {
   const w = 120, cx = x + w / 2
   const d = shapePath(x, 125, w, 170)
   const low = l.emptyAt !== null && l.emptyAt - Date.now() < 6 * 3_600_000
+  const bottom = 125 + 170 + w * 0.55 * 0.45
+  const id = `clip-${title.replace(/\W/g, '')}`
+  // Zwei Durchgänge im Stall: Silo zweigeteilt, links der ältere, rechts der jüngere Durchgang
+  const parts = l.parts && l.parts.length >= 2 ? l.parts.slice(-2) : null
+  const half = w / 2
+  const partLow = (p: FeedSiloPart) => p.level.emptyAt !== null && p.level.emptyAt - Date.now() < 6 * 3_600_000
   return (
     <g className="p-click" onClick={onClick}>
       <path className="p-body fabric" d={d} />
-      {fill(d, 125, 125 + 170 + w * 0.55 * 0.45, x, w, l.ratio, `clip-${title.replace(/\W/g, '')}`, low)}
+      {parts
+        ? parts.map((p, k) => <g key={k}>{fill(d, 125, bottom, x + k * half, half, l.capacityKg ? Math.min(1, p.level.kg / (l.capacityKg / 2)) : 0, `${id}-${k}`, partLow(p))}</g>)
+        : fill(d, 125, bottom, x, w, l.ratio, id, low)}
       <path className="p-outline" d={d} />
-      <path d={`M${x} 125 L${x + w} ${125 + 170 * 0.45} M${x + w} 125 L${x} ${125 + 170 * 0.45}`} className="p-brace" />
+      {parts && <line x1={cx} y1={125} x2={cx} y2={bottom} className="p-divider" />}
+      {!parts && <path d={`M${x} 125 L${x + w} ${125 + 170 * 0.45} M${x + w} 125 L${x} ${125 + 170 * 0.45}`} className="p-brace" />}
       <line x1={x + 4} y1={125} x2={x + 4} y2={430} className="p-leg" /><line x1={x + w - 4} y1={125} x2={x + w - 4} y2={430} className="p-leg" />
-      <text x={cx} y="205" className="p-pct small">{tons(l.kg)}</text>
-      <text x={cx} y="225" className="p-sub">{Math.round(l.ratio * 100)} %</text>
+      {parts ? parts.map((p, k) => (
+        <g key={k} className="p-part">
+          {p.rest && <text x={x + half * k + half / 2} y="146" className="p-sub p-part-date">Rest</text>}
+          <text x={x + half * k + half / 2} y="160" className="p-sub p-part-date">{fmtDate(p.batch.start_date).slice(0, 6)}</text>
+          <text x={x + half * k + half / 2} y="205" className="p-pct tiny">{tons(p.level.kg)}</text>
+        </g>
+      )) : <>
+        <text x={cx} y="205" className="p-pct small">{tons(l.kg)}</text>
+        <text x={cx} y="225" className="p-sub">{Math.round(l.ratio * 100)} %</text>
+      </>}
       <path d={`M${cx} ${125 + 170 + w * 0.55 * 0.45} L${cx} 410`} className="p-pipe flow" markerEnd="url(#arr)" />
       <text x={cx} y="448" className="p-label">Fütterung</text>
       <text x={cx} y="464" className="p-sub">{title} · {tons(l.perDayKg)}/Tag</text>

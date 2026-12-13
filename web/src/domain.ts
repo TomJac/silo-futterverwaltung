@@ -10,7 +10,7 @@ export interface DData {
   events?: DEvent[]
   batches?: DBatch[]
   deliveries: { silo_id: string; delivered_at: string; amount_kg: number }[]
-  mixes: { mixed_at: string; conveyed_at?: string | null; components: { silo_id: string; kg: number }[]; feed_alt_kg: number; feed_neu_kg: number; feed_tenne_kg?: number | null; feed_alt_comps?: number[] | null; feed_neu_comps?: number[] | null }[]
+  mixes: { mixed_at: string; conveyed_at?: string | null; components: { silo_id: string; kg: number }[]; feed_alt_kg: number; feed_neu_kg: number; feed_tenne_kg?: number | null; feed_alt_comps?: number[] | null; feed_neu_comps?: number[] | null; feed_alt_batch?: string | null; feed_neu_batch?: string | null }[]
   corrections: { silo_id: string; measured_at: string; measured_kg: number }[]
 }
 
@@ -130,6 +130,9 @@ export const inMixer = (m: DData['mixes'][number]) =>
   !m.conveyed_at && (m.feed_alt_kg || 0) + (m.feed_neu_kg || 0) + (m.feed_tenne_kg || 0) <= 0
 export const fedFor = (m: DData['mixes'][number], st: StableId) =>
   (st === 'alt' ? m.feed_alt_kg : st === 'neu' ? m.feed_neu_kg : m.feed_tenne_kg) || 0
+/** Durchgang, auf den eine Förderung direkt gebucht wurde */
+export const fedBatch = (m: DData['mixes'][number], st: StableId) =>
+  (st === 'alt' ? m.feed_alt_batch : st === 'neu' ? m.feed_neu_batch : null) ?? null
 /** Abteile, in die eine Förderung gezielt lief (leer = ganzer Stall) */
 export const fedComps = (m: DData['mixes'][number], st: StableId) =>
   (st === 'alt' ? m.feed_alt_comps : st === 'neu' ? m.feed_neu_comps : null) ?? null
@@ -572,7 +575,15 @@ export interface BatchStock {
  *  Steht keine Gruppe im Stall, geht die Menge an den zuletzt eingestallten Durchgang. */
 export interface FeedShare { index: number; batch: DBatch | null; kg: number; share: number; alive: number; rest: boolean }
 export function feedShares(stable: StableId, at: number, kg: number, data: DData, g: GrowthSettings,
-                           assigned = assignEvents(stable, data.batches ?? [], data.events, g), comps?: number[] | null): FeedShare[] {
+                           assigned = assignEvents(stable, data.batches ?? [], data.events, g), comps?: number[] | null, batchId?: string | null): FeedShare[] {
+  // Direkt auf einen Durchgang gebucht: ganze Menge dorthin
+  if (batchId) {
+    const k = assigned.list.findIndex((b) => b.id === batchId)
+    if (k >= 0) {
+      const grp = groupsAt(stable, data.batches ?? [], data.events, at, g, assigned).find((x) => x.index === k)
+      return [{ index: k, batch: assigned.list[k], kg, share: 1, alive: grp?.alive ?? 0, rest: grp?.rest ?? false }]
+    }
+  }
   const gs = groupsAt(stable, data.batches ?? [], data.events, at, g, assigned).filter((x) => x.alive > 0)
   let w = gs.map((x) => x.alive * Math.max(0.1, groupIntake(g, x)))
   // Gezielt in Abteile gefördert: nur die Gruppen, die diese Abteile belegen (anteilig nach belegten Abteilen)
@@ -624,7 +635,7 @@ export function batchStock(stable: StableId, batch: DBatch, data: DData, g: Grow
     if (mt < start || mt > now) continue
     const kg = fedFor(m, stable)
     if (!kg) continue
-    fedKg += feedShares(stable, mt, kg, dataB, g, assigned, fedComps(m, stable)).filter((x) => x.index === i).reduce((a, x) => a + x.kg, 0)
+    fedKg += feedShares(stable, mt, kg, dataB, g, assigned, fedComps(m, stable), fedBatch(m, stable)).filter((x) => x.index === i).reduce((a, x) => a + x.kg, 0)
   }
   let fcr: number | null = null
   if (batch.start_weight_kg && sold > 0 && alive === 0 && soldWeightKg > 0) {
@@ -652,16 +663,25 @@ export interface FeedSiloLevel {
  *  (Kurve × gelernte Faktoren × Abgleich der letzten 7 Tage). Gerechnet ab den letzten `days` Tagen,
  *  begrenzt auf 0 bis Fassungsvermögen. */
 export function feedSiloLevel(stable: StableId, capacityKg: number, data: DData, batches: DBatch[], g: GrowthSettings,
-                              factors?: number[], now = Date.now(), days = 21): FeedSiloLevel {
+                              factors?: number[], now = Date.now(), days = 21, part?: number): FeedSiloLevel {
   const from = startOfDay(now) - days * DAY
-  const fills = data.mixes.map((m) => ({ at: fedAt(m), kg: fedFor(m, stable) }))
-    .filter((f) => f.kg > 0 && f.at <= now).sort((a, b) => a.at - b.at)
+  // part: Index eines Durchgangs, wenn der Inhalt je Durchgang gerechnet wird (zwei Durchgänge im Stall)
+  const dataB = { ...data, batches }
+  const assigned = part != null ? assignEvents(stable, batches, data.events, g) : null
+  const fills = data.mixes.map((m) => {
+    const kg = fedFor(m, stable)
+    const at = fedAt(m)
+    if (part == null || !kg) return { at, kg }
+    return { at, kg: feedShares(stable, at, kg, dataB, g, assigned!, fedComps(m, stable), fedBatch(m, stable)).filter((x) => x.index === part).reduce((a, x) => a + x.kg, 0) }
+  }).filter((f) => f.kg > 0 && f.at <= now).sort((a, b) => a.at - b.at)
   const calib = calibrationFactor(stable, data, batches, g, 7, now, factors)
   const nextDay = (ms: number) => startOfDay(startOfDay(ms) + DAY + DAY / 2)
   const demandCache = new Map<number, number>()
+  const groupDemand = (d: number) => groupsAt(stable, batches, data.events, d, g, assigned!).filter((x) => x.index === part)
+    .reduce((s, x) => s + x.alive * groupIntake(g, x) * (factors?.[Math.min(x.dayInBatch, g.duration_days - 1)] ?? 1), 0)
   const perDay = (ms: number) => {
     const d = startOfDay(ms)
-    if (!demandCache.has(d)) demandCache.set(d, stableDemand(stable, data, batches, d, g, factors) * calib)
+    if (!demandCache.has(d)) demandCache.set(d, (part == null ? stableDemand(stable, data, batches, d, g, factors) : groupDemand(d)) * calib)
     return demandCache.get(d)!
   }
   // Verbrauch zwischen zwei Zeitpunkten, tageweise integriert
@@ -695,6 +715,15 @@ export function feedSiloLevel(stable: StableId, capacityKg: number, data: DData,
   } else if (perDay(now) > 0) emptyAt = now
   const last = fills.length ? fills[fills.length - 1] : null
   return { kg: level, capacityKg, ratio: capacityKg ? Math.min(1, level / capacityKg) : 0, perDayKg: perDay(now), emptyAt, lastFill: last }
+}
+
+/** Inhalt des Fütterungssilos je Durchgang, wenn zwei (oder mehr) Durchgänge im Stall stehen; sonst null. */
+export interface FeedSiloPart { index: number; batch: DBatch; rest: boolean; alive: number; level: FeedSiloLevel }
+export function feedSiloParts(stable: StableId, capacityKg: number, data: DData, batches: DBatch[], g: GrowthSettings,
+                              factors?: number[], now = Date.now()): FeedSiloPart[] | null {
+  const gs = groupsAt(stable, batches, data.events, now, g).filter((x) => x.alive > 0 && x.batch && x.index >= 0)
+  if (gs.length < 2) return null
+  return gs.map((x) => ({ index: x.index, batch: x.batch!, rest: x.rest, alive: x.alive, level: feedSiloLevel(stable, capacityKg, data, batches, g, factors, now, 21, x.index) }))
 }
 
 export const DEFAULT_FCR = 1.58

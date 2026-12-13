@@ -1,6 +1,6 @@
 // Auswertung eines Durchgangs: Tiere, Futter (anteilig gebucht), Leistung, Behandlungen.
 import type { AnimalEvent, Batch, FarmData, JournalEntry, Mix, SizeClass } from './types'
-import { assignEvents, batchStock, fedAt, fedComps, fedFor, feedShares, groupIntake, groupsAt, weightFor, type BatchStock, type StableId } from './domain'
+import { assignEvents, batchStock, fedAt, fedBatch, fedComps, fedFor, feedShares, groupIntake, groupsAt, weightFor, type BatchStock, type StableId } from './domain'
 
 const DAY = 86_400_000
 const sod = (ms: number) => { const d = new Date(ms); d.setHours(0, 0, 0, 0); return d.getTime() }
@@ -75,7 +75,7 @@ export function batchReport(batch: Batch, data: FarmData, now = Date.now()): Bat
     if (at < start || at > now) continue
     const kg = fedFor(m, st)
     if (!kg) continue
-    const sh = feedShares(st, at, kg, data, g, assigned, fedComps(m, st))
+    const sh = feedShares(st, at, kg, data, g, assigned, fedComps(m, st), fedBatch(m, st))
     const mine = sh.filter((x) => x.index === i)
     const myKg = mine.reduce((a, x) => a + x.kg, 0)
     if (myKg > 0) bookings.push({ mix: m, at, kg: myKg, share: myKg / kg, shared: sh.length > 1 })

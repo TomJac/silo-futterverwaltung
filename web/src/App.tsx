@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { Api } from './data/api'
 import type { FarmData } from './types'
-import { feedSiloLevel, growthForecast, learnCurve, type FeedSiloLevel, type GrowthForecast, type LearnedCurve } from './domain'
+import { feedSiloLevel, feedSiloParts, growthForecast, learnCurve, type FeedSiloPart, type FeedSiloLevel, type GrowthForecast, type LearnedCurve } from './domain'
 import { checkLocalReminder } from './reminders'
 import Dashboard from './views/Dashboard'
 import Feed from './views/Feed'
@@ -34,7 +34,8 @@ export interface Ctx {
   forecasts: Record<string, GrowthForecast>
   learned: LearnedCurve
   /** Füllstand der Fütterungssilos (berechnet) */
-  feedLevels: { alt: FeedSiloLevel; neu: FeedSiloLevel }
+  /** parts: Inhalt je Durchgang, wenn zwei Durchgänge im Stall stehen (Silo wird zweigeteilt dargestellt) */
+  feedLevels: { alt: FeedSiloLevel & { parts: FeedSiloPart[] | null }; neu: FeedSiloLevel & { parts: FeedSiloPart[] | null } }
   setWindowDays: (n: number) => void
   go: (t: Tab, action?: Action) => void
   action: Action | null
@@ -70,8 +71,18 @@ export default function App({ api, onLeaveDemo }: { api: Api; onLeaveDemo?: () =
   }, [data, windowDays])
   const learned = useMemo(() => (data ? learnCurve(data, data.batches, data.growth) : { factors: [], days: 0 }), [data])
   const feedLevels = useMemo(() => {
-    const mk = (st: 'alt' | 'neu') => data ? feedSiloLevel(st, data.feedSilos?.[st] ?? 4000, data, data.batches, data.growth, learned.factors)
-      : { kg: 0, capacityKg: 0, ratio: 0, perDayKg: 0, emptyAt: null, lastFill: null }
+    const mk = (st: 'alt' | 'neu') => {
+      if (!data) return { kg: 0, capacityKg: 0, ratio: 0, perDayKg: 0, emptyAt: null, lastFill: null, parts: null }
+      const cap = data.feedSilos?.[st] ?? 4000
+      const whole = feedSiloLevel(st, cap, data, data.batches, data.growth, learned.factors)
+      const parts = feedSiloParts(st, cap, data, data.batches, data.growth, learned.factors)
+      if (!parts) return { ...whole, parts }
+      // Zwei Durchgänge: Gesamtinhalt = Summe der Teile, leer = sobald der erste Teil leer ist
+      const kg = parts.reduce((s, p) => s + p.level.kg, 0)
+      const empties = parts.map((p) => p.level.emptyAt).filter((x): x is number => x != null)
+      return { ...whole, kg, ratio: cap ? Math.min(1, kg / cap) : 0, perDayKg: parts.reduce((s, p) => s + p.level.perDayKg, 0),
+        emptyAt: empties.length ? Math.min(...empties) : null, parts }
+    }
     return { alt: mk('alt'), neu: mk('neu') }
   }, [data, learned])
   const orderAlerts = useMemo(() => (data
