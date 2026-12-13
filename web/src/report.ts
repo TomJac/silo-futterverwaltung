@@ -7,9 +7,15 @@ const sod = (ms: number) => { const d = new Date(ms); d.setHours(0, 0, 0, 0); re
 const dms = (s: string) => new Date(s.length === 10 ? `${s}T00:00:00` : s).getTime()
 const days = (a: number, b: number) => Math.round((sod(a) - sod(b)) / DAY)
 
+/** Notiz am Verkauf, den „Durchgang beenden“ für die restlichen Tiere bucht */
+export const CLOSING_NOTE = 'Ausstallung bei Abschluss'
+
 export interface FeedBooking { mix: Mix; at: number; kg: number; share: number; shared: boolean }
 export interface BatchReport {
   batch: Batch
+  /** Abschluss-Buchung (Durchgang beendet) und die dabei gebuchte Ausstallung */
+  closing: AnimalEvent | null
+  closingSales: AnimalEvent[]
   stock: BatchStock
   running: boolean
   /** Haltungstage bis heute bzw. bis zur letzten Ausstallung */
@@ -153,7 +159,7 @@ export function batchReport(batch: Batch, data: FarmData, now = Date.now()): Bat
     .sort((a, b) => a.entry_date.localeCompare(b.entry_date))
 
   return {
-    batch, stock, running, dayCount, endDate, compartments: batch.compartments ?? [],
+    batch, closing: ev.find((e) => e.kind === 'abschluss') ?? null, closingSales: sales.filter((e) => e.note === CLOSING_NOTE), stock, running, dayCount, endDate, compartments: batch.compartments ?? [],
     feed: {
       kg: feedKg, sharedKg, partialFrom,
       perAnimalKg: feedKg / Math.max(1, (stock.stocked + stock.alive) / 2),

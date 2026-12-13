@@ -4,7 +4,7 @@
 export interface DSilo { id: string; capacity_kg: number; reorder_threshold_kg: number; lead_time_days: number }
 /** Abgang aus einem Stall: Verkauf oder Verlust */
 /** Abgang/Zugang: Verkauf, Verlust oder Umstallung (von `stable` nach `to_stable`, z. B. Restferkel in die Tenne) */
-export interface DEvent { stable: StableId; event_date: string; kind: 'verkauf' | 'verlust' | 'umstallung'; count: number; weight_kg?: number | null; to_stable?: StableId | null; batch_id?: string | null; compartment?: number | null }
+export interface DEvent { stable: StableId; event_date: string; kind: 'verkauf' | 'verlust' | 'umstallung' | 'abschluss'; count: number; weight_kg?: number | null; to_stable?: StableId | null; batch_id?: string | null; compartment?: number | null }
 
 export interface DData {
   events?: DEvent[]
@@ -556,6 +556,10 @@ export interface BatchStock {
   movedOut: number
   movedIn: number
   alive: number
+  /** Durchgang beendet (Abschluss gebucht) */
+  closed: boolean
+  /** Abweichung der Tierbilanz beim Abschluss */
+  diff: number
   lossRate: number
   /** Gefüttert im Durchgang (kg) */
   fedKg: number
@@ -600,11 +604,14 @@ export function batchStock(stable: StableId, batch: DBatch, data: DData, g: Grow
   const ev = i >= 0 ? out[i].filter((x) => x.date <= now) : []
   const sum = (f: (x: typeof ev[number]) => boolean, v: (x: typeof ev[number]) => number = (x) => Math.abs(x.delta)) => ev.filter(f).reduce((s, x) => s + v(x), 0)
   const movedOut = sum((x) => x.delta < 0 && x.e.kind === 'umstallung')
-  const movedIn = sum((x) => x.delta > 0)
+  const movedIn = sum((x) => x.delta > 0 && x.e.kind !== 'abschluss')
   const sold = sum((x) => x.e.kind === 'verkauf')
   const soldWeightKg = sum((x) => x.e.kind === 'verkauf', (x) => x.e.weight_kg ?? 0)
   const lost = sum((x) => x.e.kind === 'verlust')
-  const alive = Math.max(0, batch.animal_count - sold - lost - movedOut + movedIn)
+  // Abschluss: nicht aufgehende Tierbilanz (positiv = Tiere fehlen, negativ = zu viele verbucht)
+  const diff = sum((x) => x.e.kind === 'abschluss', (x) => x.e.count ?? 0)
+  const closed = ev.some((x) => x.e.kind === 'abschluss')
+  const alive = Math.max(0, batch.animal_count - sold - lost - movedOut + movedIn - diff)
   // Ende: letzte Ausstallung, wenn leer; sonst Haltungsdauer bzw. Beginn des nächsten Durchgangs
   const next = i >= 0 && list[i + 1] ? dateMs(list[i + 1].start_date) : Infinity
   const lastOut = ev.length ? ev[ev.length - 1].date + DAY : 0
@@ -624,7 +631,7 @@ export function batchStock(stable: StableId, batch: DBatch, data: DData, g: Grow
     const gain = soldWeightKg - batch.start_weight_kg * sold
     if (gain > 0) fcr = fedKg / gain
   }
-  return { start, end, stocked: batch.animal_count, sold, soldWeightKg, lost, movedOut, movedIn, alive, lossRate: batch.animal_count ? lost / batch.animal_count : 0, fedKg, fcr }
+  return { start, end, stocked: batch.animal_count, sold, soldWeightKg, lost, movedOut, movedIn, alive, closed, diff, lossRate: batch.animal_count ? lost / batch.animal_count : 0, fedKg, fcr }
 }
 
 // ───────────────────────── Fütterungssilos (Vorrat je Stall) ─────────────────────────

@@ -10,8 +10,8 @@ import { BatchList, CompartmentPicker } from './BatchReport'
 import type { Batch } from '../types'
 
 const num = (n: number, d = 0) => n.toLocaleString('de-DE', { maximumFractionDigits: d, minimumFractionDigits: d })
-type Kind = AnimalEvent['kind']
-const KIND_TITLE: Record<Kind, string> = { verkauf: 'Verkauf', verlust: 'Verlust', umstallung: 'Umstallung' }
+type Kind = Exclude<AnimalEvent['kind'], 'abschluss'>
+const KIND_TITLE: Record<AnimalEvent['kind'], string> = { verkauf: 'Verkauf', verlust: 'Verlust', umstallung: 'Umstallung', abschluss: 'Durchgang beendet (Abweichung)' }
 
 export default function Animals({ ctx, stable }: { ctx: Ctx; stable: Stable }) {
   const { data, api, reload } = ctx

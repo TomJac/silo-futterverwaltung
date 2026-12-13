@@ -300,3 +300,25 @@ describe('Abteile und Futterbuchung je Durchgang', () => {
     expect(batchStock('alt', batches[0], { ...data, mixes }, g, new Date('2026-12-10').getTime()).fedKg).toBeCloseTo(300)
   })
 })
+
+describe('Durchgang beenden', () => {
+  const g = DEFAULT_GROWTH
+  const batch = { id: 'b1', stable: 'alt' as const, start_date: '2026-10-01', animal_count: 840, start_weight_kg: 7 }
+  const base = [
+    { stable: 'alt' as const, event_date: '2026-11-10', kind: 'verlust' as const, count: 5, batch_id: 'b1' },
+    { stable: 'alt' as const, event_date: '2026-11-20', kind: 'verkauf' as const, count: 800, weight_kg: 800 * 31, batch_id: 'b1' },
+  ]
+  const now = new Date('2026-12-01').getTime()
+  it('hält fehlende Tiere als Abweichung fest', () => {
+    const ev = [...base, { stable: 'alt' as const, event_date: '2026-11-25', kind: 'verkauf' as const, count: 32, batch_id: 'b1' },
+      { stable: 'alt' as const, event_date: '2026-11-25', kind: 'abschluss' as const, count: 3, batch_id: 'b1' }]
+    const s = batchStock('alt', batch, { deliveries: [], mixes: [], corrections: [], events: ev, batches: [batch] }, g, now)
+    expect([s.alive, s.diff, s.closed, s.movedIn]).toEqual([0, 3, true, 0])
+  })
+  it('zu viele Tiere: negative Abweichung zählt nicht als Zugang', () => {
+    const ev = [...base, { stable: 'alt' as const, event_date: '2026-11-25', kind: 'verkauf' as const, count: 37, batch_id: 'b1' },
+      { stable: 'alt' as const, event_date: '2026-11-25', kind: 'abschluss' as const, count: -2, batch_id: 'b1' }]
+    const s = batchStock('alt', batch, { deliveries: [], mixes: [], corrections: [], events: ev, batches: [batch] }, g, now)
+    expect([s.alive, s.diff, s.movedIn]).toEqual([0, -2, 0])
+  })
+})

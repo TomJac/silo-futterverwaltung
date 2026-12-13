@@ -97,7 +97,8 @@ export interface AnimalEvent {
   id: string
   stable: Stable
   event_date: string // yyyy-mm-dd
-  kind: 'verkauf' | 'verlust' | 'umstallung'
+  /** abschluss: Durchgang beendet; count = Abweichung der Tierbilanz (positiv = Tiere fehlen, negativ = zu viele) */
+  kind: 'verkauf' | 'verlust' | 'umstallung' | 'abschluss'
   count: number
   /** Gesamtgewicht (Verkauf, Verlust, optional Umstallung) */
   weight_kg: number | null

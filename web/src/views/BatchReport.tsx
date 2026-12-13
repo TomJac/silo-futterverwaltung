@@ -3,13 +3,16 @@ import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAx
 import type { Ctx } from '../App'
 import { COMPARTMENTS, SIZE_CLASSES, stableTitle, type Batch, type BatchStable } from '../types'
 import { kgText } from '../domain'
-import { batchReport, type BatchReport } from '../report'
+import { CLOSING_NOTE, batchReport, type BatchReport } from '../report'
 import { spotLabel } from './LossSpot'
-import { Empty, Sheet, fmtDate } from './ui'
+import { ConfirmButton, Empty, NumberField, Sheet, fmtDate } from './ui'
 
 const num = (n: number, d = 0) => n.toLocaleString('de-DE', { maximumFractionDigits: d, minimumFractionDigits: d })
 export const compText = (c?: number[] | null) => (c?.length ? `Abteil ${[...c].sort().join(', ')}` : 'ganzer Stall')
 const short = (d: string) => fmtDate(d).slice(0, 6)
+/** Abweichung als Text: positiv = Tiere fehlen, negativ = zu viele */
+export const diffText = (d: number) => (d > 0 ? `${num(d)} ${d === 1 ? 'Tier fehlt' : 'Tiere fehlen'}` : `${num(-d)} ${d === -1 ? 'Tier' : 'Tiere'} zu viel`)
+const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
 
 /** Abteile 1–4 wählen; keins gewählt = ganzer Stall */
 export function CompartmentPicker({ value, onChange }: { value: number[]; onChange: (v: number[]) => void }) {
@@ -46,7 +49,7 @@ export function BatchList({ ctx, stable, onEdit }: { ctx: Ctx; stable: BatchStab
               <button className="row-btn row" onClick={() => setOpen(b)} aria-label={`Auswertung Durchgang ${fmtDate(b.start_date)}`}>
                 <div>
                   <div className="row-title">Einstallung {fmtDate(b.start_date)} <span className={`badge ${r.running ? 'plan' : ''}`}>{!r.running ? 'abgeschlossen' : r.dayCount > ctx.data.growth.duration_days ? `Restferkel · Tag ${r.dayCount}` : `läuft · Tag ${r.dayCount}`}</span></div>
-                  <div className="muted small">{compText(b.compartments)} · {num(r.stock.alive)} von {num(b.animal_count)} im Stall · {kgText(r.feed.kg)} Futter · {num(r.stock.lost)} Verluste</div>
+                  <div className="muted small">{compText(b.compartments)} · {num(r.stock.alive)} von {num(b.animal_count)} im Stall · {kgText(r.feed.kg)} Futter · {num(r.stock.lost)} Verluste{r.stock.diff ? <span className="warn-text"> · Abweichung {diffText(r.stock.diff)}</span> : null}</div>
                 </div>
                 <span className="link small">Auswertung</span>
               </button>
@@ -63,13 +66,16 @@ export function BatchList({ ctx, stable, onEdit }: { ctx: Ctx; stable: BatchStab
 export function BatchReportSheet({ ctx, batch, onClose, onEdit }: { ctx: Ctx; batch: Batch; onClose: () => void; onEdit?: () => void }) {
   const r: BatchReport = useMemo(() => batchReport(batch, ctx.data), [batch, ctx.data])
   const [showBookings, setShowBookings] = useState(false)
+  const [closing, setClosing] = useState(false)
   const s = r.stock
   const g = ctx.data.growth
   const diff = r.feed.expectedKg > 0 ? (r.feed.kg / r.feed.expectedKg - 1) * 100 : null
+  if (closing) return <CloseBatchSheet ctx={ctx} batch={batch} report={r} onClose={() => setClosing(false)} />
   return (
     <Sheet title={`Durchgang ${fmtDate(batch.start_date)}`} onClose={onClose} footer={
       <div className="actions" style={{ width: '100%' }}>
         {onEdit && <button onClick={onEdit}>Bearbeiten</button>}
+        {!r.closing && <button onClick={() => setClosing(true)}>Durchgang beenden</button>}
         <button className="primary" onClick={() => window.print()}>Drucken</button>
       </div>}>
       <div className="batch-report">
@@ -90,6 +96,17 @@ export function BatchReportSheet({ ctx, batch, onClose, onEdit }: { ctx: Ctx; ba
           {s.movedOut > 0 && <><dt>Umgestallt</dt><dd>{r.movedOut.map((e) => `${num(e.count)} nach ${stableTitle(e.to_stable ?? '')} (${short(e.event_date)})`).join(', ')}</dd></>}
           <dt>Verluste</dt><dd>{num(s.lost)} ({num(s.lossRate * 100, 1)} %){r.lossBySize.length > 0 && ` · ${r.lossBySize.map((x) => `${x.size ? SIZE_CLASSES.find((c) => c.id === x.size)?.title : 'ohne Größe'} ${x.count}`).join(', ')}`}</dd>
           {r.lossByCompartment.length > 0 && <><dt>Verluste je Ort</dt><dd>{r.lossByCompartment.map((x) => `${x.label}: ${x.count}`).join(' · ')}</dd></>}
+          {r.closing && <>
+            <dt>Beendet</dt><dd>{fmtDate(r.closing.event_date)}{r.closingSales.length ? ` · ${num(r.closingSales.reduce((a, e) => a + e.count, 0))} Tiere ausgestallt` : ''}{r.closing.note ? ` · ${r.closing.note}` : ''}</dd>
+            <dt>Abweichung</dt><dd>
+              <strong className={r.closing.count ? 'warn-text' : ''}>{r.closing.count ? diffText(r.closing.count) : 'keine'}</strong>
+              {r.closing.count ? <span className="muted small"> ({num(Math.abs(r.closing.count) / Math.max(1, s.stocked + s.movedIn) * 100, 1)} % der Tiere)</span> : null}
+              <div><ConfirmButton className="link danger-text small" label="Abschluss aufheben" onConfirm={async () => {
+                for (const e of r.closingSales) await ctx.api.deleteEvent(e.id)
+                await ctx.api.deleteEvent(r.closing!.id); await ctx.reload()
+              }} /></div>
+            </dd>
+          </>}
         </dl>
         {r.sales.length > 0 && (
           <ul className="list compact-list">
@@ -153,6 +170,61 @@ export function BatchReportSheet({ ctx, batch, onClose, onEdit }: { ctx: Ctx; ba
         )}
         <p className="hint">{r.notes} Notizen im Zeitraum{batch.compartments?.length ? ' für diese Abteile' : ''}.</p>
       </div>
+    </Sheet>
+  )
+}
+
+/** Durchgang beenden: restliche Tiere ausstallen, nicht aufgehende Tierbilanz als Abweichung festhalten. */
+function CloseBatchSheet({ ctx, batch, report, onClose }: { ctx: Ctx; batch: Batch; report: BatchReport; onClose: () => void }) {
+  const { api, reload } = ctx
+  const s = report.stock
+  const booked = s.stocked + s.movedIn - s.sold - s.lost - s.movedOut
+  const [count, setCount] = useState<number | null>(Math.max(0, booked))
+  const [date, setDate] = useState(today())
+  const [weight, setWeight] = useState<number | null>(null)
+  const [partner, setPartner] = useState('')
+  const [note, setNote] = useState('')
+  const [busy, setBusy] = useState(false)
+  const out = Math.max(0, Math.round(count ?? 0))
+  const diff = booked - out
+  const ok = count != null && count >= 0 && !!date && date >= batch.start_date
+  const pct = (d: number) => num(Math.abs(d) / Math.max(1, s.stocked + s.movedIn) * 100, 1)
+  const save = async () => {
+    setBusy(true)
+    try {
+      if (out > 0) await api.addEvent({ stable: batch.stable, event_date: date, kind: 'verkauf', count: out, weight_kg: weight, to_stable: null, size_class: null,
+        batch_id: batch.id, partner: partner.trim() || null, note: CLOSING_NOTE, created_by: api.userName })
+      await api.addEvent({ stable: batch.stable, event_date: date, kind: 'abschluss', count: diff, weight_kg: null, to_stable: null, size_class: null,
+        batch_id: batch.id, partner: null, note: note.trim() || null, created_by: api.userName })
+      await reload(); onClose()
+    } finally { setBusy(false) }
+  }
+  return (
+    <Sheet title="Durchgang beenden" onClose={onClose} footer={
+      <button className="primary wide" disabled={!ok || busy} onClick={save}>{out > 0 ? `${num(out)} Tiere ausstallen und beenden` : 'Durchgang beenden'}</button>}>
+      <p className="hint">Alle Tiere, die laut Buchungen noch im Stall stehen, werden ausgestallt. Was zwischen Einstallung, Verkäufen und Verlusten nicht aufgeht, wird als Abweichung festgehalten.</p>
+      <h3>Tierbilanz laut Buchungen</h3>
+      <dl>
+        <dt>Eingestallt</dt><dd>+ {num(s.stocked)}</dd>
+        {s.movedIn > 0 && <><dt>Hereingestallt</dt><dd>+ {num(s.movedIn)}</dd></>}
+        <dt>Verkauft</dt><dd>− {num(s.sold)}</dd>
+        <dt>Verluste</dt><dd>− {num(s.lost)}</dd>
+        {s.movedOut > 0 && <><dt>Umgestallt</dt><dd>− {num(s.movedOut)}</dd></>}
+        <dt>Noch im Stall</dt><dd className={booked < 0 ? 'warn-text' : ''}><strong>{num(booked)}</strong></dd>
+      </dl>
+      {booked < 0 && <p className="hint warn-text">Es wurden schon mehr Tiere verbucht als eingestallt.</p>}
+      <label>Ausstalldatum<input type="date" value={date} min={batch.start_date} onChange={(e) => setDate(e.target.value)} /></label>
+      <NumberField label="Tatsächlich ausgestallt" unit="Tiere" value={count} onChange={setCount} />
+      {out > 0 && <>
+        <NumberField label="Gesamtgewicht (optional)" value={weight} onChange={setWeight} />
+        {weight ? <p className="hint">Ø {num(weight / out, 1)} kg pro Tier</p> : null}
+        <label>Abnehmer <span className="muted small">(optional)</span><input value={partner} onChange={(e) => setPartner(e.target.value)} /></label>
+      </>}
+      <h3>Abweichung</h3>
+      <p className={diff ? 'warn-text' : ''}>{diff === 0 ? 'Keine Abweichung, die Tierzahl geht auf.'
+        : diff > 0 ? `${diffText(diff)}: eingestallt, aber weder verkauft noch als Verlust erfasst (${pct(diff)} %).`
+        : `${diffText(diff)}: mehr Tiere ausgestallt bzw. verbucht als eingestallt (${pct(diff)} %).`}</p>
+      <label>Notiz zur Abweichung <span className="muted small">(optional)</span><input value={note} onChange={(e) => setNote(e.target.value)} placeholder="z. B. Zählfehler bei Einstallung" /></label>
     </Sheet>
   )
 }
