@@ -289,4 +289,14 @@ describe('Abteile und Futterbuchung je Durchgang', () => {
     const b = batchStock('alt', batches[1], { ...data, mixes }, g, now).fedKg
     expect(a + b).toBeCloseTo(1000)
   })
+  it('bucht gezielt geförderte Mengen auf den Durchgang des Abteils', () => {
+    const data = { deliveries: [], mixes: [], corrections: [], events: [sale], batches }
+    const at = new Date('2026-12-02T08:00').getTime()
+    const only4 = feedShares('alt', at, 300, data, g, undefined, [4])
+    expect(only4.map((x) => [x.batch?.id, Math.round(x.kg)])).toEqual([['b1', 300]])
+    const only12 = feedShares('alt', at, 500, data, g, undefined, [1, 2])
+    expect(only12.map((x) => [x.batch?.id, Math.round(x.kg)])).toEqual([['b2', 500]])
+    const mixes = [{ mixed_at: '2026-12-02T08:00:00', components: [], feed_alt_kg: 300, feed_neu_kg: 0, feed_alt_comps: [4] }]
+    expect(batchStock('alt', batches[0], { ...data, mixes }, g, new Date('2026-12-10').getTime()).fedKg).toBeCloseTo(300)
+  })
 })

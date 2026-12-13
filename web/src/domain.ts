@@ -10,7 +10,7 @@ export interface DData {
   events?: DEvent[]
   batches?: DBatch[]
   deliveries: { silo_id: string; delivered_at: string; amount_kg: number }[]
-  mixes: { mixed_at: string; conveyed_at?: string | null; components: { silo_id: string; kg: number }[]; feed_alt_kg: number; feed_neu_kg: number; feed_tenne_kg?: number | null }[]
+  mixes: { mixed_at: string; conveyed_at?: string | null; components: { silo_id: string; kg: number }[]; feed_alt_kg: number; feed_neu_kg: number; feed_tenne_kg?: number | null; feed_alt_comps?: number[] | null; feed_neu_comps?: number[] | null }[]
   corrections: { silo_id: string; measured_at: string; measured_kg: number }[]
 }
 
@@ -130,6 +130,9 @@ export const inMixer = (m: DData['mixes'][number]) =>
   !m.conveyed_at && (m.feed_alt_kg || 0) + (m.feed_neu_kg || 0) + (m.feed_tenne_kg || 0) <= 0
 export const fedFor = (m: DData['mixes'][number], st: StableId) =>
   (st === 'alt' ? m.feed_alt_kg : st === 'neu' ? m.feed_neu_kg : m.feed_tenne_kg) || 0
+/** Abteile, in die eine Förderung gezielt lief (leer = ganzer Stall) */
+export const fedComps = (m: DData['mixes'][number], st: StableId) =>
+  (st === 'alt' ? m.feed_alt_comps : st === 'neu' ? m.feed_neu_comps : null) ?? null
 export interface DBatch { id?: string; stable: StableId; start_date: string; animal_count: number; start_weight_kg?: number | null
   /** Belegte Abteile (leer = ganzer Stall) */
   compartments?: number[] | null }
@@ -565,11 +568,22 @@ export interface BatchStock {
  *  Steht keine Gruppe im Stall, geht die Menge an den zuletzt eingestallten Durchgang. */
 export interface FeedShare { index: number; batch: DBatch | null; kg: number; share: number; alive: number; rest: boolean }
 export function feedShares(stable: StableId, at: number, kg: number, data: DData, g: GrowthSettings,
-                           assigned = assignEvents(stable, data.batches ?? [], data.events, g)): FeedShare[] {
+                           assigned = assignEvents(stable, data.batches ?? [], data.events, g), comps?: number[] | null): FeedShare[] {
   const gs = groupsAt(stable, data.batches ?? [], data.events, at, g, assigned).filter((x) => x.alive > 0)
-  const w = gs.map((x) => x.alive * Math.max(0.1, groupIntake(g, x)))
+  let w = gs.map((x) => x.alive * Math.max(0.1, groupIntake(g, x)))
+  // Gezielt in Abteile gefördert: nur die Gruppen, die diese Abteile belegen (anteilig nach belegten Abteilen)
+  if (comps?.length && comps.length < 4 && gs.length) {
+    const owner = (c: number) => [...gs].reverse().find((x) => !x.batch || coversCompartment(x.batch, c))
+    const owners = [1, 2, 3, 4].map(owner)
+    const tw = gs.map((x, k) => {
+      const owned = owners.filter((o) => o === x).length
+      const hit = comps.filter((c) => owners[c - 1] === x).length
+      return owned ? w[k] * hit / owned : 0
+    })
+    if (tw.some((v) => v > 0)) w = tw
+  }
   const total = w.reduce((a, b) => a + b, 0)
-  if (total > 0) return gs.map((x, k) => ({ index: x.index, batch: x.batch, kg: kg * w[k] / total, share: w[k] / total, alive: x.alive, rest: x.rest }))
+  if (total > 0) return gs.map((x, k) => ({ index: x.index, batch: x.batch, kg: kg * w[k] / total, share: w[k] / total, alive: x.alive, rest: x.rest })).filter((x) => x.kg > 0)
   const list = assigned.list
   let last = -1
   list.forEach((b, k) => { if (dateMs(b.start_date) <= at) last = k })
@@ -603,7 +617,7 @@ export function batchStock(stable: StableId, batch: DBatch, data: DData, g: Grow
     if (mt < start || mt > now) continue
     const kg = fedFor(m, stable)
     if (!kg) continue
-    fedKg += feedShares(stable, mt, kg, dataB, g, assigned).filter((x) => x.index === i).reduce((a, x) => a + x.kg, 0)
+    fedKg += feedShares(stable, mt, kg, dataB, g, assigned, fedComps(m, stable)).filter((x) => x.index === i).reduce((a, x) => a + x.kg, 0)
   }
   let fcr: number | null = null
   if (batch.start_weight_kg && sold > 0 && alive === 0 && soldWeightKg > 0) {

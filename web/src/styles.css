@@ -324,3 +324,5 @@ details.fold { padding-top: .6rem; padding-bottom: .6rem; }
 .table-wrap { overflow-x: auto; }
 .batch-table td { padding: .4rem .3rem; vertical-align: top; }
 .batch-table tr.clickable { cursor: pointer; }
+.convey-comps { margin: .6rem 0; }
+.convey-comps .form-row { margin: .2rem 0; }

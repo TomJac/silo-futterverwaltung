@@ -50,6 +50,9 @@ export interface Mix {
   feed_alt_kg: number
   feed_neu_kg: number
   feed_tenne_kg?: number | null
+  /** Gezielt in diese Abteile gefördert (leer = alle Abteile des Stalls) */
+  feed_alt_comps?: number[] | null
+  feed_neu_comps?: number[] | null
   /** Zeitpunkt der Förderung in die Fütterung; fehlt + keine Mengen = liegt noch im Mischer */
   conveyed_at?: string | null
   note: string | null

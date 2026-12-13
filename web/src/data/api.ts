@@ -19,7 +19,7 @@ export interface Api {
   addMix(m: NewMix): Promise<void>
   deleteMix(id: string): Promise<void>
   /** Mischung in die Fütterung fördern (Mengen je Stall + Zeitpunkt) */
-  conveyMix(id: string, feeds: Pick<Mix, 'feed_alt_kg' | 'feed_neu_kg' | 'feed_tenne_kg'>, at: string): Promise<void>
+  conveyMix(id: string, feeds: Pick<Mix, 'feed_alt_kg' | 'feed_neu_kg' | 'feed_tenne_kg' | 'feed_alt_comps' | 'feed_neu_comps'>, at: string): Promise<void>
   updateFeedSilos(f: { alt: number; neu: number }): Promise<void>
   addCorrection(c: NewCorrection): Promise<void>
   addBatch(b: Omit<Batch, 'id'>): Promise<void>

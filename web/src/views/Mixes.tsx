@@ -5,21 +5,23 @@ import { nextPlanStep, siloForFeed, stepTotal } from '../mixplan'
 import { kgText, stockAt } from '../domain'
 import { ConfirmButton, Empty, NumberField, Sheet, fmtDate, localInput } from './ui'
 import { MoreButton } from './ui'
-import { ConveySheet, ConveyTargets, mixTotal, suggestTarget } from './Convey'
-import { inMixer, fedAt, feedShares } from '../domain'
+import { ConveySheet, ConveyTargets, compsField, mixTotal, suggestTarget, type Comps } from './Convey'
+import { inMixer, fedAt, fedComps, feedShares, groupsAt } from '../domain'
 import type { FarmData } from '../types'
 
 /** Aufteilung einer Förderung auf die Durchgänge im Stall (nur wenn mehrere Gruppen drinstehen) */
-export function splitText(data: FarmData, stable: 'alt' | 'neu', at: number, kg: number) {
+export function splitText(data: FarmData, stable: 'alt' | 'neu', at: number, kg: number, comps?: number[] | null) {
   if (kg <= 0) return ''
-  const sh = feedShares(stable, at, kg, data, data.growth)
-  if (sh.length < 2) return ''
+  const sh = feedShares(stable, at, kg, data, data.growth, undefined, comps)
+  const multi = groupsAt(stable, data.batches, data.events, at, data.growth).filter((x) => x.alive > 0 && x.batch).length > 1
+  if (!multi) return ''
   return sh.map((x) => `${x.rest ? 'Rest ' : ''}${x.batch ? fmtDate(x.batch.start_date).slice(0, 6) : 'Plan'} ${kgText(x.kg)}`).join(' · ')
 }
 
 export function MixRow({ mix, siloName }: { mix: Mix; siloName: (id: string) => string }) {
   const total = mix.components.reduce((s, c) => s + c.kg, 0)
-  const feeds = [mix.feed_alt_kg > 0 && `Alter Stall ${kgText(mix.feed_alt_kg)}`, mix.feed_neu_kg > 0 && `Neuer Stall ${kgText(mix.feed_neu_kg)}`,
+  const ab = (c?: number[] | null) => (c?.length ? ` (Abt. ${c.join(', ')})` : '')
+  const feeds = [mix.feed_alt_kg > 0 && `Alter Stall ${kgText(mix.feed_alt_kg)}${ab(mix.feed_alt_comps)}`, mix.feed_neu_kg > 0 && `Neuer Stall ${kgText(mix.feed_neu_kg)}${ab(mix.feed_neu_comps)}`,
     (mix.feed_tenne_kg ?? 0) > 0 && `Tenne ${kgText(mix.feed_tenne_kg!)}`].filter(Boolean)
   return (
     <div className="row">
@@ -81,8 +83,8 @@ export default function Mixes({ ctx }: { ctx: Ctx }) {
             <dt>Erfasst von</dt><dd>{detail.created_by}</dd>
             {!inMixer(detail) && detail.conveyed_at && <><dt>Gefördert</dt><dd>{fmtDate(detail.conveyed_at, true)}</dd></>}
             {detail.components.map((c) => <Fragment2 key={c.silo_id} k={siloName(c.silo_id)} v={kgText(c.kg)} />)}
-            <dt>Alter Stall</dt><dd>{kgText(detail.feed_alt_kg)}{splitText(data, 'alt', fedAt(detail), detail.feed_alt_kg) && <div className="muted small">Gebucht: {splitText(data, 'alt', fedAt(detail), detail.feed_alt_kg)}</div>}</dd>
-            <dt>Neuer Stall</dt><dd>{kgText(detail.feed_neu_kg)}{splitText(data, 'neu', fedAt(detail), detail.feed_neu_kg) && <div className="muted small">Gebucht: {splitText(data, 'neu', fedAt(detail), detail.feed_neu_kg)}</div>}</dd>
+            <dt>Alter Stall</dt><dd>{kgText(detail.feed_alt_kg)}{detail.feed_alt_comps?.length ? ` · Abteil ${detail.feed_alt_comps.join(', ')}` : ''}{splitText(data, 'alt', fedAt(detail), detail.feed_alt_kg, fedComps(detail, 'alt')) && <div className="muted small">Gebucht: {splitText(data, 'alt', fedAt(detail), detail.feed_alt_kg, fedComps(detail, 'alt'))}</div>}</dd>
+            <dt>Neuer Stall</dt><dd>{kgText(detail.feed_neu_kg)}{detail.feed_neu_comps?.length ? ` · Abteil ${detail.feed_neu_comps.join(', ')}` : ''}{splitText(data, 'neu', fedAt(detail), detail.feed_neu_kg, fedComps(detail, 'neu')) && <div className="muted small">Gebucht: {splitText(data, 'neu', fedAt(detail), detail.feed_neu_kg, fedComps(detail, 'neu'))}</div>}</dd>
             {(detail.feed_tenne_kg ?? 0) > 0 && <><dt>Tenne</dt><dd>{kgText(detail.feed_tenne_kg!)}</dd></>}
             {detail.additives.map((a, i) => <Fragment2 key={i} k={`Zusatz: ${a.name}`} v={`${a.amount.toLocaleString('de-DE')} ${a.unit}${a.batch ? ` · Charge ${a.batch}` : ''}`} />)}
             {detail.note && <><dt>Notiz</dt><dd>{detail.note}</dd></>}
@@ -106,7 +108,7 @@ export function MixForm({ ctx, onClose }: { ctx: Ctx; onClose: () => void }) {
   const [when, setWhen] = useState(localInput())
   const [amounts, setAmounts] = useState<Record<string, number | null>>({})
   const [additives, setAdditives] = useState<(Omit<Additive, 'amount'> & { amount: number | null })[]>([])
-  const [feed, setFeed] = useState<{ alt: number | null; neu: number | null; tenne: number | null; target: 'alt' | 'neu' | 'tenne' | 'split' | null }>(
+  const [feed, setFeed] = useState<{ alt: number | null; neu: number | null; tenne: number | null; target: 'alt' | 'neu' | 'tenne' | 'split' | null; comps?: Comps }>(
     { alt: null, neu: null, tenne: null, target: null })
   const [later, setLater] = useState(false)
   const { alt, neu, tenne } = feed
@@ -149,6 +151,7 @@ export function MixForm({ ctx, onClose }: { ctx: Ctx; onClose: () => void }) {
         components: data.silos.filter((s) => (amounts[s.id] ?? 0) > 0).map((s) => ({ silo_id: s.id, kg: amounts[s.id]! })),
         additives: additives.filter((a) => a.name.trim()).map((a) => ({ name: a.name.trim(), amount: a.amount ?? 0, unit: a.unit, ...(a.batch ? { batch: a.batch } : {}) })),
         feed_alt_kg: later ? 0 : alt ?? 0, feed_neu_kg: later ? 0 : neu ?? 0, feed_tenne_kg: later ? 0 : tenne ?? 0,
+        feed_alt_comps: !later && (alt ?? 0) > 0 ? compsField(feed.comps?.alt) : null, feed_neu_comps: !later && (neu ?? 0) > 0 ? compsField(feed.comps?.neu) : null,
         conveyed_at: later ? null : new Date(when).toISOString(),
         note: note.trim() || null, created_by: api.userName, plan_step: planStep,
       })
@@ -222,6 +225,7 @@ export function MixForm({ ctx, onClose }: { ctx: Ctx; onClose: () => void }) {
       </div>
       {later ? <p className="hint">Die Mischung wird später über „Fördern“ in eine Fütterung gebracht.</p> : <>
         <ConveyTargets ctx={ctx} total={total} value={feed} onChange={setFeed} />
+        {(['alt', 'neu'] as const).map((st) => { const t = splitText(data, st, new Date(when).getTime(), feed[st] ?? 0, feed.comps?.[st]); return t && <p key={st} className="hint">Wird gebucht auf {st === 'alt' ? 'Alter Stall' : 'Neuer Stall'}: {t}</p> })}
         {!feed.target && <p className="hint">Vorschlag: {suggestTarget(ctx) === 'alt' ? 'Fütterung Alter Stall' : 'Fütterung Neuer Stall'} ist zuerst leer.</p>}
         {fed > 0 && Math.abs(fed - total) > 1 && <p className="warn-text small">Gefördert {kgText(fed)}, gemischt {kgText(total)}.</p>}
       </>}
