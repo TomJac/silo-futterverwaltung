@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { Ctx } from '../App'
 import { BATCH_STABLES, SIZE_CLASSES, STABLES, stableTitle, type AnimalEvent, type BatchStable, type SizeClass, type Stable } from '../types'
-import { activeBatch, batchStock, groupsAt, kgText, tenneState, weightFor, weightFromFeed, type Group } from '../domain'
+import { activeBatch, assignEvents, batchStock, groupsAt, kgText, tenneState, weightFor, weightFromFeed, type Group } from '../domain'
 import { ConfirmButton, EditedNote, Empty, NumberField, Sheet, fmtDate } from './ui'
 import { JournalForm } from './Journal'
 import { StableMap, TenneNotes, type Spot } from './StableMap'
@@ -104,51 +104,93 @@ function StockBlock({ ctx, stable, batch, group, multi, onEdit }: { ctx: Ctx; st
 
 const groupWeight = (g: Ctx['data']['growth'], x: Group) => weightFor(g, x.dayInBatch, x.startWeight)
 
-/** Verluste eines Stalls als eigene Liste: jedes Tier einzeln mit Bucht, Größe und Ursache */
-function LossList({ ctx, stable, onEdit }: { ctx: Ctx; stable: Stable; onEdit: (e: AnimalEvent) => void }) {
-  const { data, api, reload } = ctx
-  const [all, setAll] = useState(false)
-  // Nur Verluste der Tiere, die jetzt im Stall stehen: ab Einstallung der ältesten Gruppe (Restferkel eingeschlossen)
-  const since = stable === 'tenne' ? null : groupsAt(stable, data.batches, data.events, Date.now(), data.growth)
-    .filter((g) => g.batch && g.alive > 0).map((g) => g.batch!.start_date).sort()[0] ?? null
-  const losses = data.events.filter((e) => e.kind === 'verlust' && e.stable === stable && (!since || e.event_date >= since))
-    .sort((a, b) => b.event_date.localeCompare(a.event_date))
-  const total = losses.reduce((s, e) => s + e.count, 0)
-  const shown = all ? losses : losses.slice(0, 3)
+type Section = { batch: Batch | null; current: boolean }
+type SecRow = { id: string; date: string; batchId: string | null }
+
+/** Durchgänge eines Stalls (jüngster zuerst) und zu welchem Durchgang jede Tierbewegung gehört */
+function batchSections(ctx: Ctx, stable: Stable) {
+  const { data } = ctx
+  if (stable === 'tenne') return { sections: [{ batch: null, current: true }] as Section[], of: (_id: string): string | null => null }
+  const { list, out } = assignEvents(stable, data.batches, data.events, data.growth)
+  const owner = new Map<string, string>()
+  list.forEach((b, i) => out[i].forEach((x) => owner.set((x.e as AnimalEvent).id, b.id!)))
+  const present = new Set(groupsAt(stable, data.batches, data.events, Date.now(), data.growth).filter((g) => g.batch && g.alive > 0).map((g) => g.batch!.id))
+  const newest = [...list].reverse() as Batch[]
+  if (!present.size && newest[0]) present.add(newest[0].id)
+  const sections: Section[] = newest.map((b) => ({ batch: b, current: present.has(b.id) }))
+  sections.push({ batch: null, current: false })
+  return { sections, of: (id: string) => owner.get(id) ?? null }
+}
+
+/** Listet Einträge je Durchgang: aktuelle Durchgänge offen, frühere auf Wunsch */
+function BySection<R extends SecRow>({ sections, rows, sum, render, empty }: { sections: Section[]; rows: R[]; sum: (rs: R[]) => string; render: (r: R) => JSX.Element; empty: string }) {
+  const [older, setOlder] = useState(false)
+  const [open, setOpen] = useState<Record<string, boolean>>({})
+  const filled = sections.map((s) => ({ s, rs: rows.filter((r) => r.batchId === (s.batch?.id ?? null)).sort((x, y) => y.date.localeCompare(x.date)) }))
+  const cur = filled.filter((x) => x.s.current)
+  const old = filled.filter((x) => !x.s.current && x.rs.length)
+  const single = sections.length === 1
+  const block = ({ s, rs }: (typeof filled)[number]) => {
+    const key = s.batch?.id ?? '-'
+    const shown = open[key] ? rs : rs.slice(0, 3)
+    return (
+      <div key={key} className="sec-block">
+        {!single && <div className="sec-head">
+          <strong>{s.batch ? `Durchgang ${fmtDate(s.batch.start_date)}` : 'Ohne Durchgang'}</strong>
+          {s.batch?.compartments?.length ? <span className="badge comp-badge">Abteil {s.batch.compartments.join(', ')}</span> : null}
+          {rs.length > 0 && <span className="muted small sec-sum">{sum(rs)}</span>}
+        </div>}
+        {rs.length === 0 ? <p className="muted small sec-empty">{empty}</p> : <ul className="list">{shown.map(render)}</ul>}
+        {rs.length > 3 && <button className="link small" onClick={() => setOpen({ ...open, [key]: !open[key] })}>{open[key] ? 'Weniger zeigen' : `Alle ${rs.length} zeigen`}</button>}
+      </div>
+    )
+  }
   return (
     <>
-      <h3>Verluste{total > 0 ? ` (${num(total)})` : ''}{since && <span className="muted small"> seit {fmtDate(since)}</span>}</h3>
-      {losses.length === 0 ? <Empty>Keine Verluste eingetragen.</Empty> : (
-        <ul className="list loss-list">
-          {shown.map((e) => (
-            <li key={e.id} className="row">
-              <div>
-                <div className="row-title">{spotLabel(e) || 'Ohne Ortsangabe'}{e.size_class ? <span className="badge warn loss-size">{SIZE_CLASSES.find((c) => c.id === e.size_class)?.title}</span> : null}</div>
-                <div className="muted small">{[fmtDate(e.event_date), e.note ?? '', e.created_by].filter(Boolean).join(' · ')}<EditedNote item={e} /></div>
-              </div>
-              <div className="row-end">
-                <strong className="warn-text">−{num(e.count)}</strong>
-                <button className="link small" onClick={() => onEdit(e)}>Bearbeiten</button>
-                <ConfirmButton className="link danger-text small" label="Löschen" onConfirm={async () => { await api.deleteEvent(e.id); reload() }} />
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
-      {losses.length > 3 && <button className="link small" onClick={() => setAll(!all)}>{all ? 'Weniger zeigen' : `Alle ${losses.length} zeigen`}</button>}
+      {cur.map(block)}
+      {old.length > 0 && <button className="link small sec-older" onClick={() => setOlder(!older)}>{older ? 'Frühere Durchgänge ausblenden' : `Frühere Durchgänge zeigen (${old.length})`}</button>}
+      {older && old.map(block)}
     </>
   )
 }
 
-/** Tierbewegungen eines Stalls: Einstallungen, Verkäufe, Umstallungen hinein und hinaus (Verluste stehen in eigener Liste) */
+/** Verluste eines Stalls als eigene Liste je Durchgang: jedes Tier einzeln mit Bucht, Größe und Ursache */
+function LossList({ ctx, stable, onEdit }: { ctx: Ctx; stable: Stable; onEdit: (e: AnimalEvent) => void }) {
+  const { data, api, reload } = ctx
+  const { sections, of } = batchSections(ctx, stable)
+  const rows = data.events.filter((e) => e.kind === 'verlust' && e.stable === stable).map((e) => ({ id: e.id, date: e.event_date, batchId: of(e.id), e }))
+  const total = rows.filter((r) => sections.some((s) => s.current && (s.batch?.id ?? null) === r.batchId)).reduce((s, r) => s + r.e.count, 0)
+  return (
+    <>
+      <h3>Verluste{total > 0 ? ` (${num(total)})` : ''}</h3>
+      {rows.length === 0 ? <Empty>Keine Verluste eingetragen.</Empty> : (
+        <BySection sections={sections} rows={rows} empty="Keine Verluste." sum={(rs) => `${num(rs.reduce((s, r) => s + r.e.count, 0))} Tiere`} render={({ e }) => (
+          <li key={e.id} className="row">
+            <div>
+              <div className="row-title">{spotLabel(e) || 'Ohne Ortsangabe'}{e.size_class ? <span className="badge warn loss-size">{SIZE_CLASSES.find((c) => c.id === e.size_class)?.title}</span> : null}</div>
+              <div className="muted small">{[fmtDate(e.event_date), e.note ?? '', e.created_by].filter(Boolean).join(' · ')}<EditedNote item={e} /></div>
+            </div>
+            <div className="row-end">
+              <strong className="warn-text">−{num(e.count)}</strong>
+              <button className="link small" onClick={() => onEdit(e)}>Bearbeiten</button>
+              <ConfirmButton className="link danger-text small" label="Löschen" onConfirm={async () => { await api.deleteEvent(e.id); reload() }} />
+            </div>
+          </li>
+        )} />
+      )}
+    </>
+  )
+}
+
+/** Tierbewegungen eines Stalls je Durchgang: Einstallungen, Verkäufe, Umstallungen hinein und hinaus (Verluste stehen in eigener Liste) */
 function Movements({ ctx, stable, onEdit, onEditBatch }: { ctx: Ctx; stable: Stable; onEdit: (e: AnimalEvent) => void; onEditBatch: (b: Batch) => void }) {
   const { data, api, reload } = ctx
-  const [all, setAll] = useState(false)
-  type Row = { id: string; date: string; title: string; detail: string; delta: number; warn?: boolean; del?: () => Promise<void>; edit?: () => void; edited?: AnimalEvent | Batch }
+  const { sections, of } = batchSections(ctx, stable)
+  type Row = SecRow & { title: string; detail: string; delta: number; del?: () => Promise<void>; edit?: () => void; edited?: AnimalEvent | Batch }
   const rows: Row[] = []
   for (const b of data.batches) {
     if (b.stable !== stable) continue
-    rows.push({ id: 'b' + b.id, date: b.start_date, title: 'Einstallung', delta: b.animal_count, edit: () => onEditBatch(b), edited: b,
+    rows.push({ id: 'b' + b.id, date: b.start_date, batchId: b.id, title: 'Einstallung', delta: b.animal_count, edit: () => onEditBatch(b), edited: b,
       detail: [b.start_weight_kg ? `${num(b.start_weight_kg, 1)} kg` : '', b.supplier ?? ''].filter(Boolean).join(' · ') })
   }
   for (const e of data.events) {
@@ -161,32 +203,28 @@ function Movements({ ctx, stable, onEdit, onEditBatch }: { ctx: Ctx; stable: Sta
       e.weight_kg ? `${kgText(e.weight_kg)} (Ø ${num(e.weight_kg / e.count, 1)} kg)` : '',
       e.partner ?? '', e.note ?? '', e.created_by,
     ].filter(Boolean).join(' · ')
-    rows.push({ id: e.id, date: e.event_date, title, detail, delta: incoming ? e.count : -e.count,
+    rows.push({ id: e.id, date: e.event_date, batchId: of(e.id), title, detail, delta: incoming ? e.count : -e.count,
       del: async () => { await api.deleteEvent(e.id); reload() }, edit: e.kind === 'abschluss' ? undefined : () => onEdit(e), edited: e })
   }
-  rows.sort((a, b) => b.date.localeCompare(a.date))
-  const shown = all ? rows : rows.slice(0, 3)
+  const net = (rs: Row[]) => { const n = rs.reduce((s, r) => s + r.delta, 0); return `Saldo ${n > 0 ? '+' : n < 0 ? '−' : ''}${num(Math.abs(n))}` }
   return (
     <>
       <h3>Tierbewegungen</h3>
       {rows.length === 0 ? <Empty>Noch keine Tierbewegungen.</Empty> : (
-        <ul className="list">
-          {shown.map((r) => (
-            <li key={r.id} className="row">
-              <div>
-                <div className="row-title">{r.title}</div>
-                <div className="muted small">{fmtDate(r.date)}{r.detail ? ` · ${r.detail}` : ''}{r.edited && <EditedNote item={r.edited} />}</div>
-              </div>
-              <div className="row-end">
-                <strong className={r.warn ? 'warn-text' : ''}>{r.delta > 0 ? '+' : '−'}{num(Math.abs(r.delta))}</strong>
-                {r.edit && <button className="link small" onClick={r.edit}>Bearbeiten</button>}
-                {r.del && <ConfirmButton className="link danger-text small" label="Löschen" onConfirm={r.del} />}
-              </div>
-            </li>
-          ))}
-        </ul>
+        <BySection sections={sections} rows={rows} empty="Keine Bewegungen." sum={net} render={(r) => (
+          <li key={r.id} className="row">
+            <div>
+              <div className="row-title">{r.title}</div>
+              <div className="muted small">{fmtDate(r.date)}{r.detail ? ` · ${r.detail}` : ''}{r.edited && <EditedNote item={r.edited} />}</div>
+            </div>
+            <div className="row-end">
+              <strong>{r.delta > 0 ? '+' : '−'}{num(Math.abs(r.delta))}</strong>
+              {r.edit && <button className="link small" onClick={r.edit}>Bearbeiten</button>}
+              {r.del && <ConfirmButton className="link danger-text small" label="Löschen" onConfirm={r.del} />}
+            </div>
+          </li>
+        )} />
       )}
-      {rows.length > 3 && <button className="link small" onClick={() => setAll(!all)}>{all ? 'Weniger zeigen' : `Alle ${rows.length} zeigen`}</button>}
     </>
   )
 }

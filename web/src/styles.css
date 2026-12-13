@@ -339,3 +339,9 @@ details.fold { padding-top: .6rem; padding-bottom: .6rem; }
 .comp-badge { background: var(--green-2); color: var(--green); font-size: .78rem; padding: .1rem .55rem; }
 .dash-group { margin: .35rem 0; }
 .dash-group .comp-badge { margin-left: .3rem; }
+
+.sec-block { margin-bottom: .6rem; }
+.sec-head { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .5rem; padding: .35rem 0; border-bottom: 1px solid var(--line); }
+.sec-sum { margin-left: auto; }
+.sec-empty { margin: .4rem 0; }
+.sec-older { display: block; margin: .2rem 0 .6rem; }
