@@ -92,7 +92,7 @@ export function createCloudApi(farmId: string, userName: string): Api {
     async addMix(m) { check(await db.from('mixes').insert({ ...m, farm_id: farmId })) },
     async conveyMix(id, f, at) { check(await db.from('mixes').update({ ...f, conveyed_at: at }).eq('id', id)) },
     async updateFeedSilos(f) { check(await db.from('farms').update({ feed_silos: f }).eq('id', farmId)) },
-    async deleteMix(id) { check(await db.from('mixes').delete().eq('id', id)) },
+    async deleteMix(id) { check(await db.from('mixes').delete().eq('parent_id', id)); check(await db.from('mixes').delete().eq('id', id)) },
     async addCorrection(c) { check(await db.from('stock_corrections').insert({ ...c, farm_id: farmId })) },
     async saveTask(t) {
       const { id, ...rest } = t

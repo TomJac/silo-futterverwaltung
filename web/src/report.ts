@@ -86,12 +86,13 @@ export function batchReport(batch: Batch, data: FarmData, now = Date.now()): Bat
   const silo = new Map<string, number>()
   const add = new Map<string, { name: string; unit: string; amount: number }>()
   for (const b of bookings) {
-    const total = b.mix.components.reduce((a, c) => a + c.kg, 0)
+    // Silos und Zusatzstoffe anteilig an der ursprünglichen Mischung (auch bei Teilentnahme / Rest im Mischer)
+    const root = (b.mix.parent_id && data.mixes.find((m) => m.id === b.mix.parent_id)) || b.mix
+    const total = root.components.reduce((a, c) => a + c.kg, 0)
     const f = total > 0 ? b.kg / total : 0
-    for (const c of b.mix.components) silo.set(c.silo_id, (silo.get(c.silo_id) ?? 0) + c.kg * f)
-    const allFed = (b.mix.feed_alt_kg || 0) + (b.mix.feed_neu_kg || 0) + (b.mix.feed_tenne_kg || 0)
-    const fa = allFed > 0 ? b.kg / allFed : 0
-    for (const a of b.mix.additives) {
+    for (const c of root.components) silo.set(c.silo_id, (silo.get(c.silo_id) ?? 0) + c.kg * f)
+    const fa = f
+    for (const a of root.additives) {
       const k = `${a.name}|${a.unit}`
       const cur = add.get(k) ?? { name: a.name, unit: a.unit, amount: 0 }
       cur.amount += a.amount * fa

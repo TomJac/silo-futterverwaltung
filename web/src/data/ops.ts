@@ -39,10 +39,10 @@ export const OPS = {
   updateSilo(d: FarmData, [s]: Args) { d.silos = d.silos.map((x) => (x.id === s.id ? s : x)) },
   addDelivery(d: FarmData, [x, scan_path]: Args, uid: () => string) { d.deliveries.push({ ...x, id: uid(), scan_path: scan_path ?? null, created_at: nowIso() }) },
   deleteDelivery(d: FarmData, [id]: Args) { d.deliveries = d.deliveries.filter((x) => x.id !== id) },
-  addMix(d: FarmData, [m]: Args, uid: () => string) { d.mixes.push({ ...m, id: uid(), created_at: nowIso() }) },
+  addMix(d: FarmData, [m]: Args, uid: () => string) { d.mixes.push({ ...m, id: m.id ?? uid(), created_at: nowIso() }) },
   conveyMix(d: FarmData, [id, f, at]: Args) { d.mixes = d.mixes.map((m) => (m.id === id ? { ...m, ...f, conveyed_at: at } : m)) },
   updateFeedSilos(d: FarmData, [f]: Args) { d.feedSilos = f },
-  deleteMix(d: FarmData, [id]: Args) { d.mixes = d.mixes.filter((m) => m.id !== id) },
+  deleteMix(d: FarmData, [id]: Args) { d.mixes = d.mixes.filter((m) => m.id !== id && m.parent_id !== id) },
   addCorrection(d: FarmData, [c]: Args, uid: () => string) { d.corrections.push({ ...c, id: uid() }) },
   saveTask(d: FarmData, [t]: Args, uid: () => string) {
     if (t.id) d.tasks = d.tasks.map((x) => (x.id === t.id ? { ...x, ...t } : x))

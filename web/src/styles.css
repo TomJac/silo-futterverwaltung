@@ -326,3 +326,4 @@ details.fold { padding-top: .6rem; padding-bottom: .6rem; }
 .batch-table tr.clickable { cursor: pointer; }
 .convey-comps { margin: .6rem 0; }
 .convey-comps .form-row { margin: .2rem 0; }
+.rest-hint strong { color: var(--green); }

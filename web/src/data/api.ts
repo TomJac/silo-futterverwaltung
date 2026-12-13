@@ -1,7 +1,7 @@
 import type { AnimalEvent, JournalEntry, Task, Batch, Delivery, FarmData, GrowthSettings, Mix, MixPlan, Silo, StockCorrection } from '../types'
 
 export type NewDelivery = Omit<Delivery, 'id' | 'scan_path' | 'created_at'>
-export type NewMix = Omit<Mix, 'id' | 'created_at'>
+export type NewMix = Omit<Mix, 'id' | 'created_at'> & { id?: string }
 export type NewCorrection = Omit<StockCorrection, 'id'>
 
 export interface Member { user_id: string; display_name: string; role: 'owner' | 'member' }

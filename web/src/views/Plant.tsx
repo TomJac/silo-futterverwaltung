@@ -30,7 +30,7 @@ export default function Plant({ ctx, compact = false }: { ctx: Ctx; compact?: bo
   const today = new Date(); today.setHours(0, 0, 0, 0)
   const todays = data.mixes.filter((m) => new Date(m.mixed_at) >= today)
   const fedToday = (k: 'feed_alt_kg' | 'feed_neu_kg' | 'feed_tenne_kg') => todays.reduce((s, m) => s + (m[k] ?? 0), 0)
-  const last = [...data.mixes].sort(byNewest)[0]
+  const last = [...data.mixes].filter((m) => !m.parent_id).sort(byNewest)[0]
   const lastKg = last ? last.components.reduce((s, c) => s + c.kg, 0) : 0
   const lastTime = last ? new Date(last.mixed_at).toLocaleString('de-DE', { weekday: 'short', hour: '2-digit', minute: '2-digit' }) : ''
   const tenneToday = fedToday('feed_tenne_kg')

@@ -19,7 +19,14 @@ const TARGETS: { id: Target; title: string }[] = [
   { id: 'split', title: 'Aufteilen' },
 ]
 
-export const mixTotal = (m: Mix) => m.components.reduce((s, c) => s + c.kg, 0)
+export const mixTotal = (m: Mix) => m.components.reduce((s, c) => s + c.kg, 0) + (m.carry_kg ?? 0)
+
+/** Teilentnahme: Was nach dem Fördern im Mischer bleibt, wird als offene Rest-Mischung angelegt. */
+export async function keepRest(ctx: Ctx, mix: Pick<Mix, 'mixed_at' | 'plan_step'> & { id: string; parent_id?: string | null }, rest: number) {
+  if (rest <= 1) return
+  await ctx.api.addMix({ mixed_at: mix.mixed_at, components: [], additives: [], feed_alt_kg: 0, feed_neu_kg: 0, feed_tenne_kg: 0, conveyed_at: null,
+    carry_kg: Math.round(rest * 10) / 10, parent_id: mix.parent_id ?? mix.id, note: 'Rest im Mischer', plan_step: mix.plan_step ?? null, created_by: ctx.api.userName })
+}
 
 /** Auswahl, wohin eine Mischung gefördert wird; Vorschlag: das Fütterungssilo, das zuerst leer ist. */
 export function ConveyTargets({ ctx, total, value, onChange }: {
@@ -46,6 +53,9 @@ export function ConveyTargets({ ctx, total, value, onChange }: {
           </button>
         ))}
       </div>
+      {value.target && value.target !== 'split' && (
+        <div className="form-row"><span>Menge</span><NumberField value={value[value.target]} onChange={(v) => onChange({ ...value, [value.target as 'alt']: v })} aria="Fördermenge" /></div>
+      )}
       {value.target === 'split' && (
         <>
           <div className="form-row"><span>Alter Stall</span><NumberField value={value.alt} onChange={(v) => onChange({ ...value, alt: v })} aria="Alter Stall" /></div>
@@ -86,8 +96,10 @@ export function ConveySheet({ ctx, mix, onClose }: { ctx: Ctx; mix: Mix; onClose
   const sum = (v.alt ?? 0) + (v.neu ?? 0) + (v.tenne ?? 0)
   const save = async () => {
     setBusy(true)
+    const rest = total - sum
     await api.conveyMix(mix.id, { feed_alt_kg: v.alt ?? 0, feed_neu_kg: v.neu ?? 0, feed_tenne_kg: v.tenne ?? 0,
       feed_alt_comps: (v.alt ?? 0) > 0 ? compsField(v.comps?.alt) : null, feed_neu_comps: (v.neu ?? 0) > 0 ? compsField(v.comps?.neu) : null }, new Date(when).toISOString())
+    await keepRest(ctx, mix, rest)
     await reload(); onClose()
   }
   return (
@@ -96,8 +108,16 @@ export function ConveySheet({ ctx, mix, onClose }: { ctx: Ctx; mix: Mix; onClose
       <h3>Wohin?</h3>
       <ConveyTargets ctx={ctx} total={total} value={v} onChange={setV} />
       {(['alt', 'neu'] as const).map((st) => { const t = splitText(ctx.data, st, new Date(when).getTime(), v[st] ?? 0, v.comps?.[st]); return t && <p key={st} className="hint">Wird gebucht auf {st === 'alt' ? 'Alter Stall' : 'Neuer Stall'}: {t}</p> })}
-      {sum > 0 && Math.abs(sum - total) > 1 && <p className="warn-text small">Gefördert {kgText(sum)}, gemischt {kgText(total)}.</p>}
+      <RestHint total={total} sum={sum} />
       <label>Zeitpunkt<input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} /></label>
     </Sheet>
   )
+}
+
+/** Hinweis bei Teilentnahme bzw. zu viel eingetragener Menge */
+export function RestHint({ total, sum }: { total: number; sum: number }) {
+  if (sum <= 0 || Math.abs(sum - total) <= 1) return null
+  return sum < total
+    ? <p className="hint rest-hint">Teilentnahme: <strong>{kgText(total - sum)}</strong> bleiben im Mischer und können später gefördert werden.</p>
+    : <p className="warn-text small">Gefördert {kgText(sum)}, im Mischer sind nur {kgText(total)}.</p>
 }

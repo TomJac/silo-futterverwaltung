@@ -56,6 +56,10 @@ export interface Mix {
   /** Zeitpunkt der Förderung in die Fütterung; fehlt + keine Mengen = liegt noch im Mischer */
   conveyed_at?: string | null
   note: string | null
+  /** Teilentnahme: Rest, der nach einer Förderung im Mischer blieb (ohne eigene Silo-Entnahme) */
+  carry_kg?: number | null
+  /** Ursprüngliche Mischung des Rests */
+  parent_id?: string | null
   /** Schritt aus dem Mischplan, z. B. "M3" */
   plan_step?: string | null
   created_by: string
