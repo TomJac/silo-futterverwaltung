@@ -44,9 +44,9 @@ export default function Animals({ ctx, stable }: { ctx: Ctx; stable: Stable }) {
           return (
             <StableMap key={st.id} ctx={ctx} stable={st.id} title={st.title} alive={b?.totalAlive ?? 0}
               onAddNote={(s, spot) => setForm({ kind: 'notiz', stable: s, spot })}
-              actions={buttons(st.id)} footer={<><BatchList ctx={ctx} stable={st.id} onEdit={(b) => setForm({ kind: 'einstallung', stable: st.id, batch: b })} /><LossList ctx={ctx} stable={st.id} onEdit={editEvent} /><Movements ctx={ctx} stable={st.id} onEdit={editEvent} onEditBatch={editBatch} /></>}>
+              actions={buttons(st.id)} footer={<BatchList ctx={ctx} stable={st.id} onEdit={(b) => setForm({ kind: 'einstallung', stable: st.id, batch: b })} />}>
               {blocks.length === 0 ? <p className="muted">Kein aktueller Durchgang eingetragen.</p>
-                : blocks.map(({ batch, group }) => <StockBlock key={batch.id} ctx={ctx} stable={st.id} batch={batch} group={group} multi={blocks.length > 1} onEdit={() => editBatch(batch)} />)}
+                : blocks.map(({ batch, group }) => <StockBlock key={batch.id} ctx={ctx} stable={st.id} batch={batch} group={group} multi={blocks.length > 1} onEdit={() => editBatch(batch)} onEditEvent={editEvent} onEditBatch={editBatch} />)}
             </StableMap>
           )
         })}
@@ -70,8 +70,10 @@ export default function Animals({ ctx, stable }: { ctx: Ctx; stable: Stable }) {
 }
 
 /** Bestand eines Durchgangs im Stall: Abteile, Tiere, Gewicht, Futter */
-function StockBlock({ ctx, stable, batch, group, multi, onEdit }: { ctx: Ctx; stable: BatchStable; batch: Batch; group: Group | null; multi: boolean; onEdit: () => void }) {
+function StockBlock({ ctx, stable, batch, group, multi, onEdit, onEditEvent, onEditBatch }: { ctx: Ctx; stable: BatchStable; batch: Batch; group: Group | null; multi: boolean; onEdit: () => void; onEditEvent: (e: AnimalEvent) => void; onEditBatch: (b: Batch) => void }) {
   const { data } = ctx
+  const [show, setShow] = useState<'verluste' | 'bewegungen' | null>(null)
+  const toggle = (k: 'verluste' | 'bewegungen') => setShow(show === k ? null : k)
   const s = batchStock(stable, batch, data, data.growth)
   const part = ctx.feedLevels[stable].parts?.find((p) => p.batch.id === batch.id)
   const w = group ? groupWeight(data.growth, group) : null
@@ -98,6 +100,12 @@ function StockBlock({ ctx, stable, batch, group, multi, onEdit }: { ctx: Ctx; st
         <dt>Gefüttert</dt><dd>{kgText(s.fedKg)}{s.fcr ? ` · Futterverwertung 1 : ${num(s.fcr, 2)}` : ''}</dd>
         {part && <><dt>Im Fütterungssilo</dt><dd>ca. {kgText(part.level.kg)} · {kgText(part.level.perDayKg)}/Tag</dd></>}
       </dl>
+      <div className="quick detail-toggles">
+        <button className={`chip ${show === 'verluste' ? 'active' : ''}`} aria-expanded={show === 'verluste'} onClick={() => toggle('verluste')}>Verluste {show === 'verluste' ? 'ausblenden' : 'anzeigen'}</button>
+        <button className={`chip ${show === 'bewegungen' ? 'active' : ''}`} aria-expanded={show === 'bewegungen'} onClick={() => toggle('bewegungen')}>Tierbewegungen {show === 'bewegungen' ? 'ausblenden' : 'anzeigen'}</button>
+      </div>
+      {show === 'verluste' && <LossList ctx={ctx} stable={stable} only={batch.id} onEdit={onEditEvent} />}
+      {show === 'bewegungen' && <Movements ctx={ctx} stable={stable} only={batch.id} onEdit={onEditEvent} onEditBatch={onEditBatch} />}
     </div>
   )
 }
@@ -121,6 +129,12 @@ function batchSections(ctx: Ctx, stable: Stable) {
   sections.push({ batch: null, current: false })
   return { sections, of: (id: string) => owner.get(id) ?? null }
 }
+
+/** Nur ein Durchgang: eine Liste ohne Abschnittskopf */
+const onlyBatch = (x: ReturnType<typeof batchSections>, only?: string) => only
+  ? { sections: [{ batch: null, current: true }] as Section[], of: (id: string) => (x.of(id) === only ? null : '-') }
+  : x
+const keep = (only?: string) => (r: SecRow) => !only || r.batchId === null
 
 /** Listet Einträge je Durchgang: aktuelle Durchgänge offen, frühere auf Wunsch */
 function BySection<R extends SecRow>({ sections, rows, sum, render, empty }: { sections: Section[]; rows: R[]; sum: (rs: R[]) => string; render: (r: R) => JSX.Element; empty: string }) {
@@ -155,14 +169,14 @@ function BySection<R extends SecRow>({ sections, rows, sum, render, empty }: { s
 }
 
 /** Verluste eines Stalls als eigene Liste je Durchgang: jedes Tier einzeln mit Bucht, Größe und Ursache */
-function LossList({ ctx, stable, onEdit }: { ctx: Ctx; stable: Stable; onEdit: (e: AnimalEvent) => void }) {
+function LossList({ ctx, stable, onEdit, only }: { ctx: Ctx; stable: Stable; onEdit: (e: AnimalEvent) => void; only?: string }) {
   const { data, api, reload } = ctx
-  const { sections, of } = batchSections(ctx, stable)
-  const rows = data.events.filter((e) => e.kind === 'verlust' && e.stable === stable).map((e) => ({ id: e.id, date: e.event_date, batchId: of(e.id), e }))
+  const { sections, of } = onlyBatch(batchSections(ctx, stable), only)
+  const rows = data.events.filter((e) => e.kind === 'verlust' && e.stable === stable).map((e) => ({ id: e.id, date: e.event_date, batchId: of(e.id), e })).filter(keep(only))
   const total = rows.filter((r) => sections.some((s) => s.current && (s.batch?.id ?? null) === r.batchId)).reduce((s, r) => s + r.e.count, 0)
   return (
     <>
-      <h3>Verluste{total > 0 ? ` (${num(total)})` : ''}</h3>
+      {only ? <h4 className="detail-head">Verluste</h4> : <h3>Verluste{total > 0 ? ` (${num(total)})` : ''}</h3>}
       {rows.length === 0 ? <Empty>Keine Verluste eingetragen.</Empty> : (
         <BySection sections={sections} rows={rows} empty="Keine Verluste." sum={(rs) => `${num(rs.reduce((s, r) => s + r.e.count, 0))} Tiere`} render={({ e }) => (
           <li key={e.id} className="row">
@@ -183,14 +197,14 @@ function LossList({ ctx, stable, onEdit }: { ctx: Ctx; stable: Stable; onEdit: (
 }
 
 /** Tierbewegungen eines Stalls je Durchgang: Einstallungen, Verkäufe, Umstallungen hinein und hinaus (Verluste stehen in eigener Liste) */
-function Movements({ ctx, stable, onEdit, onEditBatch }: { ctx: Ctx; stable: Stable; onEdit: (e: AnimalEvent) => void; onEditBatch: (b: Batch) => void }) {
+function Movements({ ctx, stable, onEdit, onEditBatch, only }: { ctx: Ctx; stable: Stable; onEdit: (e: AnimalEvent) => void; onEditBatch: (b: Batch) => void; only?: string }) {
   const { data, api, reload } = ctx
-  const { sections, of } = batchSections(ctx, stable)
+  const { sections, of } = onlyBatch(batchSections(ctx, stable), only)
   type Row = SecRow & { title: string; detail: string; delta: number; del?: () => Promise<void>; edit?: () => void; edited?: AnimalEvent | Batch }
   const rows: Row[] = []
   for (const b of data.batches) {
     if (b.stable !== stable) continue
-    rows.push({ id: 'b' + b.id, date: b.start_date, batchId: b.id, title: 'Einstallung', delta: b.animal_count, edit: () => onEditBatch(b), edited: b,
+    rows.push({ id: 'b' + b.id, date: b.start_date, batchId: only ? (b.id === only ? null : '-') : b.id, title: 'Einstallung', delta: b.animal_count, edit: () => onEditBatch(b), edited: b,
       detail: [b.start_weight_kg ? `${num(b.start_weight_kg, 1)} kg` : '', b.supplier ?? ''].filter(Boolean).join(' · ') })
   }
   for (const e of data.events) {
@@ -206,12 +220,13 @@ function Movements({ ctx, stable, onEdit, onEditBatch }: { ctx: Ctx; stable: Sta
     rows.push({ id: e.id, date: e.event_date, batchId: of(e.id), title, detail, delta: incoming ? e.count : -e.count,
       del: async () => { await api.deleteEvent(e.id); reload() }, edit: e.kind === 'abschluss' ? undefined : () => onEdit(e), edited: e })
   }
+  const shownRows = rows.filter(keep(only))
   const net = (rs: Row[]) => { const n = rs.reduce((s, r) => s + r.delta, 0); return `Saldo ${n > 0 ? '+' : n < 0 ? '−' : ''}${num(Math.abs(n))}` }
   return (
     <>
-      <h3>Tierbewegungen</h3>
-      {rows.length === 0 ? <Empty>Noch keine Tierbewegungen.</Empty> : (
-        <BySection sections={sections} rows={rows} empty="Keine Bewegungen." sum={net} render={(r) => (
+      {only ? <h4 className="detail-head">Tierbewegungen</h4> : <h3>Tierbewegungen</h3>}
+      {shownRows.length === 0 ? <Empty>Noch keine Tierbewegungen.</Empty> : (
+        <BySection sections={sections} rows={shownRows} empty="Keine Bewegungen." sum={net} render={(r) => (
           <li key={r.id} className="row">
             <div>
               <div className="row-title">{r.title}</div>
