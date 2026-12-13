@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { Ctx } from '../App'
 import { BATCH_STABLES, SIZE_CLASSES, STABLES, stableTitle, type AnimalEvent, type BatchStable, type SizeClass, type Stable } from '../types'
-import { activeBatch, batchStock, groupsAt, kgText, tenneState, weightFor, weightFromFeed } from '../domain'
+import { activeBatch, batchStock, groupsAt, kgText, tenneState, weightFor, weightFromFeed, type Group } from '../domain'
 import { ConfirmButton, EditedNote, Empty, NumberField, Sheet, fmtDate } from './ui'
 import { JournalForm } from './Journal'
 import { StableMap, TenneNotes, type Spot } from './StableMap'
@@ -37,42 +37,16 @@ export default function Animals({ ctx, stable }: { ctx: Ctx; stable: Stable }) {
       <div className="single-stable">
         {BATCH_STABLES.filter((st) => st.id === stable).map((st) => {
           const b = activeBatch(st.id, data.batches, Date.now(), data.growth, data.events)
-          const batch = b && !b.projected ? [...data.batches].filter((x) => x.stable === st.id).sort((x, y) => y.start_date.localeCompare(x.start_date))[0] : null
-          const rest = (b?.groups ?? []).filter((x) => x.rest && x.alive > 0 && x.batch && x.batch !== batch)
-          const s = batch ? batchStock(st.id, batch, data, data.growth) : null
-          const w = b && !b.empty ? weightFor(data.growth, b.dayInBatch, b.startWeight) : null
-          const wf = batch ? weightFromFeed(st.id, batch, data, data.growth, ctx.feedLevels[st.id].kg) : null
+          // Jeder Durchgang im Stall mit eigenem Bestand (jüngster zuerst); steht keiner drin, der zuletzt eingestallte
+          const present = (b?.groups ?? []).filter((x) => x.batch && x.alive > 0).reverse()
+          const latest = [...data.batches].filter((x) => x.stable === st.id).sort((x, y) => y.start_date.localeCompare(x.start_date))[0]
+          const blocks = present.length ? present.map((x) => ({ batch: x.batch as Batch, group: x })) : latest && !b?.projected ? [{ batch: latest, group: null }] : []
           return (
             <StableMap key={st.id} ctx={ctx} stable={st.id} title={st.title} alive={b?.totalAlive ?? 0}
               onAddNote={(s, spot) => setForm({ kind: 'notiz', stable: s, spot })}
               actions={buttons(st.id)} footer={<><BatchList ctx={ctx} stable={st.id} onEdit={(b) => setForm({ kind: 'einstallung', stable: st.id, batch: b })} /><LossList ctx={ctx} stable={st.id} onEdit={editEvent} /><Movements ctx={ctx} stable={st.id} onEdit={editEvent} onEditBatch={editBatch} /></>}>
-              {!batch || !s ? <p className="muted">Kein aktueller Durchgang eingetragen.</p> : (
-                <>
-                  <div className="kpis">
-                    <div><div className="muted small">Im Stall</div><div className="kpi-value">{num(s.alive)}</div></div>
-                    <div><div className="muted small">Verluste</div><div className="kpi-value">{num(s.lost)}</div><div className="small">{num(s.lossRate * 100, 1)} %</div></div>
-                    <div><div className="muted small">Verkauft</div><div className="kpi-value">{num(s.sold)}</div>{s.sold > 0 && s.soldWeightKg > 0 && <div className="small">Ø {num(s.soldWeightKg / s.sold, 1)} kg</div>}</div>
-                  </div>
-                  <dl>
-                    <dt>Eingestallt</dt><dd>{fmtDate(batch.start_date)} · {num(batch.animal_count)} Tiere{batch.start_weight_kg ? ` · ${num(batch.start_weight_kg, 1)} kg` : ''}</dd>
-                    <dt>Lieferant</dt><dd>{batch.supplier || '–'}</dd>
-                    {(s.movedOut > 0 || s.movedIn > 0) && <><dt>Umgestallt</dt><dd>{s.movedOut > 0 ? `${num(s.movedOut)} hinaus` : ''}{s.movedOut > 0 && s.movedIn > 0 ? ' · ' : ''}{s.movedIn > 0 ? `${num(s.movedIn)} herein` : ''}</dd></>}
-                    {b && !b.empty && <><dt>Haltungstag</dt><dd>{b.dayInBatch + 1} von {data.growth.duration_days}</dd></>}
-                    {w != null && s.alive > 0 && <><dt>Gewicht laut Kurve</dt><dd>ca. {num(w, 1)} kg/Tier · {kgText(w * s.alive)} gesamt</dd></>}
-                    {wf && <><dt>Gewicht aus Futter</dt><dd>ca. {num(wf.weightKg, 1)} kg/Tier <span className="muted small">({num(wf.eatenPerAnimalKg, 1)} kg Futter/Tier ÷ {num(wf.fcr, 2)})</span></dd></>}
-                    <dt>Gefüttert</dt><dd>{kgText(s.fedKg)}{s.fcr ? ` · Futterverwertung 1 : ${num(s.fcr, 2)}` : ''}</dd>
-                  </dl>
-                  {rest.map((r) => {
-                    const rw = weightFor(data.growth, r.dayInBatch, r.startWeight)
-                    return (
-                      <div key={r.start} className="rest-group">
-                        <strong>+ {num(r.alive)} Restferkel</strong> vom Durchgang {fmtDate(r.batch!.start_date)}
-                        <div className="muted small">Haltungstag {r.dayInBatch + 1}{rw != null ? ` · ca. ${num(rw, 1)} kg/Tier` : ''} · Abgänge werden zuerst hier abgezogen</div>
-                      </div>
-                    )
-                  })}
-                </>
-              )}
+              {blocks.length === 0 ? <p className="muted">Kein aktueller Durchgang eingetragen.</p>
+                : blocks.map(({ batch, group }) => <StockBlock key={batch.id} ctx={ctx} stable={st.id} batch={batch} group={group} multi={blocks.length > 1} onEdit={() => editBatch(batch)} />)}
             </StableMap>
           )
         })}
@@ -94,6 +68,41 @@ export default function Animals({ ctx, stable }: { ctx: Ctx; stable: Stable }) {
     </>
   )
 }
+
+/** Bestand eines Durchgangs im Stall: Abteile, Tiere, Gewicht, Futter */
+function StockBlock({ ctx, stable, batch, group, multi, onEdit }: { ctx: Ctx; stable: BatchStable; batch: Batch; group: Group | null; multi: boolean; onEdit: () => void }) {
+  const { data } = ctx
+  const s = batchStock(stable, batch, data, data.growth)
+  const part = ctx.feedLevels[stable].parts?.find((p) => p.batch.id === batch.id)
+  const w = group ? groupWeight(data.growth, group) : null
+  const wf = weightFromFeed(stable, batch, data, data.growth, ctx.feedLevels[stable].kg, Date.now(), part ? part.level.kg : null)
+  const day = group ? group.dayInBatch + 1 : null
+  return (
+    <div className={`stock-block ${group?.rest ? 'rest' : ''} ${multi ? 'multi' : ''}`}>
+      <div className="stock-head">
+        <strong>{group?.rest ? 'Restferkel' : 'Durchgang'} {fmtDate(batch.start_date)}</strong>
+        <span className="badge comp-badge">{batch.compartments?.length ? `Abteil ${[...batch.compartments].sort().join(', ')}` : 'ganzer Stall'}</span>
+        <button className="link small" onClick={onEdit} aria-label="Abteile ändern">Ändern</button>
+      </div>
+      <div className="kpis">
+        <div><div className="muted small">Im Stall</div><div className="kpi-value">{num(s.alive)}</div></div>
+        <div><div className="muted small">Verluste</div><div className="kpi-value">{num(s.lost)}</div><div className="small">{num(s.lossRate * 100, 1)} %</div></div>
+        <div><div className="muted small">Verkauft</div><div className="kpi-value">{num(s.sold)}</div>{s.sold > 0 && s.soldWeightKg > 0 && <div className="small">Ø {num(s.soldWeightKg / s.sold, 1)} kg</div>}</div>
+      </div>
+      <dl>
+        <dt>Eingestallt</dt><dd>{num(batch.animal_count)} Tiere{batch.start_weight_kg ? ` · ${num(batch.start_weight_kg, 1)} kg` : ''}{batch.supplier ? ` · ${batch.supplier}` : ''}</dd>
+        {(s.movedOut > 0 || s.movedIn > 0) && <><dt>Umgestallt</dt><dd>{s.movedOut > 0 ? `${num(s.movedOut)} hinaus` : ''}{s.movedOut > 0 && s.movedIn > 0 ? ' · ' : ''}{s.movedIn > 0 ? `${num(s.movedIn)} herein` : ''}</dd></>}
+        {day != null && <><dt>Haltungstag</dt><dd>{day}{group?.rest ? ' (Restferkel)' : ` von ${data.growth.duration_days}`}</dd></>}
+        {w != null && s.alive > 0 && <><dt>Gewicht laut Kurve</dt><dd>ca. {num(w, 1)} kg/Tier · {kgText(w * s.alive)} gesamt</dd></>}
+        {wf && <><dt>Gewicht aus Futter</dt><dd>ca. {num(wf.weightKg, 1)} kg/Tier <span className="muted small">({num(wf.eatenPerAnimalKg, 1)} kg Futter/Tier ÷ {num(wf.fcr, 2)})</span></dd></>}
+        <dt>Gefüttert</dt><dd>{kgText(s.fedKg)}{s.fcr ? ` · Futterverwertung 1 : ${num(s.fcr, 2)}` : ''}</dd>
+        {part && <><dt>Im Fütterungssilo</dt><dd>ca. {kgText(part.level.kg)} · {kgText(part.level.perDayKg)}/Tag</dd></>}
+      </dl>
+    </div>
+  )
+}
+
+const groupWeight = (g: Ctx['data']['growth'], x: Group) => weightFor(g, x.dayInBatch, x.startWeight)
 
 /** Verluste eines Stalls als eigene Liste: jedes Tier einzeln mit Bucht, Größe und Ursache */
 function LossList({ ctx, stable, onEdit }: { ctx: Ctx; stable: Stable; onEdit: (e: AnimalEvent) => void }) {

@@ -4,7 +4,7 @@ import { DEFAULT_MIX_PLAN } from '../mixplan'
 import { uid, type Api } from './api'
 import { OPS, normalize, type OpName } from './ops'
 
-const KEY = 'silo-demo-data-v13'
+const KEY = 'silo-demo-data-v14'
 const DAY = 86_400_000
 
 /** Beispieldaten: 3 Wochen Betrieb, damit Statistik und Prognose etwas zeigen. */
@@ -45,7 +45,7 @@ function seed(): FarmData {
   const dateAgo = (n: number) => new Date(now - n * DAY).toISOString().slice(0, 10)
   const prevAlt = uid()
   const batches = [
-    { id: prevAlt, stable: 'alt' as const, start_date: dateAgo(79), animal_count: 840, start_weight_kg: 7, supplier: 'Ferkelerzeuger Meyer', note: null },
+    { id: prevAlt, stable: 'alt' as const, start_date: dateAgo(79), animal_count: 840, start_weight_kg: 7, supplier: 'Ferkelerzeuger Meyer', compartments: [4], note: null },
     { id: uid(), stable: 'alt' as const, start_date: dateAgo(23), animal_count: 840, start_weight_kg: 7, supplier: 'Ferkelerzeuger Meyer', compartments: [1, 2, 3], note: null },
     { id: uid(), stable: 'neu' as const, start_date: dateAgo(51), animal_count: 840, start_weight_kg: 7.2, supplier: 'Ferkelerzeuger Meyer', note: null },
   ]

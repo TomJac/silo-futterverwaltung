@@ -731,7 +731,7 @@ export const DEFAULT_FCR = 1.58
 /** Gewicht aus dem tatsächlichen Verbrauch: gefressenes Futter je Tier ÷ Futterverwertung + Einstallgewicht.
  *  Gefressen = in die Fütterung gefördert (Anteil dieses Durchgangs) minus was noch im Fütterungssilo liegt.
  *  Nur wenn Fütterungsdaten ab der Einstallung vorliegen. */
-export function weightFromFeed(stable: StableId, batch: DBatch, data: DData, g: GrowthSettings, feedSiloKg = 0, now = Date.now()) {
+export function weightFromFeed(stable: StableId, batch: DBatch, data: DData, g: GrowthSettings, feedSiloKg = 0, now = Date.now(), ownSiloKg?: number | null) {
   if (!batch.start_weight_kg) return null
   const start = dateMs(batch.start_date)
   const firstFeed = Math.min(...data.mixes.filter((m) => fedFor(m, stable) > 0).map(fedAt))
@@ -742,7 +742,8 @@ export function weightFromFeed(stable: StableId, batch: DBatch, data: DData, g: 
   const gs = groupsAt(stable, data.batches ?? [batch], data.events, now, g)
   const all = gs.reduce((a, x) => a + x.alive * groupIntake(g, x), 0)
   const mine = gs.filter((x) => x.batch === batch || (batch.id && x.batch?.id === batch.id)).reduce((a, x) => a + x.alive * groupIntake(g, x), 0)
-  const eaten = Math.max(0, s.fedKg - feedSiloKg * (all > 0 ? mine / all : 1))
+  // ownSiloKg: Inhalt des Fütterungssilos, der diesem Durchgang gehört (bei direkter Buchung je Durchgang)
+  const eaten = Math.max(0, s.fedKg - (ownSiloKg != null ? ownSiloKg : feedSiloKg * (all > 0 ? mine / all : 1)))
   // Tiere im Mittel über die Zeit (Verluste/Verkäufe grob linear)
   const avgAnimals = (s.stocked + s.alive) / 2
   const perAnimal = eaten / Math.max(1, avgAnimals)

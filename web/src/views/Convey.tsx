@@ -23,8 +23,8 @@ export const batchFor = (data: FarmData, st: 'alt' | 'neu', picks?: Picks, at = 
 
 type Target = 'alt' | 'neu' | 'tenne' | 'split'
 const TARGETS: { id: Target; title: string }[] = [
-  { id: 'alt', title: 'Fütterung Alter Stall' },
   { id: 'neu', title: 'Fütterung Neuer Stall' },
+  { id: 'alt', title: 'Fütterung Alter Stall' },
   { id: 'tenne', title: 'Tenne (Mehlkarre)' },
   { id: 'split', title: 'Aufteilen' },
 ]
@@ -68,12 +68,12 @@ export function ConveyTargets({ ctx, total, value, onChange }: {
       )}
       {value.target === 'split' && (
         <>
-          <div className="form-row"><span>Alter Stall</span><NumberField value={value.alt} onChange={(v) => onChange({ ...value, alt: v })} aria="Alter Stall" /></div>
           <div className="form-row"><span>Neuer Stall</span><NumberField value={value.neu} onChange={(v) => onChange({ ...value, neu: v })} aria="Neuer Stall" /></div>
+          <div className="form-row"><span>Alter Stall</span><NumberField value={value.alt} onChange={(v) => onChange({ ...value, alt: v })} aria="Alter Stall" /></div>
           <div className="form-row"><span>Tenne</span><NumberField value={value.tenne} onChange={(v) => onChange({ ...value, tenne: v })} aria="Tenne" /></div>
         </>
       )}
-      {(['alt', 'neu'] as const).filter((st) => (value[st] ?? 0) > 0).map((st) => {
+      {(['neu', 'alt'] as const).filter((st) => (value[st] ?? 0) > 0).map((st) => {
         const gs = batchesIn(data, st)
         if (gs.length < 2) return null
         const sel = batchFor(data, st, value.batch)

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { RoundCard, RoundSheet, type RoundKind } from './Round'
 import type { Ctx } from '../App'
-import { activeBatch, weightFromFeed, expectedStableDemand, intakeFor, kgText, stableDemand, tenneState, weightFor } from '../domain'
+import { activeBatch, weightFromFeed, groupIntake, kgText, stableDemand, tenneState, weightFor } from '../domain'
 import { BATCH_STABLES, type Stable } from '../types'
 import { spotText } from './StableMap'
 import { fmtDate } from './ui'
@@ -35,16 +35,27 @@ export default function Dashboard({ ctx }: { ctx: Ctx }) {
                 {!b ? <p className="muted">Kein Durchgang eingetragen</p>
                   : b.empty ? <p>{rest.length ? <><strong>{b.totalAlive} Restferkel</strong> · </> : 'Leerstand · '}nächste Einstallung am {fmtDate(new Date(b.start + data.growth.cycle_days * 86_400_000 + 43_200_000))}</p>
                   : <>
-                      <p><strong>{b.alive} Ferkel</strong>{rest.length > 0 && <> + <strong>{rest.reduce((s, x) => s + x.alive, 0)} Restferkel</strong></>} · Woche {Math.floor(b.dayInBatch / 7) + 1} von {weeks} (Tag {b.dayInBatch + 1})</p>
                       {(() => {
-                        const cur = !b.projected ? [...data.batches].filter((x) => x.stable === st.id).sort((x, y) => y.start_date.localeCompare(x.start_date))[0] : null
-                        const wf = cur ? weightFromFeed(st.id, cur, data, data.growth, ctx.feedLevels[st.id].kg) : null
-                        const w = wf?.weightKg ?? weightFor(data.growth, b.dayInBatch, b.startWeight)
-                        const feed = intakeFor(data.growth, b.dayInBatch, b.startWeight) * (ctx.learned.factors[b.dayInBatch] ?? 1)
-                        return <p>{w != null && <>Gewicht ca. <strong>{w.toLocaleString('de-DE', { maximumFractionDigits: 1 })} kg</strong>{wf ? ' (aus Futter)' : ''} · </>}Bedarf {ctx.learned.days ? 'gelernt' : 'laut Kurve'} {kgText(rest.length ? expectedStableDemand(st.id, data.batches, Date.now(), data.growth, ctx.learned.factors, data.events) : feed * b.alive)}/Tag</p>
+                        // Je Durchgang im Stall eine Zeile (jüngster zuerst): Tiere, Abteile, Gewicht, Bedarf, Inhalt im Fütterungssilo
+                        const groups = b.groups.filter((x) => x.alive > 0).reverse()
+                        return groups.map((x) => {
+                          const part = ctx.feedLevels[st.id].parts?.find((p) => p.batch.id === x.batch?.id)
+                          const wf = x.batch ? weightFromFeed(st.id, x.batch, data, data.growth, ctx.feedLevels[st.id].kg, Date.now(), part ? part.level.kg : null) : null
+                          const w = wf?.weightKg ?? weightFor(data.growth, x.dayInBatch, x.startWeight)
+                          const factor = ctx.learned.factors[Math.min(x.dayInBatch, data.growth.duration_days - 1)] ?? 1
+                          const demand = x.alive * groupIntake(data.growth, x) * factor
+                          const comps = x.batch?.compartments
+                          return (
+                            <div key={x.start} className="dash-group">
+                              <p><strong>{x.alive} {x.rest ? 'Restferkel' : 'Ferkel'}</strong> · {x.rest ? `Tag ${x.dayInBatch + 1}` : `Woche ${Math.floor(x.dayInBatch / 7) + 1} von ${weeks} (Tag ${x.dayInBatch + 1})`}
+                                {groups.length > 1 && <span className="badge comp-badge">{comps?.length ? `Abt. ${[...comps].sort().join(', ')}` : 'ganzer Stall'}</span>}</p>
+                              <p>{w != null && <>Gewicht ca. <strong>{w.toLocaleString('de-DE', { maximumFractionDigits: 1 })} kg</strong>{wf ? ' (aus Futter)' : ''} · </>}Bedarf {ctx.learned.days ? 'gelernt' : 'laut Kurve'} {kgText(demand)}/Tag{part ? ` · im Silo ca. ${kgText(part.level.kg)}` : ''}</p>
+                              {!x.rest && <div className="weekbar" style={{ ['--p' as string]: `${(x.dayInBatch / data.growth.duration_days) * 100}%` }} />}
+                              <p className="muted small">Eingestallt am {fmtDate(new Date(x.start))}{x.startWeight ? ` mit ${x.startWeight.toLocaleString('de-DE')} kg` : ''}{x.projected ? ' (angenommen, 8-Wochen-Rhythmus)' : ''}</p>
+                            </div>
+                          )
+                        })
                       })()}
-                      <div className="weekbar" style={{ ['--p' as string]: `${(b.dayInBatch / data.growth.duration_days) * 100}%` }} />
-                      <p className="muted small">Eingestallt am {fmtDate(new Date(b.start))}{b.startWeight ? ` mit ${b.startWeight.toLocaleString('de-DE')} kg` : ''}{b.projected ? ' (angenommen, 8-Wochen-Rhythmus)' : ''}</p>
                     </>}
                 <RecentNotes ctx={ctx} stable={st.id} />
               </section>

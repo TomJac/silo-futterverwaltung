@@ -2,8 +2,8 @@
 export type Stable = 'alt' | 'neu' | 'tenne'
 export type BatchStable = 'alt' | 'neu'
 export const STABLES: { id: Stable; title: string }[] = [
-  { id: 'alt', title: 'Alter Stall' },
   { id: 'neu', title: 'Neuer Stall' },
+  { id: 'alt', title: 'Alter Stall' },
   { id: 'tenne', title: 'Tenne' },
 ]
 /** Ställe, die in Durchgängen belegt werden */

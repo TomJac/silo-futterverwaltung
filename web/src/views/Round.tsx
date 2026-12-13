@@ -153,7 +153,7 @@ export function RoundSheet({ ctx, kind, onClose }: { ctx: Ctx; kind: RoundKind; 
 
         <h3>2. Füttern</h3>
         <div className="round-feed">
-          {(['alt', 'neu'] as const).map((id) => {
+          {(['neu', 'alt'] as const).map((id) => {
             const l = ctx.feedLevels[id]
             const pct = Math.round(l.ratio * 100)
             return (

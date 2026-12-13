@@ -15,8 +15,8 @@ export type Tab = 'overview' | 'feed' | 'alt' | 'neu' | 'tenne' | 'tasks' | 'sta
 const TABS: { id: Tab; title: string; icon: string; short?: string }[] = [
   { id: 'overview', title: 'Übersicht', icon: '◉', short: 'Start' },
   { id: 'feed', title: 'Futter', icon: '⇄' },
-  { id: 'alt', title: 'Alter Stall', icon: '⌂', short: 'Alt' },
   { id: 'neu', title: 'Neuer Stall', icon: '⌂', short: 'Neu' },
+  { id: 'alt', title: 'Alter Stall', icon: '⌂', short: 'Alt' },
   { id: 'tenne', title: 'Tenne', icon: '◍' },
   { id: 'tasks', title: 'Aufgaben', icon: '☑' },
   { id: 'stats', title: 'Statistik', icon: '▥' },
