@@ -56,6 +56,7 @@ Danach auf jedem Gerät im WLAN `http://<IP-des-Servers>:8099` öffnen. Auf iPho
 - **Konflikte:** Fast alles sind neue Einträge (Mischung, Lieferung, Verlust, Notiz). Die kommen von allen Geräten vollständig an, nichts wird überschrieben. Nur bei Einstellungen (Silo, Futterkurve, Mischplan, Benutzer) gilt: Die zuletzt übertragene Änderung zählt. Fotos von Lieferscheinen werden nur online gespeichert; offline wird die Lieferung ohne Foto erfasst.
 - **Fernzugriff:** nur über VPN ins Hof-Netz (z. B. WireGuard oder Tailscale), den Port 8099 nicht ins Internet freigeben.
 - **Update:** `git pull && docker compose up -d --build`.
+- **Netzwerk:** Der Container läuft wie Home Assistant im Netz des Servers (`network_mode: host`), Port 8099 muss auf dem Server frei sein. Kommt im WLAN „Adresse nicht erreichbar“, obwohl `curl localhost:8099` auf dem Server geht, liegt es meist an der Firewall des Servers oder an einem Docker-Netz, das sich mit dem Heimnetz überschneidet (`docker network inspect silo_default | grep Subnet`). Eine eigene `docker-compose.override.yml` mit `network_mode: host` und `ports: !reset []` passt weiterhin dazu.
 
 ## Einrichtung (Cloud mit Supabase)
 
