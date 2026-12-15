@@ -131,7 +131,7 @@ export function BatchReportSheet({ ctx, batch, onClose, onEdit }: { ctx: Ctx; ba
                 <YAxis fontSize={12} width={44} tickFormatter={(v) => (v >= 1000 ? `${num(v / 1000, 1)} t` : String(v))} />
                 <Tooltip formatter={(v) => kgText(Number(v))} />
                 <Legend />
-                <Bar dataKey="Ist" fill="#2f5d3a" isAnimationActive={false} />
+                <Bar dataKey="Ist" fill="var(--green)" isAnimationActive={false} />
                 <Bar dataKey="Soll" fill="#c9c3b3" isAnimationActive={false} />
               </BarChart>
             </ResponsiveContainer>

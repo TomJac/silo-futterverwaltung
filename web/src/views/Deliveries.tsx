@@ -141,7 +141,7 @@ function DeliveryForm({ ctx, silo, delivery, onClose }: { ctx: Ctx; silo?: strin
     <Sheet title={delivery ? 'Lieferung bearbeiten' : 'Neue Lieferung'} onClose={onClose} footer={<button className="primary wide" disabled={!amount || !siloId || busy || progress !== null} onClick={save}>{busy ? 'Speichert …' : 'Lieferung speichern'}</button>}>
       {!delivery && <div className="scan-box">
         <input ref={fileRef} type="file" accept="image/*" capture="environment" hidden onChange={(e) => onFile(e.target.files?.[0])} />
-        <button onClick={() => fileRef.current?.click()}>📷 {scan ? 'Erneut fotografieren' : 'Lieferschein fotografieren (optional)'}</button>
+        <button onClick={() => fileRef.current?.click()}>{scan ? 'Erneut fotografieren' : 'Lieferschein fotografieren (optional)'}</button>
         {progress !== null && <div className="progress"><div style={{ width: `${Math.round(progress * 100)}%` }} /><span>Lieferschein wird gelesen …</span></div>}
         {scanMsg && <p className="hint">{scanMsg}</p>}
         {preview && <img className="scan" src={preview} alt="Lieferschein" />}

@@ -8,7 +8,7 @@ import { BatchReportSheet, compText } from './BatchReport'
 import { stableTitle, type Batch } from '../types'
 
 const COLORS = { alt: '#a0672b', neu: '#2b7a8a', tenne: '#8a8f3a' }
-const SILO_COLORS = ['#2f5d3a', '#c48a1b', '#6a4c93']
+const SILO_COLORS = ['var(--green)', '#c48a1b', '#6a4c93']
 const DAY = 86_400_000
 
 export default function Statistics({ ctx }: { ctx: Ctx }) {
@@ -48,7 +48,7 @@ export default function Statistics({ ctx }: { ctx: Ctx }) {
           {[7, 14, 30, 90].map((d) => <button key={d} className={d === days ? 'active' : ''} onClick={() => setDays(d)}>{d} Tage</button>)}
         </div>
       </div>
-      <div className="grid">
+      <div className="grid kpi-row">
         <section className="card kpi"><div className="muted">Alter Stall</div><div className="kpi-value">{kgText(sumAlt)}</div><div className="small">Ø {kgText(sumAlt / days)} pro Tag</div></section>
         <section className="card kpi"><div className="muted">Neuer Stall</div><div className="kpi-value">{kgText(sumNeu)}</div><div className="small">Ø {kgText(sumNeu / days)} pro Tag</div></section>
         {sumTenne > 0 && <section className="card kpi"><div className="muted">Tenne</div><div className="kpi-value">{kgText(sumTenne)}</div><div className="small">Ø {kgText(sumTenne / days)} pro Tag</div></section>}

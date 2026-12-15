@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { inMixer, kgText, type FeedSiloLevel, type FeedSiloPart } from '../domain'
 import { ConveySheet, mixTotal } from './Convey'
 import { ConfirmButton, fmtDate } from './ui'
+import SiloStrip from './SiloStrip'
 
 /** Kennzeichnung einer Leermeldung (Bestand auf 0 gesetzt) */
 export const EMPTY_NOTE = 'Silo leer gemeldet'
@@ -39,6 +40,9 @@ export default function Plant({ ctx, compact = false }: { ctx: Ctx; compact?: bo
   const [convey, setConvey] = useState<typeof pending[number] | null>(null)
   const [showWd, setShowWd] = useState(false)
   const fl = ctx.feedLevels
+  const silos = [outer, inner].filter((x): x is Silo => !!x)
+  const goDelivery = (s?: Silo) => ctx.go('feed', s ? `new-delivery:${s.id}` : 'new-delivery')
+  const goMixer = () => (pending.length ? setConvey(pending[pending.length - 1]) : ctx.go('feed', 'new-mix'))
 
   // Füllstand in einem Behälter: Rechteck von unten (Konus vereinfacht mitgezählt)
   const fill = (d: string, top: number, bottom: number, x: number, w: number, ratio: number, id: string, warn: boolean) => (
@@ -54,6 +58,29 @@ export default function Plant({ ctx, compact = false }: { ctx: Ctx; compact?: bo
         <h2 style={{ margin: 0 }}>Siloanlage</h2>
         <button className={'chip' + (showWd ? ' active' : '')} onClick={() => setShowWd(!showWd)}>{showWd ? 'Entnahme ausblenden' : 'Entnahme je Silo'}</button>
       </div>
+      <SiloStrip items={[
+        { id: 'out', label: 'Außen', ratio: o.ratio, value: tons(o.stock), warn: o.warn, onClick: () => goDelivery(outer) },
+        { id: 'in', label: 'Innen', ratio: i.ratio, value: tons(i.stock), warn: i.warn, onClick: () => goDelivery(inner) },
+        { id: 'mix', label: 'Mischer', ratio: Math.min(1, inMix / 3000), value: inMix > 0 ? tons(inMix) : 'leer', warn: false, onClick: goMixer },
+        { id: 'neu', label: 'Neu', ratio: fl.neu.ratio, value: tons(fl.neu.kg), warn: runsLow(fl.neu), onClick: () => ctx.go('neu') },
+        { id: 'alt', label: 'Alt', ratio: fl.alt.ratio, value: tons(fl.alt.kg), warn: runsLow(fl.alt), onClick: () => ctx.go('alt') },
+      ]} />
+      {compact && pending.length > 0 && <button className="mix-go" onClick={goMixer}>{tons(inMix)} im Mischer, jetzt fördern</button>}
+      {compact && (
+        <ul className="silo-range">
+          {silos.map((s) => {
+            const f = forecasts[s.id]
+            if (!f?.emptyDate) return null
+            const left = Math.floor(f.daysLeft!)
+            return (
+              <li key={s.id}>
+                <span>{s.name}<br /><b>reicht noch {left} {left === 1 ? 'Tag' : 'Tage'}</b></span>
+                <span><span className="muted">bestellen bis</span><br />{f.needsOrderNow ? <span className="now">jetzt bestellen</span> : <b>{f.orderByDate ? fmtDate(f.orderByDate) : '–'}</b>}</span>
+              </li>
+            )
+          })}
+        </ul>
+      )}
       <svg viewBox="0 0 1000 470" role="img" aria-label="Schema der Siloanlage">
         <defs>
           <pattern id="screw" width="14" height="20" patternUnits="userSpaceOnUse"><path d="M0 20 L14 0" className="p-screw" /></pattern>
@@ -69,7 +96,7 @@ export default function Plant({ ctx, compact = false }: { ctx: Ctx; compact?: bo
 
         {/* Außensilo → Steigförderer → Trogschnecke */}
         <path d="M82 66 L82 38 L205 38 L205 50" className="p-pipe flow" markerEnd="url(#arr)" />
-        <g className="p-click" onClick={() => ctx.go('feed', outer ? `new-delivery:${outer.id}` : 'new-delivery')}>
+        <g className="p-click" onClick={() => goDelivery(outer)}>
           <path className="p-body" d={cylPath(35, 70, 94, 240, 50)} />
           {fill(cylPath(35, 70, 94, 240, 50), 62, 370, 35, 94, o.ratio, 'clip-out', o.warn)}
           <path className="p-outline" d={cylPath(35, 70, 94, 240, 50)} />
@@ -96,7 +123,7 @@ export default function Plant({ ctx, compact = false }: { ctx: Ctx; compact?: bo
         <path d="M290 100 L290 125" className="p-pipe flow" markerEnd="url(#arr)" />
         <path d="M445 100 L445 125" className="p-pipe flow" markerEnd="url(#arr)" />
         <text x="470" y="92" className="p-sub" textAnchor="middle">Steigschnecke</text>
-        <g className="p-click" onClick={() => (pending.length ? setConvey(pending[pending.length - 1]) : ctx.go('feed', 'new-mix'))}>
+        <g className="p-click" onClick={goMixer}>
           <path className="p-body mixer" d={cylPath(548, 115, 84, 175, 60)} />
           {inMix > 0 && fill(cylPath(548, 115, 84, 175, 60), 107, 360, 548, 84, Math.min(1, inMix / 3000), 'clip-mix', false)}
           <path className="p-outline" d={cylPath(548, 115, 84, 175, 60)} />
@@ -112,7 +139,7 @@ export default function Plant({ ctx, compact = false }: { ctx: Ctx; compact?: bo
 
         {/* Innensilo → Schnecke direkt in den Mischer */}
         <path d="M812 345 L768 345 L672 150 L640 150" className="p-pipe flow" markerEnd="url(#arr)" />
-        <g className="p-click" onClick={() => ctx.go('feed', inner ? `new-delivery:${inner.id}` : 'new-delivery')}>
+        <g className="p-click" onClick={() => goDelivery(inner)}>
           <path className="p-body" d={shapePath(740, 125, 180, 160)} />
           {fill(shapePath(740, 125, 180, 160), 125, 330, 740, 180, i.ratio, 'clip-in', i.warn)}
           <path className="p-outline" d={shapePath(740, 125, 180, 160)} />
@@ -124,7 +151,7 @@ export default function Plant({ ctx, compact = false }: { ctx: Ctx; compact?: bo
         </g>
       </svg>
       {!compact && <div className="plant-info">
-        {[outer, inner].filter((x): x is Silo => !!x).map((s) => {
+        {silos.map((s) => {
           const f = forecasts[s.id]
           if (!f) return null
           return (
@@ -156,7 +183,7 @@ export default function Plant({ ctx, compact = false }: { ctx: Ctx; compact?: bo
         })}
       </div>}
       {convey && <ConveySheet ctx={ctx} mix={convey} onClose={() => setConvey(null)} />}
-      {showWd && <Withdrawals ctx={ctx} silos={[outer, inner].filter((x): x is Silo => !!x)} />}
+      {showWd && <Withdrawals ctx={ctx} silos={silos} />}
       {!compact && <p className="hint">Antippen: Silo → Lieferung, Mischer → {inMix > 0 ? 'fördern' : 'Mischung'}. Gefördert heute: Alter Stall {kgText(fedToday('feed_alt_kg'))}, Neuer Stall {kgText(fedToday('feed_neu_kg'))}{tenneToday ? `, Tenne ${kgText(tenneToday)}` : ''}.</p>}
     </section>
   )
@@ -174,23 +201,25 @@ function cylPath(x: number, y: number, w: number, h: number, cone: number) {
 }
 
 
+/** Fütterungssilo in weniger als 6 Stunden leer */
+const runsLow = (l: FeedSiloLevel) => l.emptyAt !== null && l.emptyAt - Date.now() < 6 * 3_600_000
+
 type FillFn = (d: string, top: number, bottom: number, x: number, w: number, ratio: number, id: string, warn: boolean) => JSX.Element
 
 function feedSilo(x: number, title: string, l: FeedSiloLevel & { parts?: FeedSiloPart[] | null }, fill: FillFn, onClick: () => void) {
   const w = 120, cx = x + w / 2
   const d = shapePath(x, 125, w, 170)
-  const low = l.emptyAt !== null && l.emptyAt - Date.now() < 6 * 3_600_000
+  const low = runsLow(l)
   const bottom = 125 + 170 + w * 0.55 * 0.45
   const id = `clip-${title.replace(/\W/g, '')}`
   // Zwei Durchgänge im Stall: Silo zweigeteilt, links der ältere, rechts der jüngere Durchgang
   const parts = l.parts && l.parts.length >= 2 ? l.parts.slice(-2) : null
   const half = w / 2
-  const partLow = (p: FeedSiloPart) => p.level.emptyAt !== null && p.level.emptyAt - Date.now() < 6 * 3_600_000
   return (
     <g className="p-click" onClick={onClick}>
       <path className="p-body fabric" d={d} />
       {parts
-        ? parts.map((p, k) => <g key={k}>{fill(d, 125, bottom, x + k * half, half, l.capacityKg ? Math.min(1, p.level.kg / (l.capacityKg / 2)) : 0, `${id}-${k}`, partLow(p))}</g>)
+        ? parts.map((p, k) => <g key={k}>{fill(d, 125, bottom, x + k * half, half, l.capacityKg ? Math.min(1, p.level.kg / (l.capacityKg / 2)) : 0, `${id}-${k}`, runsLow(p.level))}</g>)
         : fill(d, 125, bottom, x, w, l.ratio, id, low)}
       <path className="p-outline" d={d} />
       {parts && <line x1={cx} y1={125} x2={cx} y2={bottom} className="p-divider" />}

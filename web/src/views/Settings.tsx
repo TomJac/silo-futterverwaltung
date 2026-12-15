@@ -301,7 +301,7 @@ function LearnedChart({ ctx }: { ctx: Ctx }) {
             <Tooltip formatter={(v) => `${Number(v).toLocaleString('de-DE')} kg/Tier`} labelFormatter={(l) => `Tag ${l}`} />
             <Legend />
             <Line dataKey="Lieferant" stroke="#9aa197" strokeDasharray="5 4" dot={false} strokeWidth={2} />
-            <Line dataKey="Gelernt" stroke="#2f5d3a" dot={false} strokeWidth={2} />
+            <Line dataKey="Gelernt" stroke="var(--green)" dot={false} strokeWidth={2} />
           </LineChart>
         </ResponsiveContainer>
       </div>

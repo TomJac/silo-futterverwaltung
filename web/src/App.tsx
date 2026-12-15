@@ -10,17 +10,28 @@ import Animals from './views/Animals'
 import Settings from './views/Settings'
 import Tasks, { openTasks } from './views/Tasks'
 import { LockScreen, useUserLock } from './views/Lock'
+import { Icon, type IconName } from './views/icons'
 
 export type Tab = 'overview' | 'feed' | 'alt' | 'neu' | 'tenne' | 'tasks' | 'stats' | 'settings'
-const TABS: { id: Tab; title: string; icon: string; short?: string }[] = [
-  { id: 'overview', title: 'Übersicht', icon: '◉', short: 'Start' },
-  { id: 'feed', title: 'Futter', icon: '⇄' },
-  { id: 'neu', title: 'Neuer Stall', icon: '⌂', short: 'Neu' },
-  { id: 'alt', title: 'Alter Stall', icon: '⌂', short: 'Alt' },
-  { id: 'tenne', title: 'Tenne', icon: '◍' },
-  { id: 'tasks', title: 'Aufgaben', icon: '☑' },
-  { id: 'stats', title: 'Statistik', icon: '▥' },
-  { id: 'settings', title: 'Einstellungen', icon: '⚙', short: 'Optionen' },
+const TABS: { id: Tab; title: string; icon: IconName }[] = [
+  { id: 'overview', title: 'Übersicht', icon: 'overview' },
+  { id: 'feed', title: 'Futter', icon: 'feed' },
+  { id: 'neu', title: 'Neuer Stall', icon: 'barn' },
+  { id: 'alt', title: 'Alter Stall', icon: 'barn' },
+  { id: 'tenne', title: 'Tenne', icon: 'tenne' },
+  { id: 'tasks', title: 'Aufgaben', icon: 'tasks' },
+  { id: 'stats', title: 'Statistik', icon: 'stats' },
+  { id: 'settings', title: 'Einstellungen', icon: 'settings' },
+]
+const tabTitle = (id: Tab) => TABS.find((t) => t.id === id)!.title
+
+/** Navigation am Handy: fünf Reiter, verwandte Seiten liegen gemeinsam hinter einem Reiter und sind im Kopfband umschaltbar */
+const PHONE_TABS: { title: string; icon: IconName; tabs: Tab[] }[] = [
+  { title: 'Start', icon: 'overview', tabs: ['overview'] },
+  { title: 'Futter', icon: 'feed', tabs: ['feed'] },
+  { title: 'Ställe', icon: 'barn', tabs: ['neu', 'alt', 'tenne'] },
+  { title: 'Aufgaben', icon: 'tasks', tabs: ['tasks'] },
+  { title: 'Mehr', icon: 'more', tabs: ['stats', 'settings'] },
 ]
 
 export type Action = 'new-mix' | 'new-delivery' | `new-delivery:${string}`
@@ -50,6 +61,11 @@ export default function App({ api, onLeaveDemo }: { api: Api; onLeaveDemo?: () =
   const [error, setError] = useState<string | null>(null)
   const [tab, setTab] = useState<Tab>('overview')
   const [action, setAction] = useState<Action | null>(null)
+  // Zuletzt geöffnete Seite je Handy-Reiter, damit „Ställe“ und „Mehr“ dort weitermachen
+  const [lastInGroup, setLastInGroup] = useState<Record<string, Tab>>({})
+  const group = PHONE_TABS.find((g) => g.tabs.includes(tab))!
+  useEffect(() => { setLastInGroup((l) => ({ ...l, [group.title]: tab })) }, [group.title, tab])
+  const openTab = (t: Tab) => { setTab(t); setAction(null); window.scrollTo(0, 0) }
   const [windowDays, setWindowDaysState] = useState(Number(localStorage.getItem('silo-window-days') ?? 14))
   const setWindowDays = (n: number) => { localStorage.setItem('silo-window-days', String(n)); setWindowDaysState(n) }
 
@@ -102,18 +118,41 @@ export default function App({ api, onLeaveDemo }: { api: Api; onLeaveDemo?: () =
 
   const todayIso = new Date().toLocaleDateString('sv-SE')
   const urgent = data ? openTasks(data.tasks).filter((t) => t.priority === 'hoch' || (t.due_date != null && t.due_date <= todayIso)).length : 0
+  const subline = [
+    tab === 'overview' && new Date().toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' }),
+    api.mode === 'demo' && 'Demo',
+  ].filter(Boolean).join(', ')
   return (
     <div className="app">
       <nav className="tabs">
         <div className="brand">Stallbuch</div>
+        {PHONE_TABS.map((g) => {
+          const active = g.tabs.includes(tab)
+          return (
+            <button key={g.title} className={'m-only' + (active ? ' active' : '')} aria-current={active ? 'page' : undefined}
+              onClick={() => openTab(active ? tab : g.tabs.find((t) => t === lastInGroup[g.title]) ?? g.tabs[0])}>
+              <span className="icon" aria-hidden><Icon name={g.icon} /></span><span>{g.title}{g.tabs[0] === 'tasks' && urgent > 0 && <span className="count">{urgent}</span>}</span>
+            </button>
+          )
+        })}
         {TABS.map((t) => (
-          <button key={t.id} title={t.title} className={tab === t.id ? 'active' : ''} onClick={() => { setTab(t.id); setAction(null) }}>
-            <span className="icon" aria-hidden>{t.icon}</span><span>{t.short ? <><span className="t-long">{t.title}</span><span className="t-short">{t.short}</span></> : t.title}{t.id === 'tasks' && urgent > 0 && <span className="count">{urgent}</span>}</span>
+          <button key={t.id} title={t.title} className={'d-only' + (tab === t.id ? ' active' : '')} aria-current={tab === t.id ? 'page' : undefined} onClick={() => openTab(t.id)}>
+            <span className="icon" aria-hidden><Icon name={t.icon} /></span><span>{t.title}{t.id === 'tasks' && urgent > 0 && <span className="count">{urgent}</span>}</span>
           </button>
         ))}
       </nav>
       <main>
-        <div className="userbar">{api.mode === 'demo' && <span className="demo-tag" title="Daten nur in diesem Browser">Demo</span>}<span className="who"><strong>{user}</strong></span><button onClick={lock}>Benutzer wechseln</button></div>
+        <header className="topband">
+          <div className="line">
+            <h1>{tabTitle(tab)}{subline && <span className="date" title={api.mode === 'demo' ? 'Daten nur in diesem Browser' : undefined}>{subline}</span>}</h1>
+            <button className="me" onClick={lock} title="Benutzer wechseln" aria-label={`${user}, Benutzer wechseln`}><i aria-hidden>{user.slice(0, 1).toUpperCase()}</i><span>{user}</span></button>
+          </div>
+          {group.tabs.length > 1 && (
+            <div className="sub">
+              {group.tabs.map((t) => <button key={t} className={t === tab ? 'active' : ''} aria-current={t === tab ? 'page' : undefined} onClick={() => openTab(t)}>{tabTitle(t)}</button>)}
+            </div>
+          )}
+        </header>
         {error && <div className="notice">Verbindungsproblem: {error}</div>}
         {(() => { const o = api.offlineInfo?.(); return o && (o.offline || o.pending > 0) ? <div className="notice offline">{o.offline ? 'Server nicht erreichbar, Arbeit läuft auf diesem Gerät weiter.' : 'Übertrage …'}{o.pending ? ` ${o.pending} ${o.pending === 1 ? 'Eintrag wartet' : 'Einträge warten'} auf Übertragung.` : ''}</div> : null })()}
         {orderAlerts.length > 0 && tab !== 'settings' && (

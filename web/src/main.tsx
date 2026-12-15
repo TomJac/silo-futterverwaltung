@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import Root from './Root'
 import ErrorBoundary from './ErrorBoundary'
 import './styles.css'
+import './design.css'
 
 // Nachgeladene Teile einer älteren Version fehlen nach einem Update: dann einmal neu laden statt leerer Seite
 window.addEventListener('vite:preloadError', () => {

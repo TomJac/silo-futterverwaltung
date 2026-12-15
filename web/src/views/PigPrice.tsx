@@ -101,7 +101,7 @@ function PriceChart({ list, height, compact }: { list: PigPrice[]; height: numbe
           <XAxis dataKey="label" fontSize={11} interval="preserveStartEnd" tickLine={false} />
           <YAxis domain={[lo, hi]} fontSize={11} width={compact ? 28 : 36} tickFormatter={(v) => `${v}`} allowDecimals={false} tickLine={false} />
           <Tooltip formatter={(v) => `${eur(Number(v))} €/Stück`} />
-          <Line type="stepAfter" dataKey="Preis" stroke="#2f5d3a" strokeWidth={2} dot={{ r: compact ? 2 : 3 }} isAnimationActive={false} />
+          <Line type="stepAfter" dataKey="Preis" stroke="var(--green)" strokeWidth={2} dot={{ r: compact ? 2 : 3 }} isAnimationActive={false} />
         </LineChart>
       </ResponsiveContainer>
     </div>

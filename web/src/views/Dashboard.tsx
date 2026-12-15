@@ -25,7 +25,6 @@ export default function Dashboard({ ctx }: { ctx: Ctx }) {
       <RoundCard ctx={ctx} onStart={setRound} />
       {round && <RoundSheet ctx={ctx} kind={round} onClose={() => setRound(null)} />}
       <Plant ctx={ctx} compact />
-      <PigPriceCard ctx={ctx} />
       {data.batches.length > 0 && (
         <div className="grid">
           {BATCH_STABLES.map((st) => {
@@ -92,6 +91,7 @@ export default function Dashboard({ ctx }: { ctx: Ctx }) {
           </section>
         )
       })()}
+      <PigPriceCard ctx={ctx} />
     </>
   )
 }
@@ -104,7 +104,7 @@ function RecentNotes({ ctx, stable }: { ctx: Ctx; stable: Stable }) {
   return (
     <div className="recent-notes">
       <h3 style={{ margin: '0 0 .3rem' }}>Protokoll</h3>
-      <NoteLog ctx={ctx} stable={stable} notes={notes} withFeed compact limit={10} empty="Keine Einträge."
+      <NoteLog ctx={ctx} stable={stable} notes={notes} withFeed compact limit={3} empty="Keine Einträge."
         where={(j) => where(j) || (stable === 'tenne' ? 'ganze Tenne' : 'ganzer Stall')} onMore={() => ctx.go(stable)} />
     </div>
   )
