@@ -82,7 +82,7 @@ function StockBlock({ ctx, stable, batch, group, multi, onEdit, onEditEvent, onE
   return (
     <div className={`stock-block multi ${group?.rest ? 'rest' : ''}`}>
       <div className="stock-head">
-        <strong>{group?.rest ? 'Restferkel' : 'Durchgang'} {fmtDate(batch.start_date)}</strong>
+        <strong>Durchgang {fmtDate(batch.start_date)}</strong>
         <span className="badge comp-badge">{batch.compartments?.length ? `Abteil ${[...batch.compartments].sort().join(', ')}` : 'ganzer Stall'}</span>
         <button className="link small" onClick={onEdit} aria-label="Abteile ändern">Ändern</button>
       </div>
