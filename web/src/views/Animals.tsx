@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { Ctx } from '../App'
 import { BATCH_STABLES, SIZE_CLASSES, STABLES, stableTitle, type AnimalEvent, type BatchStable, type SizeClass, type Stable } from '../types'
-import { activeBatch, assignEvents, batchStock, groupsAt, kgText, tenneState, weightFor, weightFromFeed, type Group } from '../domain'
+import { activeBatch, assignEvents, batchStock, groupsAt, lossBaseWeight, lossWeight, kgText, tenneState, weightFor, weightFromFeed, type Group } from '../domain'
 import { ConfirmButton, EditedNote, Empty, NumberField, Sheet, fmtDate } from './ui'
 import { JournalForm } from './Journal'
 import { StableMap, TenneNotes, type Spot } from './StableMap'
@@ -182,7 +182,7 @@ function LossList({ ctx, stable, onEdit, only }: { ctx: Ctx; stable: Stable; onE
           <li key={e.id} className="row">
             <div>
               <div className="row-title">{spotLabel(e) || 'Ohne Ortsangabe'}{e.size_class ? <span className="badge warn loss-size">{SIZE_CLASSES.find((c) => c.id === e.size_class)?.title}</span> : null}</div>
-              <div className="muted small">{[fmtDate(e.event_date), e.note ?? '', e.created_by].filter(Boolean).join(' · ')}<EditedNote item={e} /></div>
+              <div className="muted small">{[fmtDate(e.event_date), e.weight_kg ? `${num(e.weight_kg, 1)} kg` : '', e.note ?? '', e.created_by].filter(Boolean).join(' · ')}<EditedNote item={e} /></div>
             </div>
             <div className="row-end">
               <strong className="warn-text">−{num(e.count)}</strong>
@@ -261,7 +261,10 @@ function EventForm({ ctx, kind, stable: initial, event, onClose }: { ctx: Ctx; k
   const groups = stable === 'tenne' ? [] : groupsAt(stable, data.batches, event ? data.events.filter((x) => x.id !== event.id) : data.events, new Date(`${date}T12:00:00`).getTime(), data.growth).filter((x) => x.batch && x.alive > 0)
   const [groupId, setGroupId] = useState<string | null>(event?.batch_id ?? null)
   const chosen = groups.find((x) => x.batch!.id === groupId)?.batch!.id ?? null
-  const total = weight == null ? null : weightMode === 'gesamt' ? weight : weight * (count ?? 0)
+  // Verlust: Gewicht vorbelegt mit dem Ø-Gewicht des Durchgangs im Abteil (Klein −20 %, Groß +20 %), bis es von Hand geändert wird
+  const [lossManual, setLossManual] = useState(event?.weight_kg != null)
+  const lossKg = kind !== 'verlust' ? null : lossManual ? weight : lossWeight(size, lossBaseWeight(stable, spot.compartment, data, data.growth, new Date(`${date}T12:00:00`).getTime()))
+  const total = kind === 'verlust' ? lossKg : weight == null ? null : weightMode === 'gesamt' ? weight : weight * (count ?? 0)
   const valid = !!count && count > 0 && (kind !== 'umstallung' || toStable !== stable) && (kind !== 'verlust' || spotValid(stable, spot))
   const save = async () => {
     setBusy(true)
@@ -297,9 +300,10 @@ function EventForm({ ctx, kind, stable: initial, event, onClose }: { ctx: Ctx; k
       {kind === 'verlust' && (
         <div className="form-row">
           <span>Größe</span>
-          <div className="segmented">{SIZE_CLASSES.map((c) => <button key={c.id} className={size === c.id ? 'active' : ''} onClick={() => setSize(size === c.id ? null : c.id)}>{c.title}</button>)}</div>
+          <div className="segmented">{SIZE_CLASSES.map((c) => <button key={c.id} className={size === c.id ? 'active' : ''} onClick={() => { setSize(size === c.id ? null : c.id); setLossManual(false) }}>{c.title}</button>)}</div>
         </div>
       )}
+      {kind === 'verlust' && <NumberField label="Gewicht" value={lossKg} onChange={(v) => { setWeight(v); setLossManual(true) }} />}
 {kind !== 'verlust' && <>
       <div className="form-row">
         <span>Gewicht {kind !== 'verkauf' && <span className="muted small">(optional)</span>}</span>

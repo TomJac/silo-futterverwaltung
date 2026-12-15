@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import type { Ctx } from '../App'
 import { SIZE_CLASSES, STABLES, type SizeClass, type Stable } from '../types'
-import { activeBatch, inMixer, kgText, tenneState, weightFor } from '../domain'
-import { Sheet, fmtDate } from './ui'
+import { activeBatch, inMixer, kgText, lossBaseWeight, lossWeight, tenneState, weightFor } from '../domain'
+import { NumberField, Sheet, fmtDate } from './ui'
 import { ConveySheet, mixTotal } from './Convey'
 import { MixForm } from './Mixes'
 import { LossSpotPicker, emptySpot, spotLabel, spotValid, type LossSpot } from './LossSpot'
@@ -71,7 +71,7 @@ export function RoundCard({ ctx, onStart }: { ctx: Ctx; onStart: (k: RoundKind) 
   )
 }
 
-interface Loss { spot: LossSpot; size: SizeClass }
+interface Loss { spot: LossSpot; size: SizeClass; weight?: number | null; manual?: boolean }
 interface StableCheck { ok: boolean | null; losses: Loss[]; note: string }
 
 /** Rundgang: alle Ställe auf einer Seite kontrollieren, Verluste zählen, füttern */
@@ -92,6 +92,8 @@ export function RoundSheet({ ctx, kind, onClose }: { ctx: Ctx; kind: RoundKind; 
   const badLoss = stables.some((s) => checks[s.id]?.losses.some((l) => !spotValid(s.id, l.spot)))
   const setLoss = (id: string, i: number, p: Partial<Loss>) => upd(id, { losses: checks[id].losses.map((l, k) => (k === i ? { ...l, ...p } : l)) })
   const conveyMix = pending.find((m) => m.id === convey)
+  // Gewicht: vorbelegt aus dem Ø-Gewicht des Durchgangs im Abteil (Klein −20 %, Groß +20 %), bis es von Hand geändert wird
+  const weightOf = (st: Stable, l: Loss) => l.manual ? l.weight ?? null : lossWeight(l.size, lossBaseWeight(st, l.spot.compartment, data, data.growth))
 
   async function save() {
     setBusy(true)
@@ -99,7 +101,7 @@ export function RoundSheet({ ctx, kind, onClose }: { ctx: Ctx; kind: RoundKind; 
       for (const s of stables) {
         const c = checks[s.id]
         for (const l of c.losses) {
-          await api.addEvent({ stable: s.id, event_date: today, kind: 'verlust', count: 1, weight_kg: null, size_class: l.size,
+          await api.addEvent({ stable: s.id, event_date: today, kind: 'verlust', count: 1, weight_kg: weightOf(s.id, l), size_class: l.size,
             compartment: s.id === 'tenne' ? null : l.spot.compartment, pen: l.spot.sick_bay ? null : l.spot.pen, sick_bay: s.id !== 'tenne' && l.spot.sick_bay,
             partner: null, note: c.note.trim() || `${kind}rundgang`, created_by: api.userName })
         }
@@ -139,8 +141,9 @@ export function RoundSheet({ ctx, kind, onClose }: { ctx: Ctx; kind: RoundKind; 
                     <button className="link danger-text small" onClick={() => upd(s.id, { losses: c.losses.filter((_, k) => k !== i) })}>Entfernen</button></div>
                   <LossSpotPicker stable={s.id} value={l.spot} onChange={(v) => setLoss(s.id, i, { spot: v })} />
                   <div className="form-row"><span>Größe</span>
-                    <div className="segmented">{SIZE_CLASSES.map((x) => <button key={x.id} className={l.size === x.id ? 'active' : ''} onClick={() => setLoss(s.id, i, { size: x.id })}>{x.title}</button>)}</div>
+                    <div className="segmented">{SIZE_CLASSES.map((x) => <button key={x.id} className={l.size === x.id ? 'active' : ''} onClick={() => setLoss(s.id, i, { size: x.id, manual: false })}>{x.title}</button>)}</div>
                   </div>
+                  <NumberField label="Gewicht" value={weightOf(s.id, l)} onChange={(v) => setLoss(s.id, i, { weight: v, manual: true })} />
                 </div>
               ))}
               <button className="chip round-add-loss" aria-label={`Verlust ${s.title} melden`} onClick={() => upd(s.id, { losses: [...c.losses, { spot: emptySpot(), size: 'mittel' }] })}>+ Verlust melden</button>

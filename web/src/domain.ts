@@ -750,3 +750,23 @@ export function weightFromFeed(stable: StableId, batch: DBatch, data: DData, g: 
   const fcr = g.fcr || DEFAULT_FCR
   return { weightKg: batch.start_weight_kg + perAnimal / fcr, eatenPerAnimalKg: perAnimal, fcr }
 }
+
+/** Faktor je Größe eines Verlusts: Mittel = aktuelles Ø-Gewicht, Klein −20 %, Groß +20 % */
+export const SIZE_FACTOR: Record<'gross' | 'mittel' | 'klein', number> = { gross: 1.2, mittel: 1, klein: 0.8 }
+
+/** Aktuelles Ø-Gewicht (laut Kurve) der Tiere an einem Verlustort: Durchgang, der das Abteil belegt */
+export function lossBaseWeight(stable: StableId | 'tenne', compartment: number | null | undefined, data: DData, g: GrowthSettings, day = Date.now()): number | null {
+  if (stable === 'tenne') {
+    const tn = tenneState(data, data.batches ?? [], g, day)
+    return tn.curveDay != null && g.weight?.length ? weightFor({ ...g, start_day: tn.curveDay }, 0) : null
+  }
+  const gs = groupsAt(stable, data.batches ?? [], data.events, day, g).filter((x) => x.batch && x.alive > 0)
+  const inComp = compartment ? gs.filter((x) => coversCompartment(x.batch!, compartment)) : []
+  const grp = inComp[inComp.length - 1] ?? gs[gs.length - 1]
+  return grp ? weightFor(g, grp.dayInBatch, grp.startWeight) : null
+}
+
+/** Vorschlag Gewicht eines Verlusts in kg (eine Nachkommastelle) */
+export function lossWeight(size: 'gross' | 'mittel' | 'klein' | null | undefined, base: number | null): number | null {
+  return base == null ? null : Math.round(base * SIZE_FACTOR[size ?? 'mittel'] * 10) / 10
+}

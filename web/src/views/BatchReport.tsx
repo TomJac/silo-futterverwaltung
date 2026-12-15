@@ -158,7 +158,7 @@ export function BatchReportSheet({ ctx, batch, onClose, onEdit }: { ctx: Ctx; ba
         <h3>Verluste</h3>
         {r.losses.length === 0 ? <Empty>Keine Verluste.</Empty> : (
           <ul className="list compact-list">
-            {[...r.losses].reverse().map((e) => <li key={e.id} className="row"><div><div className="row-title">{spotLabel(e) || 'Ohne Ortsangabe'}</div><div className="muted small">{[fmtDate(e.event_date), e.size_class ? SIZE_CLASSES.find((c) => c.id === e.size_class)?.title : '', e.note, e.created_by].filter(Boolean).join(' · ')}</div></div><strong className="warn-text">−{num(e.count)}</strong></li>)}
+            {[...r.losses].reverse().map((e) => <li key={e.id} className="row"><div><div className="row-title">{spotLabel(e) || 'Ohne Ortsangabe'}</div><div className="muted small">{[fmtDate(e.event_date), e.size_class ? SIZE_CLASSES.find((c) => c.id === e.size_class)?.title : '', e.weight_kg ? `${num(e.weight_kg, 1)} kg` : '', e.note, e.created_by].filter(Boolean).join(' · ')}</div></div><strong className="warn-text">−{num(e.count)}</strong></li>)}
           </ul>
         )}
 
