@@ -27,3 +27,12 @@ export function mondayOf(isoDate: string): string {
   d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7))
   return d.toISOString().slice(0, 10)
 }
+
+/** ISO-Kalenderwoche und deren Jahr eines Datums (YYYY-MM-DD) */
+export function isoWeek(isoDate: string): { week: number; year: number } {
+  const d = new Date(`${isoDate}T12:00:00Z`)
+  d.setUTCDate(d.getUTCDate() + 3 - ((d.getUTCDay() + 6) % 7)) // Donnerstag derselben Woche
+  const year = d.getUTCFullYear()
+  const jan4 = new Date(Date.UTC(year, 0, 4, 12))
+  return { week: 1 + Math.round((d.getTime() - jan4.getTime()) / 86_400_000 / 7 - 3 / 7 + ((jan4.getUTCDay() + 6) % 7) / 7), year }
+}

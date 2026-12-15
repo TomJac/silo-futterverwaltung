@@ -18,3 +18,14 @@ describe('VEZG-Ferkelpreis', () => {
   it('ohne Preis: null', () => { expect(parseVezg('<p>Wartung</p>')).toBeNull() })
   it('Montag', () => { expect(mondayOf('2026-12-17')).toBe('2026-12-14'); expect(mondayOf('2026-12-14')).toBe('2026-12-14') })
 })
+
+import { isoWeek } from './vezg'
+describe('Kalenderwoche', () => {
+  it('ISO-Woche', () => {
+    expect(isoWeek('2026-12-14')).toEqual({ week: 51, year: 2026 })
+    expect(isoWeek('2026-12-28')).toEqual({ week: 53, year: 2026 })
+    expect(isoWeek('2027-01-04')).toEqual({ week: 1, year: 2027 })
+    expect(isoWeek('2021-01-01')).toEqual({ week: 53, year: 2020 })
+    expect(isoWeek('2025-12-29')).toEqual({ week: 1, year: 2026 })
+  })
+})

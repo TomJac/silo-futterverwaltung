@@ -364,3 +364,5 @@ details.fold { padding-top: .6rem; padding-bottom: .6rem; }
 .log-mix .row { padding: 0; border: none; }
 .log-mix .row > strong { display: none; }
 .log-mix .row-title { display: none; }
+
+.pig-chart { margin-top: .5rem; }
