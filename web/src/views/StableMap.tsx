@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import type { Ctx } from '../App'
-import { COMPARTMENTS, PENS, TENNE_PENS, type BatchStable, type JournalEntry, type Mix, type Stable } from '../types'
+import { COMPARTMENTS, PENS, SIZE_CLASSES, TENNE_PENS, stableTitle, type AnimalEvent, type Batch, type BatchStable, type JournalEntry, type Mix, type Stable } from '../types'
+import { spotLabel } from './LossSpot'
 import { Empty, fmtDate } from './ui'
 import { kgText } from '../domain'
 import { MixRow } from './Mixes'
@@ -100,7 +101,7 @@ export function StableMap({ ctx, stable, title, alive, onAddNote, children, acti
       </svg>
       <p className="hint">{multi ? `Datum am Abteil = Einstallung des Durchgangs. ${unplaced.length ? `${unplaced.map((x) => `${x.alive} Tiere vom ${fmtDate(x.batch!.start_date)}`).join(', ')} ohne eigenes Abteil. ` : ''}` : alive ? `Ca. ${Math.round(alive / (COMPARTMENTS * PENS))} je Bucht. ` : ''}Antippen zeigt Notizen, Punkt = Notiz (14 Tage).</p>
       <h3>{sel ? "Notizen" : "Protokoll"} {sel ? `· ${spotText({ compartment: sel.compartment, pen: sel.pen })}` : ''} {sel && <button className="link small" onClick={() => setSel(null)}>alle zeigen</button>}</h3>
-      <NoteLog ctx={ctx} stable={stable} notes={shown} withFeed={!sel} empty={`Keine Notizen${sel ? ' für diese Stelle' : ''}.`}
+      <NoteLog ctx={ctx} stable={stable} notes={shown} withFeed={!sel} eventFilter={sel ? (e) => e.compartment === sel.compartment && (sel.pen == null || e.pen === sel.pen) : undefined} empty={`Keine Notizen${sel ? ' für diese Stelle' : ''}.`}
         where={(j) => (j.compartment ? spotText(j) : 'ganzer Stall')} onEdit={setEditing} />
       {children && <h3>Bestand</h3>}
       {children}
@@ -149,7 +150,7 @@ export function TenneNotes({ ctx, alive, onAddNote, children, actions, footer }:
       </svg>
       <p className="hint">{alive ? `${alive} Restferkel, gleichmäßig verteilt. ` : 'Zurzeit leer. '}Bucht antippen: Notizen dazu anzeigen.</p>
       <h3>{pen ? "Notizen" : "Protokoll"} {pen ? `· Bucht ${pen}` : ''} {pen && <button className="link small" onClick={() => setPen(null)}>alle zeigen</button>}</h3>
-      <NoteLog ctx={ctx} stable="tenne" notes={shown} withFeed={!pen} empty={`Keine Notizen${pen ? ' für diese Bucht' : ''}.`}
+      <NoteLog ctx={ctx} stable="tenne" notes={shown} withFeed={!pen} eventFilter={pen ? (e) => e.pen === pen : undefined} empty={`Keine Notizen${pen ? ' für diese Bucht' : ''}.`}
         where={(j) => (j.pen ? `Bucht ${j.pen}` : 'ganze Tenne')} onEdit={setEditing} />
       {children && <h3>Bestand</h3>}
       {children}
@@ -160,21 +161,66 @@ export function TenneNotes({ ctx, alive, onAddNote, children, actions, footer }:
 }
 
 
-type LogItem = { key: string; at: string; note?: JournalEntry; mix?: Mix }
+type LogItem = { key: string; at: string; note?: JournalEntry; mix?: Mix; event?: AnimalEvent; batch?: Batch }
+
+/** Verlust, Verkauf, Umstallung oder Einstallung als Eintrag im Protokoll */
+function AnimalLogRow({ item, stable }: { item: LogItem; stable: Stable }) {
+  const n = (x: number, d = 0) => x.toLocaleString('de-DE', { maximumFractionDigits: d, minimumFractionDigits: d })
+  if (item.batch) {
+    const b = item.batch
+    return (
+      <li className="row journal-row log-animal in">
+        <div>
+          <div className="muted small">{fmtDate(b.start_date)} · Einstallung{b.compartments?.length ? ` · Abteil ${b.compartments.join(', ')}` : ''}</div>
+          <div className="journal-text"><strong>+{n(b.animal_count)}</strong> Ferkel eingestallt{b.start_weight_kg ? ` · ${n(b.start_weight_kg, 1)} kg` : ''}{b.supplier ? ` · ${b.supplier}` : ''}</div>
+        </div>
+      </li>
+    )
+  }
+  const e = item.event!
+  const incoming = e.kind === 'umstallung' && e.to_stable === stable
+  const size = e.size_class ? SIZE_CLASSES.find((c) => c.id === e.size_class)?.title : ''
+  const title = e.kind === 'verlust' ? 'Verlust' : e.kind === 'verkauf' ? 'Verkauf' : e.kind === 'abschluss' ? 'Durchgang beendet'
+    : incoming ? `Umstallung aus ${stableTitle(e.stable)}` : `Umstallung nach ${e.to_stable ? stableTitle(e.to_stable) : '?'}`
+  const text = e.kind === 'verlust' ? [spotLabel(e) || 'ohne Ort', size, e.weight_kg ? `${n(e.weight_kg, 1)} kg` : '', e.note ?? ''].filter(Boolean).join(' · ')
+    : e.kind === 'abschluss' ? (e.count ? `Abweichung ${e.count > 0 ? '+' : '−'}${n(Math.abs(e.count))} Tiere` : 'ohne Abweichung')
+    : [e.weight_kg ? `${kgText(e.weight_kg)} (Ø ${n(e.weight_kg / e.count, 1)} kg)` : '', e.partner ?? '', e.note ?? ''].filter(Boolean).join(' · ')
+  const delta = e.kind === 'abschluss' ? null : incoming ? e.count : -e.count
+  return (
+    <li className={`row journal-row log-animal ${e.kind === 'verlust' ? 'loss' : delta && delta > 0 ? 'in' : 'out'}`}>
+      <div>
+        <div className="muted small">{fmtDate(e.event_date)} · {title} · {e.created_by}</div>
+        <div className="journal-text">{delta != null && <strong>{delta > 0 ? '+' : '−'}{n(Math.abs(delta))} </strong>}{text}</div>
+      </div>
+    </li>
+  )
+}
 const FEED_KG = (m: Mix, st: Stable) => (st === 'alt' ? m.feed_alt_kg : st === 'neu' ? m.feed_neu_kg : m.feed_tenne_kg) ?? 0
 
 /** Protokoll eines Stalls: Notizen und Fütterungen (geförderte Mischungen) nach Zeit, filterbar */
-export function NoteLog({ ctx, stable, notes, withFeed, empty, where, onEdit, limit = 5, compact = false, onMore }: {
+export function NoteLog({ ctx, stable, notes, withFeed, empty, where, onEdit, limit = 5, compact = false, onMore, eventFilter }: {
   ctx: Ctx; stable: Stable; notes: JournalEntry[]; withFeed: boolean; empty: string; where: (j: JournalEntry) => string; onEdit?: (j: JournalEntry) => void
+  /** Bucht gewählt: nur Verluste an dieser Stelle; ohne Angabe alle Tierbewegungen des Stalls */
+  eventFilter?: (e: AnimalEvent) => boolean
   /** Übersicht: weniger Einträge, ohne Bearbeiten, "Alle" springt in den Stall */
   limit?: number; compact?: boolean; onMore?: () => void
 }) {
   const { data } = ctx
   const [all, setAll] = useState(false)
-  const [filter, setFilter] = useState<'alles' | 'notizen' | 'fuetterung'>('alles')
+  const [filter, setFilter] = useState<'alles' | 'notizen' | 'fuetterung' | 'tiere'>('alles')
   const items: LogItem[] = []
-  if (filter !== 'fuetterung') for (const j of notes) items.push({ key: 'n' + j.id, at: `${j.entry_date}T${(j.created_at ?? '').slice(11, 19) || '12:00:00'}`, note: j })
-  if (withFeed && filter !== 'notizen') for (const m of data.mixes) if (FEED_KG(m, stable) > 0) items.push({ key: 'm' + m.id, at: m.conveyed_at ?? m.mixed_at, mix: m })
+  const on = (k: typeof filter) => filter === 'alles' || filter === k
+  if (on('tiere')) {
+    for (const e of data.events) {
+      const incoming = e.kind === 'umstallung' && e.to_stable === stable
+      if (e.stable !== stable && !incoming) continue
+      if (eventFilter ? !(e.kind === 'verlust' && eventFilter(e)) : false) continue
+      items.push({ key: 'e' + e.id, at: `${e.event_date}T12:00:00`, event: e })
+    }
+    if (!eventFilter && stable !== 'tenne') for (const b of data.batches) if (b.stable === stable) items.push({ key: 'b' + b.id, at: `${b.start_date}T00:00:00`, batch: b })
+  }
+  if (on('notizen')) for (const j of notes) items.push({ key: 'n' + j.id, at: `${j.entry_date}T${(j.created_at ?? '').slice(11, 19) || '12:00:00'}`, note: j })
+  if (withFeed && on('fuetterung')) for (const m of data.mixes) if (FEED_KG(m, stable) > 0) items.push({ key: 'm' + m.id, at: m.conveyed_at ?? m.mixed_at, mix: m })
   items.sort((a, b) => b.at.localeCompare(a.at))
   const list = all ? items : items.slice(0, limit)
   const siloName = (id: string) => data.silos.find((s) => s.id === id)?.name ?? '?'
@@ -182,12 +228,12 @@ export function NoteLog({ ctx, stable, notes, withFeed, empty, where, onEdit, li
   return (
     <>
       {withFeed && <div className="segmented log-filter" role="group" aria-label="Protokoll filtern">
-        {([['alles', 'Alles'], ['notizen', 'Notizen'], ['fuetterung', 'Fütterung']] as const).map(([k, t]) =>
+        {([['alles', 'Alles'], ['notizen', 'Notizen'], ['fuetterung', 'Fütterung'], ['tiere', 'Tiere']] as const).map(([k, t]) =>
           <button key={k} className={filter === k ? 'active' : ''} aria-pressed={filter === k} onClick={() => { setFilter(k); setAll(false) }}>{t}</button>)}
       </div>}
-      {items.length === 0 ? <Empty>{filter === 'fuetterung' ? 'Keine Fütterungen.' : empty}</Empty> : (
+      {items.length === 0 ? <Empty>{filter === 'fuetterung' ? 'Keine Fütterungen.' : filter === 'tiere' ? 'Keine Verluste oder Tierbewegungen.' : empty}</Empty> : (
         <ul className="list">
-          {list.map((it) => it.note ? (
+          {list.map((it) => it.event || it.batch ? <AnimalLogRow key={it.key} item={it} stable={stable} /> : it.note ? (
             <li key={it.key} className="row journal-row">
               <div>
                 <div className="muted small">{fmtDate(it.note.entry_date)} · {where(it.note)}{it.note.category ? ` · ${it.note.category}` : ''} · {it.note.created_by}</div>

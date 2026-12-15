@@ -367,3 +367,9 @@ details.fold { padding-top: .6rem; padding-bottom: .6rem; }
 
 .pig-chart { margin-top: .5rem; }
 .recent-notes .log-feed { padding-left: .5rem; }
+
+.log-animal { border-left: 3px solid var(--line); padding-left: .6rem; }
+.log-animal.loss { border-left-color: var(--warn); }
+.log-animal.loss strong { color: var(--warn); }
+.recent-notes .log-animal { padding-left: .5rem; }
+.log-filter button { flex: 1; padding-left: .3rem; padding-right: .3rem; }
