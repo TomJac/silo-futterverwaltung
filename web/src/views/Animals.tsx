@@ -80,7 +80,7 @@ function StockBlock({ ctx, stable, batch, group, multi, onEdit, onEditEvent, onE
   const wf = weightFromFeed(stable, batch, data, data.growth, ctx.feedLevels[stable].kg, Date.now(), part ? part.level.kg : null)
   const day = group ? group.dayInBatch + 1 : null
   return (
-    <div className={`stock-block ${group?.rest ? 'rest' : ''} ${multi ? 'multi' : ''}`}>
+    <div className={`stock-block multi ${group?.rest ? 'rest' : ''}`}>
       <div className="stock-head">
         <strong>{group?.rest ? 'Restferkel' : 'Durchgang'} {fmtDate(batch.start_date)}</strong>
         <span className="badge comp-badge">{batch.compartments?.length ? `Abteil ${[...batch.compartments].sort().join(', ')}` : 'ganzer Stall'}</span>
