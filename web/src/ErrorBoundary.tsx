@@ -4,7 +4,7 @@ import { Component, type ReactNode } from 'react'
 export default class ErrorBoundary extends Component<{ children: ReactNode }, { error: string | null }> {
   state = { error: null as string | null }
   static getDerivedStateFromError(e: unknown) { return { error: String((e as Error)?.message ?? e) } }
-  componentDidCatch(e: unknown) { console.error('Silo-App Fehler:', e) }
+  componentDidCatch(e: unknown) { console.error('Stallbuch Fehler:', e) }
   render() {
     if (!this.state.error) return this.props.children
     return (

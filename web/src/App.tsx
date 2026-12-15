@@ -105,7 +105,7 @@ export default function App({ api, onLeaveDemo }: { api: Api; onLeaveDemo?: () =
   return (
     <div className="app">
       <nav className="tabs">
-        <div className="brand">Silo</div>
+        <div className="brand">Stallbuch</div>
         {TABS.map((t) => (
           <button key={t.id} title={t.title} className={tab === t.id ? 'active' : ''} onClick={() => { setTab(t.id); setAction(null) }}>
             <span className="icon" aria-hidden>{t.icon}</span><span>{t.short ? <><span className="t-long">{t.title}</span><span className="t-short">{t.short}</span></> : t.title}{t.id === 'tasks' && urgent > 0 && <span className="count">{urgent}</span>}</span>

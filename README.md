@@ -1,4 +1,6 @@
-# Silo – Futterverwaltung (Web-App)
+# Stallbuch – Ferkelaufzucht (Web-App)
+
+Früher „Silo – Futterverwaltung“. Futter, Tiere, Durchgänge, Protokoll und Auswertung für die Ferkelaufzucht.
 
 Web-App für iPhone, iPad und PC zur Verwaltung von zwei Futtersilos (Außensilo 30 t, Innensilo 3,5 t), dem Mischer mit Waage und der Fütterung in Altem und Neuem Stall. Sie lässt sich auf dem Home-Bildschirm installieren und verhält sich dann wie eine App.
 

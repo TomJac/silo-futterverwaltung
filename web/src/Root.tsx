@@ -11,7 +11,7 @@ export default function Root() {
   // Läuft die App auf dem eigenen Server im Betrieb (Docker / Home Assistant)? Dann ohne Konten und Cloud.
   const [local, setLocal] = useState<boolean | undefined>(undefined)
   useEffect(() => { localServerAvailable().then(setLocal) }, [])
-  if (local === undefined) return <Centered title="Silo"><p className="muted">Lädt …</p></Centered>
+  if (local === undefined) return <Centered title="Stallbuch"><p className="muted">Lädt …</p></Centered>
   if (local) return <LocalRoot />
   return <HostedRoot />
 }
@@ -47,9 +47,9 @@ function CloudRoot({ onDemo }: { onDemo: () => void }) {
     else setFarm(undefined)
   }, [session])
 
-  if (session === undefined) return <Centered title="Silo"><p className="muted">Lädt …</p></Centered>
+  if (session === undefined) return <Centered title="Stallbuch"><p className="muted">Lädt …</p></Centered>
   if (!session) return <Login onDemo={onDemo} />
-  if (farm === undefined) return <Centered title="Silo"><p className="muted">Lädt …</p></Centered>
+  if (farm === undefined) return <Centered title="Stallbuch"><p className="muted">Lädt …</p></Centered>
   if (!farm) return <FarmSetup onDone={() => myFarm().then(setFarm)} />
   return <CloudApp farmId={farm.farmId} name={farm.displayName} />
 }

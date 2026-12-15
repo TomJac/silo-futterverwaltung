@@ -29,7 +29,7 @@ self.addEventListener('fetch', (e) => {
 })
 
 self.addEventListener('push', (e) => {
-  let data = { title: 'Silo', body: '' }
+  let data = { title: 'Stallbuch', body: '' }
   try { data = e.data.json() } catch { if (e.data) data.body = e.data.text() }
   e.waitUntil(self.registration.showNotification(data.title, { body: data.body, icon: './icon-192.png', badge: './icon-192.png', tag: data.tag }))
 })

@@ -1,5 +1,5 @@
 /**
- * Lokaler Server für die Silo-App (Docker neben Home Assistant).
+ * Lokaler Server für das Stallbuch (Docker neben Home Assistant).
  * - liefert die Web-App aus (web/dist)
  * - speichert alle Daten als JSON-Datei in DATA_DIR (Standard /data), Lieferschein-Fotos in DATA_DIR/scans
  * - meldet Änderungen per Server-Sent-Events an alle offenen Geräte
@@ -136,7 +136,7 @@ const server = createServer(async (req, res) => {
 // VEZG-Ferkelpreis: beim Start und dann alle 6 Stunden von der öffentlichen Preisseite ablesen (abschalten mit VEZG=off)
 async function fetchVezg() {
   try {
-    const res = await fetch(process.env.VEZG_URL ?? VEZG_URL, { headers: { 'user-agent': 'Silo-Futterverwaltung (Betriebs-App)' }, signal: AbortSignal.timeout(20_000) })
+    const res = await fetch(process.env.VEZG_URL ?? VEZG_URL, { headers: { 'user-agent': 'Stallbuch (Betriebs-App)' }, signal: AbortSignal.timeout(20_000) })
     if (!res.ok) throw new Error(`HTTP ${res.status}`)
     const p = parseVezg(await res.text())
     if (!p) throw new Error('Preis nicht gefunden (Seite geändert?)')
@@ -152,5 +152,5 @@ async function fetchVezg() {
 }
 if (process.env.VEZG !== 'off') { fetchVezg(); setInterval(fetchVezg, 6 * 60 * 60 * 1000) }
 
-server.listen(PORT, () => console.log(`Silo-App läuft auf Port ${PORT}, Daten in ${DATA_DIR}`))
+server.listen(PORT, () => console.log(`Stallbuch läuft auf Port ${PORT}, Daten in ${DATA_DIR}`))
 for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { persist(); process.exit(0) })

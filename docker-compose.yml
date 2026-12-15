@@ -1,4 +1,4 @@
-# Silo-App lokal betreiben (neben Home Assistant im Container).
+# Stallbuch lokal betreiben (neben Home Assistant im Container).
 # Start:   docker compose up -d --build
 # Aufruf:  http://<IP-des-Servers>:8099  (iPhone/iPad: im Safari öffnen → Teilen → „Zum Home-Bildschirm“)
 #
