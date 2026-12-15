@@ -23,7 +23,7 @@ export default function Feed({ ctx }: { ctx: Ctx }) {
       <div className="segmented feed-switch">
         <button className={view === 'mixes' ? 'active' : ''} onClick={() => setView('mixes')}>Mischungen</button>
         <button className={view === 'deliveries' ? 'active' : ''} onClick={() => setView('deliveries')}>Lieferungen</button>
-        {ctx.data.silos.map((s) => <button key={s.id} className={view === s.id ? 'active' : ''} onClick={() => setView(s.id)}>Entnahme {s.name.replace(/silo$/i, '')}</button>)}
+        {ctx.data.silos.map((s) => <button key={s.id} className={view === s.id ? 'active' : ''} onClick={() => setView(s.id)}>Entnahme {s.name}</button>)}
       </div>
       {view === 'mixes' && <Mixes ctx={ctx} />}
       {view === 'deliveries' && <Deliveries ctx={ctx} />}
