@@ -164,8 +164,10 @@ type LogItem = { key: string; at: string; note?: JournalEntry; mix?: Mix }
 const FEED_KG = (m: Mix, st: Stable) => (st === 'alt' ? m.feed_alt_kg : st === 'neu' ? m.feed_neu_kg : m.feed_tenne_kg) ?? 0
 
 /** Protokoll eines Stalls: Notizen und Fütterungen (geförderte Mischungen) nach Zeit, filterbar */
-function NoteLog({ ctx, stable, notes, withFeed, empty, where, onEdit }: {
-  ctx: Ctx; stable: Stable; notes: JournalEntry[]; withFeed: boolean; empty: string; where: (j: JournalEntry) => string; onEdit: (j: JournalEntry) => void
+export function NoteLog({ ctx, stable, notes, withFeed, empty, where, onEdit, limit = 5, compact = false, onMore }: {
+  ctx: Ctx; stable: Stable; notes: JournalEntry[]; withFeed: boolean; empty: string; where: (j: JournalEntry) => string; onEdit?: (j: JournalEntry) => void
+  /** Übersicht: weniger Einträge, ohne Bearbeiten, "Alle" springt in den Stall */
+  limit?: number; compact?: boolean; onMore?: () => void
 }) {
   const { data } = ctx
   const [all, setAll] = useState(false)
@@ -174,7 +176,7 @@ function NoteLog({ ctx, stable, notes, withFeed, empty, where, onEdit }: {
   if (filter !== 'fuetterung') for (const j of notes) items.push({ key: 'n' + j.id, at: `${j.entry_date}T${(j.created_at ?? '').slice(11, 19) || '12:00:00'}`, note: j })
   if (withFeed && filter !== 'notizen') for (const m of data.mixes) if (FEED_KG(m, stable) > 0) items.push({ key: 'm' + m.id, at: m.conveyed_at ?? m.mixed_at, mix: m })
   items.sort((a, b) => b.at.localeCompare(a.at))
-  const list = all ? items : items.slice(0, 5)
+  const list = all ? items : items.slice(0, limit)
   const siloName = (id: string) => data.silos.find((s) => s.id === id)?.name ?? '?'
   const batchStart = (id: string) => data.batches.find((b) => b.id === id)?.start_date ?? null
   return (
@@ -191,20 +193,22 @@ function NoteLog({ ctx, stable, notes, withFeed, empty, where, onEdit }: {
                 <div className="muted small">{fmtDate(it.note.entry_date)} · {where(it.note)}{it.note.category ? ` · ${it.note.category}` : ''} · {it.note.created_by}</div>
                 <div className="journal-text">{it.note.text}{it.note.edited_at && <span className="muted small"> (bearbeitet)</span>}</div>
               </div>
-              <NoteActions ctx={ctx} entry={it.note} onEdit={onEdit} />
+              {!compact && onEdit && <NoteActions ctx={ctx} entry={it.note} onEdit={onEdit} />}
             </li>
           ) : (
             <li key={it.key} className="row journal-row log-feed">
               <div>
                 <div className="muted small">{fmtDate(it.at, true)} · Fütterung · {it.mix!.created_by}</div>
                 <div className="journal-text"><strong>{kgText(FEED_KG(it.mix!, stable))}</strong> {stable === 'tenne' ? 'in die Tenne' : 'in den Stall'} gefördert</div>
-                <div className="muted small log-mix"><MixRow mix={it.mix!} siloName={siloName} batchStart={batchStart} /></div>
+                {compact ? <div className="muted small">{it.mix!.components.map((c) => `${siloName(c.silo_id)} ${kgText(c.kg)}`).join(' + ')}</div>
+                  : <div className="muted small log-mix"><MixRow mix={it.mix!} siloName={siloName} batchStart={batchStart} /></div>}
               </div>
             </li>
           ))}
         </ul>
       )}
-      {items.length > 5 && <button className="link small" onClick={() => setAll(!all)}>{all ? 'Weniger anzeigen' : `Alle ${items.length} anzeigen`}</button>}
+      {items.length > limit && (onMore ? <button className="link small" onClick={onMore}>Alle {items.length} im Stall anzeigen</button>
+        : <button className="link small" onClick={() => setAll(!all)}>{all ? 'Weniger anzeigen' : `Alle ${items.length} anzeigen`}</button>)}
     </>
   )
 }

@@ -1,3 +1,4 @@
+import { NoteLog } from './StableMap'
 import { PigPriceCard } from './PigPrice'
 import { useState } from 'react'
 import { RoundCard, RoundSheet, type RoundKind } from './Round'
@@ -97,25 +98,14 @@ export default function Dashboard({ ctx }: { ctx: Ctx }) {
 
 const where = (j: { compartment?: number | null; pen?: number | null }) => spotText(j) || (j.pen ? `Bucht ${j.pen}` : '')
 
-/** Letzte Notizen eines Stalls auf der Übersicht */
+/** Protokoll eines Stalls auf der Übersicht: letzte Notizen und Fütterungen */
 function RecentNotes({ ctx, stable }: { ctx: Ctx; stable: Stable }) {
   const notes = ctx.data.journal.filter((j) => j.stable === stable)
-    .sort((a, b) => b.entry_date.localeCompare(a.entry_date) || (b.created_at ?? '').localeCompare(a.created_at ?? ''))
   return (
     <div className="recent-notes">
-      <div className="page-head small-head"><h3 style={{ margin: 0 }}>Notizen</h3><button className="link small" onClick={() => ctx.go(stable)}>Alle {notes.length ? `(${notes.length})` : ''}</button></div>
-      {notes.length === 0 ? <p className="muted small">Keine Notizen.</p> : (
-        <ul className="list">
-          {notes.slice(0, 2).map((j) => (
-            <li key={j.id} className="row">
-              <div>
-                <div className="muted small">{fmtDate(j.entry_date)}{where(j) ? ` · ${where(j)}` : ''}{j.category ? ` · ${j.category}` : ''} · {j.created_by}</div>
-                <div>{j.text}</div>
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
+      <h3 style={{ margin: '0 0 .3rem' }}>Protokoll</h3>
+      <NoteLog ctx={ctx} stable={stable} notes={notes} withFeed compact limit={3} empty="Keine Einträge."
+        where={(j) => where(j) || (stable === 'tenne' ? 'ganze Tenne' : 'ganzer Stall')} onMore={() => ctx.go(stable)} />
     </div>
   )
 }
