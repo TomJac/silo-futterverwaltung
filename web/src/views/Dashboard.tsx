@@ -1,3 +1,4 @@
+import { PigPriceCard } from './PigPrice'
 import { useState } from 'react'
 import { RoundCard, RoundSheet, type RoundKind } from './Round'
 import type { Ctx } from '../App'
@@ -23,6 +24,7 @@ export default function Dashboard({ ctx }: { ctx: Ctx }) {
       <RoundCard ctx={ctx} onStart={setRound} />
       {round && <RoundSheet ctx={ctx} kind={round} onClose={() => setRound(null)} />}
       <Plant ctx={ctx} compact />
+      <PigPriceCard ctx={ctx} />
       {data.batches.length > 0 && (
         <div className="grid">
           {BATCH_STABLES.map((st) => {

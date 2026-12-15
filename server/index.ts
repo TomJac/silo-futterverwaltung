@@ -12,6 +12,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync, readdir
 import { join, extname, normalize as normPath } from 'node:path'
 import type { FarmData } from '../web/src/types'
 import { OPS, isOp, normalize } from '../web/src/data/ops'
+import { VEZG_URL, parseVezg } from '../web/src/vezg'
 
 const PORT = Number(process.env.PORT ?? 8099)
 const DATA_DIR = process.env.DATA_DIR ?? '/data'
@@ -131,6 +132,25 @@ const server = createServer(async (req, res) => {
     else res.end()
   }
 })
+
+// VEZG-Ferkelpreis: beim Start und dann alle 6 Stunden von der öffentlichen Preisseite ablesen (abschalten mit VEZG=off)
+async function fetchVezg() {
+  try {
+    const res = await fetch(process.env.VEZG_URL ?? VEZG_URL, { headers: { 'user-agent': 'Silo-Futterverwaltung (Betriebs-App)' }, signal: AbortSignal.timeout(20_000) })
+    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    const p = parseVezg(await res.text())
+    if (!p) throw new Error('Preis nicht gefunden (Seite geändert?)')
+    const before = JSON.stringify(data.pigPrices)
+    OPS.savePigPrice(data, [{ week_from: p.week_from, price_eur: p.price_eur, source: 'vezg' }], randomUUID)
+    if (p.prev_eur != null) {
+      const d = new Date(`${p.week_from}T12:00:00Z`); d.setUTCDate(d.getUTCDate() - 7)
+      const prevWeek = d.toISOString().slice(0, 10)
+      if (!data.pigPrices.some((x) => x.week_from === prevWeek)) OPS.savePigPrice(data, [{ week_from: prevWeek, price_eur: p.prev_eur, source: 'vezg' }], randomUUID)
+    }
+    if (JSON.stringify(data.pigPrices) !== before) { persist(); broadcast(); console.log(`VEZG-Ferkelpreis ${p.price_eur} € (Woche ab ${p.week_from})`) }
+  } catch (e) { console.warn('VEZG-Ferkelpreis nicht abrufbar:', (e as Error).message) }
+}
+if (process.env.VEZG !== 'off') { fetchVezg(); setInterval(fetchVezg, 6 * 60 * 60 * 1000) }
 
 server.listen(PORT, () => console.log(`Silo-App läuft auf Port ${PORT}, Daten in ${DATA_DIR}`))
 for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { persist(); process.exit(0) })

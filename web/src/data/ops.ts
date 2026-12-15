@@ -25,6 +25,7 @@ export function normalize(data: FarmData, uid: () => string): FarmData {
   data.feedSilos ??= { alt: 4000, neu: 4000 }
   data.people ??= ['Thomas']
   data.lockMinutes ??= 30
+  data.pigPrices ??= []
   if (!data.silos.length) {
     data.silos = [
       { id: uid(), name: 'Außensilo', sort_index: 1, capacity_kg: 30000, reorder_threshold_kg: 7500, lead_time_days: 2, feed_type: null, note_silo_no: 3 },
@@ -67,6 +68,14 @@ export const OPS = {
   },
   deleteBatch(d: FarmData, [id]: Args) { d.batches = d.batches.filter((b) => b.id !== id) },
   updateGrowth(d: FarmData, [g]: Args) { d.growth = g },
+  /** Ferkelpreis einer Woche setzen (eine Woche = ein Eintrag; von Hand Eingetragenes überschreibt das Abgelesene) */
+  savePigPrice(d: FarmData, [p]: Args, uid: () => string) {
+    const old = d.pigPrices.find((x) => x.week_from === p.week_from)
+    if (old && old.source === 'hand' && p.source === 'vezg') return
+    d.pigPrices = [...d.pigPrices.filter((x) => x.week_from !== p.week_from), { ...p, id: old?.id ?? uid(), created_at: nowIso() }]
+      .sort((a, b) => a.week_from.localeCompare(b.week_from)).slice(-104)
+  },
+  deletePigPrice(d: FarmData, [id]: Args) { d.pigPrices = d.pigPrices.filter((x) => x.id !== id) },
   updateMixPlan(d: FarmData, [p]: Args) { d.mixPlan = p },
 } satisfies Record<string, (d: FarmData, a: Args, uid: () => string) => void>
 

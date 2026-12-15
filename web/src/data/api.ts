@@ -1,4 +1,4 @@
-import type { AnimalEvent, JournalEntry, Task, Batch, Delivery, FarmData, GrowthSettings, Mix, MixPlan, Silo, StockCorrection } from '../types'
+import type { AnimalEvent, JournalEntry, Task, Batch, Delivery, FarmData, GrowthSettings, Mix, MixPlan, PigPrice, Silo, StockCorrection } from '../types'
 
 export type NewDelivery = Omit<Delivery, 'id' | 'scan_path' | 'created_at'>
 export type NewMix = Omit<Mix, 'id' | 'created_at'> & { id?: string }
@@ -41,6 +41,8 @@ export interface Api {
   updateGrowth(g: GrowthSettings): Promise<void>
   updateMixPlan(p: MixPlan): Promise<void>
   updatePeople(people: string[], lockMinutes: number): Promise<void>
+  savePigPrice(p: Omit<PigPrice, 'id' | 'created_at'>): Promise<void>
+  deletePigPrice(id: string): Promise<void>
   scanUrl(path: string): Promise<string | null>
   // Mehrbenutzer (nur Cloud)
   farmInfo?(): Promise<{ name: string; invite_code: string; members: Member[]; isOwner: boolean }>

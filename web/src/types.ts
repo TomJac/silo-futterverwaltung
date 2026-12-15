@@ -169,7 +169,20 @@ export interface Task {
 }
 export const TASK_AREAS = ['Allgemein', 'Alter Stall', 'Neuer Stall', 'Tenne', 'Silos', 'Mischer', 'Fütterung', 'Hof/Maschinen']
 
+/** Ferkelpreis je Woche (VEZG-Vereinigungspreis, 25 kg / 200er Gruppe), automatisch abgelesen oder von Hand */
+export interface PigPrice {
+  id: string
+  /** Montag der Notierungswoche */
+  week_from: string
+  price_eur: number
+  source: 'vezg' | 'hand' | 'demo'
+  created_by?: string | null
+  created_at?: string
+}
+
 export interface FarmData {
+  /** Ferkelpreise je Woche, neueste zuletzt egal: wird nach week_from sortiert */
+  pigPrices: PigPrice[]
   /** Benutzer, die auf dem Sperrbildschirm zur Auswahl stehen */
   people: string[]
   /** Fassungsvermögen der Fütterungssilos in kg */

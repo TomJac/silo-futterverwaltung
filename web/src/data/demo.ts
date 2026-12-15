@@ -1,10 +1,11 @@
+import { mondayOf } from '../vezg'
 import type { FarmData } from '../types'
 import { DEFAULT_GROWTH, intakeFor } from '../domain'
 import { DEFAULT_MIX_PLAN } from '../mixplan'
 import { uid, type Api } from './api'
 import { OPS, normalize, type OpName } from './ops'
 
-const KEY = 'silo-demo-data-v14'
+const KEY = 'silo-demo-data-v15'
 const DAY = 86_400_000
 
 /** Beispieldaten: 3 Wochen Betrieb, damit Statistik und Prognose etwas zeigen. */
@@ -79,7 +80,13 @@ function seed(): FarmData {
   mixes.push({ id: uid(), mixed_at: new Date(now - 25 * 60_000).toISOString(), created_by: 'Lukas', note: null, plan_step: null,
     components: [{ silo_id: a, kg: 1000 }], additives: [{ name: 'OC12', amount: 2, unit: 'kg' }, { name: 'Vitamine', amount: 1, unit: 'kg' }],
     feed_alt_kg: 0, feed_neu_kg: 0, feed_tenne_kg: 0 } as typeof mixes[number])
-  return { feedSilos: { alt: 4000, neu: 4000 }, people: ['Thomas', 'Lukas'], lockMinutes: 30, tasks, journal, events, silos, deliveries, mixes, corrections: [], batches, growth: structuredClone(DEFAULT_GROWTH), mixPlan: structuredClone(DEFAULT_MIX_PLAN) }
+  // Beispiel-Ferkelpreise der letzten Wochen (keine echten Notierungen)
+  const mon = mondayOf(new Date().toISOString().slice(0, 10))
+  const pigPrices = [27, 28, 28, 29, 30, 31].map((p, i) => {
+    const d = new Date(`${mon}T12:00:00Z`); d.setUTCDate(d.getUTCDate() - 7 * (5 - i))
+    return { id: uid(), week_from: d.toISOString().slice(0, 10), price_eur: p, source: 'demo' as const }
+  })
+  return { pigPrices, feedSilos: { alt: 4000, neu: 4000 }, people: ['Thomas', 'Lukas'], lockMinutes: 30, tasks, journal, events, silos, deliveries, mixes, corrections: [], batches, growth: structuredClone(DEFAULT_GROWTH), mixPlan: structuredClone(DEFAULT_MIX_PLAN) }
 }
 
 export function createDemoApi(userName: string): Api {
@@ -100,6 +107,8 @@ export function createDemoApi(userName: string): Api {
       run('addDelivery', d, scan_path)
     },
     async updatePeople(...a: unknown[]) { run('updatePeople', ...a) },
+    async savePigPrice(...a: unknown[]) { run('savePigPrice', ...a) },
+    async deletePigPrice(...a: unknown[]) { run('deletePigPrice', ...a) },
     async updateSilo(...a: unknown[]) { run('updateSilo', ...a) },
     async deleteDelivery(...a: unknown[]) { run('deleteDelivery', ...a) },
     async addMix(...a: unknown[]) { run('addMix', ...a) },

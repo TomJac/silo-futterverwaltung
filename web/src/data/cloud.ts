@@ -1,5 +1,6 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
-import type { FarmData } from '../types'
+import type { FarmData, PigPrice } from '../types'
+import { OPS } from './ops'
 import { uid, type Api, type Member } from './api'
 import { DEFAULT_GROWTH } from '../domain'
 import { DEFAULT_MIX_PLAN } from '../mixplan'
@@ -50,7 +51,7 @@ export function createCloudApi(farmId: string, userName: string): Api {
         fetchAll<any>(() => db.from('mixes').select('*').eq('farm_id', farmId).order('mixed_at')),
         fetchAll<any>(() => db.from('stock_corrections').select('*').eq('farm_id', farmId).order('measured_at')),
         fetchAll<any>(() => db.from('batches').select('*').eq('farm_id', farmId).order('start_date')),
-        db.from('farms').select('growth, mix_plan, people, lock_minutes, feed_silos').eq('id', farmId).single(),
+        db.from('farms').select('growth, mix_plan, people, lock_minutes, feed_silos, pig_prices').eq('id', farmId).single(),
         db.from('farm_members').select('display_name').eq('farm_id', farmId),
         fetchAll<any>(() => db.from('animal_events').select('*').eq('farm_id', farmId).order('event_date')),
         fetchAll<any>(() => db.from('journal_entries').select('*').eq('farm_id', farmId).order('entry_date')),
@@ -67,6 +68,7 @@ export function createCloudApi(farmId: string, userName: string): Api {
         people: [...new Set([...((farm.data?.people as string[] | null) ?? []), ...(members.data ?? []).map((m: { display_name: string }) => m.display_name)])],
         lockMinutes: farm.data?.lock_minutes ?? 30,
         feedSilos: farm.data?.feed_silos ?? { alt: 4000, neu: 4000 },
+        pigPrices: (farm.data?.pig_prices as PigPrice[] | null) ?? [],
         journal,
         tasks,
         events: events.map((e) => ({ ...num(e, ['count']), weight_kg: e.weight_kg == null ? null : Number(e.weight_kg) })),
@@ -119,6 +121,16 @@ export function createCloudApi(farmId: string, userName: string): Api {
     async updateEvent(e) { check(await db.from('animal_events').update({ ...strip(e), edited_at: new Date().toISOString() }).eq('id', e.id)) },
     async deleteBatch(id) { check(await db.from('batches').delete().eq('id', id)) },
     async updateMixPlan(p) { check(await db.from('farms').update({ mix_plan: p }).eq('id', farmId)) },
+    async savePigPrice(p) {
+      const { data: f } = await db.from('farms').select('pig_prices').eq('id', farmId).single()
+      const d = { pigPrices: (f?.pig_prices as PigPrice[] | null) ?? [] } as FarmData
+      OPS.savePigPrice(d, [p], uid)
+      check(await db.from('farms').update({ pig_prices: d.pigPrices }).eq('id', farmId))
+    },
+    async deletePigPrice(id) {
+      const { data: f } = await db.from('farms').select('pig_prices').eq('id', farmId).single()
+      check(await db.from('farms').update({ pig_prices: ((f?.pig_prices as PigPrice[] | null) ?? []).filter((x) => x.id !== id) }).eq('id', farmId))
+    },
     async updatePeople(p, m) { check(await db.from('farms').update({ people: p, lock_minutes: m }).eq('id', farmId)) },
     async updateGrowth(g) { check(await db.from('farms').update({ growth: g }).eq('id', farmId)) },
     async scanUrl(path) {

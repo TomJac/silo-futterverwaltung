@@ -117,6 +117,8 @@ export function createLocalApi(userName: string): Api & { offlineInfo(): { offli
       return () => { closed = true; listeners.delete(cb); clearTimeout(timer); es?.close() }
     },
     updatePeople: (p, m) => call('updatePeople', p, m),
+    savePigPrice: (p) => call('savePigPrice', p),
+    deletePigPrice: (id) => call('deletePigPrice', id),
     updateSilo: (s) => call('updateSilo', s),
     async addDelivery(d, scan) {
       let path: string | null = null
