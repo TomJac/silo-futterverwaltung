@@ -350,3 +350,4 @@ details.fold { padding-top: .6rem; padding-bottom: .6rem; }
 .detail-head { margin: .6rem 0 .2rem; font-size: .95rem; }
 
 .mix-filter { margin-bottom: .6rem; flex-wrap: wrap; }
+@media (max-width: 560px) { .feed-switch { grid-auto-flow: row; grid-template-columns: 1fr 1fr; } .feed-switch button:nth-child(-n+2) { border-bottom: 1px solid var(--line); } }
