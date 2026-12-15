@@ -358,3 +358,9 @@ details.fold { padding-top: .6rem; padding-bottom: .6rem; }
 .pig-value strong { font-size: 1.5rem; }
 .badge.up { background: var(--green-2); color: var(--green); }
 .badge.down { background: var(--warn-bg); color: var(--warn); }
+
+.log-filter { margin: .2rem 0 .5rem; }
+.log-feed { border-left: 3px solid var(--green); padding-left: .6rem; }
+.log-mix .row { padding: 0; border: none; }
+.log-mix .row > strong { display: none; }
+.log-mix .row-title { display: none; }

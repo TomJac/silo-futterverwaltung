@@ -1,7 +1,9 @@
 import { useState, type ReactNode } from 'react'
 import type { Ctx } from '../App'
-import { COMPARTMENTS, PENS, TENNE_PENS, type BatchStable, type JournalEntry, type Stable } from '../types'
+import { COMPARTMENTS, PENS, TENNE_PENS, type BatchStable, type JournalEntry, type Mix, type Stable } from '../types'
 import { Empty, fmtDate } from './ui'
+import { kgText } from '../domain'
+import { MixRow } from './Mixes'
 import { JournalForm, NoteActions } from './Journal'
 import { compartmentOwners } from '../report'
 
@@ -34,14 +36,12 @@ export function StableMap({ ctx, stable, title, alive, onAddNote, children, acti
 }) {
   const { data, api, reload } = ctx
   const [sel, setSel] = useState<Spot>(null)
-  const [all, setAll] = useState(false)
   const [editing, setEditing] = useState<JournalEntry | null>(null)
   const notes = [...data.journal].filter((j) => j.stable === stable)
     .sort((a, b) => b.entry_date.localeCompare(a.entry_date) || (b.created_at ?? '').localeCompare(a.created_at ?? ''))
   const recent = (c: number, p?: number) => notes.filter((j) => j.compartment === c && (p === undefined || j.pen === p)
     && Date.now() - new Date(j.entry_date).getTime() < 14 * 86_400_000).length
   const shown = notes.filter((j) => !sel || (j.compartment === sel.compartment && (sel.pen == null || j.pen === sel.pen)))
-  const list = all ? shown : shown.slice(0, 3)
   const occ = compartmentOwners(stable, data)
   // Mehrere Gruppen im Stall: Restferkel ohne eigenes Abteil teilen sich die Buchten mit (Anzeige je Abteil-Besitzer)
   const multi = occ.groups.filter((x) => x.batch).length > 1
@@ -99,21 +99,9 @@ export function StableMap({ ctx, stable, title, alive, onAddNote, children, acti
         <text x={W / 2} y={H / 2} className="sm-aisle-t" transform={`rotate(-90 ${W / 2} ${H / 2})`} dominantBaseline="middle">Mittelgang</text>
       </svg>
       <p className="hint">{multi ? `Datum am Abteil = Einstallung des Durchgangs. ${unplaced.length ? `${unplaced.map((x) => `${x.alive} Tiere vom ${fmtDate(x.batch!.start_date)}`).join(', ')} ohne eigenes Abteil. ` : ''}` : alive ? `Ca. ${Math.round(alive / (COMPARTMENTS * PENS))} je Bucht. ` : ''}Antippen zeigt Notizen, Punkt = Notiz (14 Tage).</p>
-      <h3>Notizen {sel ? `· ${spotText({ compartment: sel.compartment, pen: sel.pen })}` : ''} {sel && <button className="link small" onClick={() => setSel(null)}>alle zeigen</button>}</h3>
-      {list.length === 0 ? <Empty>Keine Notizen{sel ? ' für diese Stelle' : ''}.</Empty> : (
-        <ul className="list">
-          {list.map((j) => (
-            <li key={j.id} className="row journal-row">
-              <div>
-                <div className="muted small">{fmtDate(j.entry_date)}{j.compartment ? ` · ${spotText(j)}` : ' · ganzer Stall'}{j.category ? ` · ${j.category}` : ''} · {j.created_by}</div>
-                <div className="journal-text">{j.text}{j.edited_at && <span className="muted small"> (bearbeitet)</span>}</div>
-              </div>
-              <NoteActions ctx={ctx} entry={j} onEdit={setEditing} />
-            </li>
-          ))}
-        </ul>
-      )}
-      {shown.length > 3 && <button className="link small" onClick={() => setAll(!all)}>{all ? 'Weniger anzeigen' : `Alle ${shown.length} anzeigen`}</button>}
+      <h3>{sel ? "Notizen" : "Protokoll"} {sel ? `· ${spotText({ compartment: sel.compartment, pen: sel.pen })}` : ''} {sel && <button className="link small" onClick={() => setSel(null)}>alle zeigen</button>}</h3>
+      <NoteLog ctx={ctx} stable={stable} notes={shown} withFeed={!sel} empty={`Keine Notizen${sel ? ' für diese Stelle' : ''}.`}
+        where={(j) => (j.compartment ? spotText(j) : 'ganzer Stall')} onEdit={setEditing} />
       {children && <h3>Bestand</h3>}
       {children}
       {footer}
@@ -126,13 +114,11 @@ export function StableMap({ ctx, stable, title, alive, onAddNote, children, acti
 export function TenneNotes({ ctx, alive, onAddNote, children, actions, footer }: { ctx: Ctx; alive: number; onAddNote: (s: Stable, spot: Spot) => void; children?: ReactNode; actions?: ReactNode; footer?: ReactNode }) {
   const { data, api, reload } = ctx
   const [pen, setPen] = useState<number | null>(null)
-  const [all, setAll] = useState(false)
   const [editing, setEditing] = useState<JournalEntry | null>(null)
   const notes = [...data.journal].filter((j) => j.stable === 'tenne')
     .sort((a, b) => b.entry_date.localeCompare(a.entry_date) || (b.created_at ?? '').localeCompare(a.created_at ?? ''))
   const recent = (p: number) => notes.filter((j) => j.pen === p && Date.now() - new Date(j.entry_date).getTime() < 14 * 86_400_000).length
   const shown = notes.filter((j) => !pen || j.pen === pen)
-  const list = all ? shown : shown.slice(0, 3)
   const base = Math.floor(alive / TENNE_PENS), extra = alive % TENNE_PENS
   // Anordnung wie in den Ställen: oben Bucht 4 | 2, unten 3 | 1
   const cols = 2
@@ -162,16 +148,9 @@ export function TenneNotes({ ctx, alive, onAddNote, children, actions, footer }:
         })}
       </svg>
       <p className="hint">{alive ? `${alive} Restferkel, gleichmäßig verteilt. ` : 'Zurzeit leer. '}Bucht antippen: Notizen dazu anzeigen.</p>
-      <h3>Notizen {pen ? `· Bucht ${pen}` : ''} {pen && <button className="link small" onClick={() => setPen(null)}>alle zeigen</button>}</h3>
-      {list.length === 0 ? <Empty>Keine Notizen{pen ? ' für diese Bucht' : ''}.</Empty> : (
-        <ul className="list">{list.map((j) => (
-          <li key={j.id} className="row journal-row">
-            <div><div className="muted small">{fmtDate(j.entry_date)}{j.pen ? ` · Bucht ${j.pen}` : ' · ganze Tenne'}{j.category ? ` · ${j.category}` : ''} · {j.created_by}</div><div className="journal-text">{j.text}{j.edited_at && <span className="muted small"> (bearbeitet)</span>}</div></div>
-            <NoteActions ctx={ctx} entry={j} onEdit={setEditing} />
-          </li>
-        ))}</ul>
-      )}
-      {shown.length > 3 && <button className="link small" onClick={() => setAll(!all)}>{all ? 'Weniger anzeigen' : `Alle ${shown.length} anzeigen`}</button>}
+      <h3>{pen ? "Notizen" : "Protokoll"} {pen ? `· Bucht ${pen}` : ''} {pen && <button className="link small" onClick={() => setPen(null)}>alle zeigen</button>}</h3>
+      <NoteLog ctx={ctx} stable="tenne" notes={shown} withFeed={!pen} empty={`Keine Notizen${pen ? ' für diese Bucht' : ''}.`}
+        where={(j) => (j.pen ? `Bucht ${j.pen}` : 'ganze Tenne')} onEdit={setEditing} />
       {children && <h3>Bestand</h3>}
       {children}
       {footer}
@@ -180,3 +159,52 @@ export function TenneNotes({ ctx, alive, onAddNote, children, actions, footer }:
   )
 }
 
+
+type LogItem = { key: string; at: string; note?: JournalEntry; mix?: Mix }
+const FEED_KG = (m: Mix, st: Stable) => (st === 'alt' ? m.feed_alt_kg : st === 'neu' ? m.feed_neu_kg : m.feed_tenne_kg) ?? 0
+
+/** Protokoll eines Stalls: Notizen und Fütterungen (geförderte Mischungen) nach Zeit, filterbar */
+function NoteLog({ ctx, stable, notes, withFeed, empty, where, onEdit }: {
+  ctx: Ctx; stable: Stable; notes: JournalEntry[]; withFeed: boolean; empty: string; where: (j: JournalEntry) => string; onEdit: (j: JournalEntry) => void
+}) {
+  const { data } = ctx
+  const [all, setAll] = useState(false)
+  const [filter, setFilter] = useState<'alles' | 'notizen' | 'fuetterung'>('alles')
+  const items: LogItem[] = []
+  if (filter !== 'fuetterung') for (const j of notes) items.push({ key: 'n' + j.id, at: `${j.entry_date}T${(j.created_at ?? '').slice(11, 19) || '12:00:00'}`, note: j })
+  if (withFeed && filter !== 'notizen') for (const m of data.mixes) if (FEED_KG(m, stable) > 0) items.push({ key: 'm' + m.id, at: m.conveyed_at ?? m.mixed_at, mix: m })
+  items.sort((a, b) => b.at.localeCompare(a.at))
+  const list = all ? items : items.slice(0, 5)
+  const siloName = (id: string) => data.silos.find((s) => s.id === id)?.name ?? '?'
+  const batchStart = (id: string) => data.batches.find((b) => b.id === id)?.start_date ?? null
+  return (
+    <>
+      {withFeed && <div className="segmented log-filter" role="group" aria-label="Protokoll filtern">
+        {([['alles', 'Alles'], ['notizen', 'Notizen'], ['fuetterung', 'Fütterung']] as const).map(([k, t]) =>
+          <button key={k} className={filter === k ? 'active' : ''} aria-pressed={filter === k} onClick={() => { setFilter(k); setAll(false) }}>{t}</button>)}
+      </div>}
+      {items.length === 0 ? <Empty>{filter === 'fuetterung' ? 'Keine Fütterungen.' : empty}</Empty> : (
+        <ul className="list">
+          {list.map((it) => it.note ? (
+            <li key={it.key} className="row journal-row">
+              <div>
+                <div className="muted small">{fmtDate(it.note.entry_date)} · {where(it.note)}{it.note.category ? ` · ${it.note.category}` : ''} · {it.note.created_by}</div>
+                <div className="journal-text">{it.note.text}{it.note.edited_at && <span className="muted small"> (bearbeitet)</span>}</div>
+              </div>
+              <NoteActions ctx={ctx} entry={it.note} onEdit={onEdit} />
+            </li>
+          ) : (
+            <li key={it.key} className="row journal-row log-feed">
+              <div>
+                <div className="muted small">{fmtDate(it.at, true)} · Fütterung · {it.mix!.created_by}</div>
+                <div className="journal-text"><strong>{kgText(FEED_KG(it.mix!, stable))}</strong> {stable === 'tenne' ? 'in die Tenne' : 'in den Stall'} gefördert</div>
+                <div className="muted small log-mix"><MixRow mix={it.mix!} siloName={siloName} batchStart={batchStart} /></div>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      {items.length > 5 && <button className="link small" onClick={() => setAll(!all)}>{all ? 'Weniger anzeigen' : `Alle ${items.length} anzeigen`}</button>}
+    </>
+  )
+}
