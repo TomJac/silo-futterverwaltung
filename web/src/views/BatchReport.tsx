@@ -30,17 +30,17 @@ export function CompartmentPicker({ value, onChange }: { value: number[]; onChan
 }
 
 /** Liste der Durchgänge eines Stalls mit Kurzinfo; Antippen öffnet die Auswertung. */
-export function BatchList({ ctx, stable, onEdit }: { ctx: Ctx; stable: BatchStable; onEdit: (b: Batch) => void }) {
+export function BatchList({ ctx, stable, onEdit, exclude = [], title = 'Durchgänge' }: { ctx: Ctx; stable: BatchStable; onEdit: (b: Batch) => void; exclude?: string[]; title?: string }) {
   const { data } = ctx
   const [open, setOpen] = useState<Batch | null>(null)
   const [all, setAll] = useState(false)
-  const batches = useMemo(() => data.batches.filter((b) => b.stable === stable).sort((a, b) => b.start_date.localeCompare(a.start_date)), [data.batches, stable])
+  const batches = useMemo(() => data.batches.filter((b) => b.stable === stable && !exclude.includes(b.id)).sort((a, b) => b.start_date.localeCompare(a.start_date)), [data.batches, stable, exclude.join()])
   const reports = useMemo(() => new Map(batches.slice(0, all ? undefined : 3).map((b) => [b.id, batchReport(b, data)])), [batches, data, all])
   if (!batches.length) return null
   const shown = all ? batches : batches.slice(0, 3)
   return (
     <>
-      <h3>Durchgänge</h3>
+      <h3>{title}</h3>
       <ul className="list batch-list">
         {shown.map((b) => {
           const r = reports.get(b.id)!

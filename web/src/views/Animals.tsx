@@ -6,7 +6,7 @@ import { ConfirmButton, EditedNote, Empty, NumberField, Sheet, fmtDate } from '.
 import { JournalForm } from './Journal'
 import { StableMap, TenneNotes, type Spot } from './StableMap'
 import { LossSpotPicker, emptySpot, spotLabel, spotValid } from './LossSpot'
-import { BatchList, CompartmentPicker } from './BatchReport'
+import { BatchList, BatchReportSheet, CompartmentPicker } from './BatchReport'
 import type { Batch } from '../types'
 
 const num = (n: number, d = 0) => n.toLocaleString('de-DE', { maximumFractionDigits: d, minimumFractionDigits: d })
@@ -18,6 +18,8 @@ export default function Animals({ ctx, stable }: { ctx: Ctx; stable: Stable }) {
   const [form, setForm] = useState<{ kind: Kind | 'einstallung' | 'notiz'; stable: Stable; spot?: Spot; batch?: Batch; event?: AnimalEvent } | null>(null)
   const editEvent = (e: AnimalEvent) => setForm({ kind: e.kind as Kind, stable: e.stable, event: e })
   const editBatch = (b: Batch) => setForm({ kind: 'einstallung', stable: b.stable, batch: b })
+  const [report, setReport] = useState<Batch | null>(null)
+  const reportBatch = report ? data.batches.find((b) => b.id === report.id) ?? null : null
   const tn = tenneState(data, data.batches, data.growth, Date.now())
   const tenneWeight = tn.curveDay != null && data.growth.weight?.length ? weightFor({ ...data.growth, start_day: tn.curveDay }, 0) : null
   const tenneEvents = data.events.filter((e) => e.stable === 'tenne')
@@ -44,9 +46,9 @@ export default function Animals({ ctx, stable }: { ctx: Ctx; stable: Stable }) {
           return (
             <StableMap key={st.id} ctx={ctx} stable={st.id} title={st.title} alive={b?.totalAlive ?? 0}
               onAddNote={(s, spot) => setForm({ kind: 'notiz', stable: s, spot })}
-              actions={buttons(st.id)} footer={<BatchList ctx={ctx} stable={st.id} onEdit={(b) => setForm({ kind: 'einstallung', stable: st.id, batch: b })} />}>
+              actions={buttons(st.id)} footer={<BatchList ctx={ctx} stable={st.id} title="Frühere Durchgänge" exclude={blocks.map((x) => x.batch.id!)} onEdit={(b) => setForm({ kind: 'einstallung', stable: st.id, batch: b })} />}>
               {blocks.length === 0 ? <p className="muted">Kein aktueller Durchgang eingetragen.</p>
-                : blocks.map(({ batch, group }) => <StockBlock key={batch.id} ctx={ctx} stable={st.id} batch={batch} group={group} multi={blocks.length > 1} onEdit={() => editBatch(batch)} onEditEvent={editEvent} onEditBatch={editBatch} />)}
+                : blocks.map(({ batch, group }) => <StockBlock key={batch.id} ctx={ctx} stable={st.id} batch={batch} group={group} multi={blocks.length > 1} onEdit={() => editBatch(batch)} onEditEvent={editEvent} onEditBatch={editBatch} onReport={setReport} />)}
             </StableMap>
           )
         })}
@@ -62,6 +64,7 @@ export default function Animals({ ctx, stable }: { ctx: Ctx; stable: Stable }) {
             {tenneWeight != null && tn.alive > 0 && <><dt>Gewicht aktuell</dt><dd>ca. {num(tenneWeight, 1)} kg/Tier</dd></>}
           </dl>
       </TenneNotes>}
+      {reportBatch && <BatchReportSheet ctx={ctx} batch={reportBatch} onClose={() => setReport(null)} onEdit={() => { setReport(null); editBatch(reportBatch) }} />}
       {form?.kind === 'notiz' && <JournalForm ctx={ctx} stable={form.stable} spot={form.spot ?? null} onClose={() => setForm(null)} />}
       {form && form.kind !== 'einstallung' && form.kind !== 'notiz' && <EventForm ctx={ctx} kind={form.kind} stable={form.stable} event={form.event} onClose={() => setForm(null)} />}
       {form?.kind === 'einstallung' && <BatchForm ctx={ctx} stable={form.stable === 'neu' ? 'neu' : 'alt'} batch={form.batch} onClose={() => setForm(null)} />}
@@ -70,7 +73,7 @@ export default function Animals({ ctx, stable }: { ctx: Ctx; stable: Stable }) {
 }
 
 /** Bestand eines Durchgangs im Stall: Abteile, Tiere, Gewicht, Futter */
-function StockBlock({ ctx, stable, batch, group, multi, onEdit, onEditEvent, onEditBatch }: { ctx: Ctx; stable: BatchStable; batch: Batch; group: Group | null; multi: boolean; onEdit: () => void; onEditEvent: (e: AnimalEvent) => void; onEditBatch: (b: Batch) => void }) {
+function StockBlock({ ctx, stable, batch, group, multi, onEdit, onEditEvent, onEditBatch, onReport }: { ctx: Ctx; stable: BatchStable; batch: Batch; group: Group | null; multi: boolean; onEdit: () => void; onEditEvent: (e: AnimalEvent) => void; onEditBatch: (b: Batch) => void; onReport: (b: Batch) => void }) {
   const { data } = ctx
   const [show, setShow] = useState<'verluste' | 'bewegungen' | null>(null)
   const toggle = (k: 'verluste' | 'bewegungen') => setShow(show === k ? null : k)
@@ -103,6 +106,7 @@ function StockBlock({ ctx, stable, batch, group, multi, onEdit, onEditEvent, onE
       <div className="quick detail-toggles">
         <button className={`chip ${show === 'verluste' ? 'active' : ''}`} aria-expanded={show === 'verluste'} onClick={() => toggle('verluste')}>Verluste {show === 'verluste' ? 'ausblenden' : 'anzeigen'}</button>
         <button className={`chip ${show === 'bewegungen' ? 'active' : ''}`} aria-expanded={show === 'bewegungen'} onClick={() => toggle('bewegungen')}>Tierbewegungen {show === 'bewegungen' ? 'ausblenden' : 'anzeigen'}</button>
+        <button className="chip" aria-label={`Auswertung Durchgang ${fmtDate(batch.start_date)}`} onClick={() => onReport(batch)}>Auswertung</button>
       </div>
       {show === 'verluste' && <LossList ctx={ctx} stable={stable} only={batch.id} onEdit={onEditEvent} />}
       {show === 'bewegungen' && <Movements ctx={ctx} stable={stable} only={batch.id} onEdit={onEditEvent} onEditBatch={onEditBatch} />}
