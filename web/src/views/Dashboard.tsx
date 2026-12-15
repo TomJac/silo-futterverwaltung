@@ -104,7 +104,7 @@ function RecentNotes({ ctx, stable }: { ctx: Ctx; stable: Stable }) {
   return (
     <div className="recent-notes">
       <h3 style={{ margin: '0 0 .3rem' }}>Protokoll</h3>
-      <NoteLog ctx={ctx} stable={stable} notes={notes} withFeed compact limit={3} empty="Keine Einträge."
+      <NoteLog ctx={ctx} stable={stable} notes={notes} withFeed compact limit={10} empty="Keine Einträge."
         where={(j) => where(j) || (stable === 'tenne' ? 'ganze Tenne' : 'ganzer Stall')} onMore={() => ctx.go(stable)} />
     </div>
   )
