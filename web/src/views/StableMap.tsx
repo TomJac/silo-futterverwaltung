@@ -46,7 +46,8 @@ export function StableMap({ ctx, stable, title, alive, onAddNote, children, acti
   const occ = compartmentOwners(stable, data)
   // Mehrere Gruppen im Stall: Restferkel ohne eigenes Abteil teilen sich die Buchten mit (Anzeige je Abteil-Besitzer)
   const multi = occ.groups.filter((x) => x.batch).length > 1
-  const count = perPen(alive, multi ? occ.owners : [])
+  // Tiere je Bucht nur in den Abteilen, die ihrem Durchgang zugeordnet sind; freie Abteile bleiben leer
+  const count = perPen(alive, occ.groups.some((x) => x.batch) ? occ.owners : [])
   const unplaced = multi ? occ.groups.filter((x) => !occ.owners.includes(x)) : []
   const ownerLabel = (c: number) => { const o = occ.owners[c - 1]; return o?.batch && multi ? `${o.rest ? 'Rest ' : ''}${fmtDate(o.batch.start_date).slice(0, 6)}` : '' }
 
@@ -99,7 +100,7 @@ export function StableMap({ ctx, stable, title, alive, onAddNote, children, acti
         <rect x={10 + cw + 10} y="10" width={aisle - 20} height={H - 20} rx="6" className="sm-aisle" />
         <text x={W / 2} y={H / 2} className="sm-aisle-t" transform={`rotate(-90 ${W / 2} ${H / 2})`} dominantBaseline="middle">Mittelgang</text>
       </svg>
-      <p className="hint">{multi ? `Datum am Abteil = Einstallung des Durchgangs. ${unplaced.length ? `${unplaced.map((x) => `${x.alive} Tiere vom ${fmtDate(x.batch!.start_date)}`).join(', ')} ohne eigenes Abteil. ` : ''}` : alive ? `Ca. ${Math.round(alive / (COMPARTMENTS * PENS))} je Bucht. ` : ''}Antippen zeigt Notizen, Punkt = Notiz (14 Tage).</p>
+      <p className="hint">{multi ? `Datum am Abteil = Einstallung des Durchgangs. ${unplaced.length ? `${unplaced.map((x) => `${x.alive} Tiere vom ${fmtDate(x.batch!.start_date)}`).join(', ')} ohne eigenes Abteil. ` : ''}` : alive ? `Ca. ${Math.round(alive / ((occ.owners.filter(Boolean).length || COMPARTMENTS) * PENS))} je Bucht${occ.owners.some((x) => !x) ? ` in Abteil ${occ.owners.map((x, k) => (x ? k + 1 : 0)).filter(Boolean).join(', ')}` : ''}. ` : ''}Antippen zeigt Notizen, Punkt = Notiz (14 Tage).</p>
       <h3>{sel ? "Notizen" : "Protokoll"} {sel ? `· ${spotText({ compartment: sel.compartment, pen: sel.pen })}` : ''} {sel && <button className="link small" onClick={() => setSel(null)}>alle zeigen</button>}</h3>
       <NoteLog ctx={ctx} stable={stable} notes={shown} withFeed={!sel} eventFilter={sel ? (e) => e.compartment === sel.compartment && (sel.pen == null || e.pen === sel.pen) : undefined} empty={`Keine Notizen${sel ? ' für diese Stelle' : ''}.`}
         where={(j) => (j.compartment ? spotText(j) : 'ganzer Stall')} onEdit={setEditing} />
