@@ -219,7 +219,7 @@ describe('Neue Ferkel und Restferkel im selben Stall', () => {
   })
 })
 
-import { feedSiloLevel, inMixer } from './domain'
+import { feedSiloLevel, inMixer, measuredFeedUse, calibrationFactor } from './domain'
 describe('Fütterungssilo', () => {
   const g = { ...DEFAULT_GROWTH, learning: false }
   const batches = [{ stable: 'alt' as const, start_date: '2026-11-20', animal_count: 840, start_weight_kg: 7 }]
@@ -228,8 +228,9 @@ describe('Fütterungssilo', () => {
   it('zieht den Verbrauch seit der Förderung ab', () => {
     const data = { deliveries: [], corrections: [], mixes: [mix('2026-12-10T06:00', 2000)] }
     const l = feedSiloLevel('alt', 4000, data, batches, g, undefined, now)
-    expect(l.kg).toBeLessThan(2000)
-    expect(l.kg).toBeGreaterThan(2000 - l.perDayKg)
+    // 10 % Rest (400 kg) + 2000 kg Förderung, minus Verbrauch seit 6 Uhr
+    expect(l.kg).toBeLessThan(2400)
+    expect(l.kg).toBeGreaterThan(2400 - l.perDayKg)
     expect(l.ratio).toBeCloseTo(l.kg / 4000)
     expect(l.emptyAt).toBeGreaterThan(now)
   })
@@ -238,6 +239,25 @@ describe('Fütterungssilo', () => {
     expect(full.kg).toBeLessThanOrEqual(1500)
     const empty = feedSiloLevel('alt', 4000, { deliveries: [], corrections: [], mixes: [mix('2026-12-01T06:00', 100)] }, batches, g, undefined, now)
     expect(empty.kg).toBe(0)
+  })
+  it('setzt vor jeder Befüllung 10 % Rest an', () => {
+    const data = { deliveries: [], corrections: [], mixes: [mix('2026-12-08T06:00', 3000), mix('2026-12-10T17:00', 1000), mix('2026-12-10T17:30', 500)] }
+    const l = feedSiloLevel('alt', 4000, data, batches, g, undefined, now)
+    // die zwei Förderungen am Abend zählen als eine Befüllung: 400 + 1500, eine Stunde Verbrauch
+    expect(l.kg).toBeLessThan(1900)
+    expect(l.kg).toBeGreaterThan(1900 - l.perDayKg / 12)
+    expect(l.lastFill?.kg).toBe(1500)
+  })
+  it('lernt den Verbrauch aus den Befüllungen', () => {
+    // alle 2 Tage 2000 kg: gemessen 1000 kg/Tag
+    const mixes = ['2026-12-02', '2026-12-04', '2026-12-06', '2026-12-08', '2026-12-10'].map((d) => mix(d + 'T06:00', 2000))
+    const parts = measuredFeedUse('alt', 4000, { deliveries: [], corrections: [], mixes }, now - 10 * 86400000, now)
+    expect(parts).toHaveLength(4)
+    expect(parts[0].kg).toBe(2000)
+    const f = calibrationFactor('alt', { deliveries: [], corrections: [], mixes, feedSilos: { alt: 4000, neu: 4000 } }, batches, g, 7, now)
+    const base = calibrationFactor('alt', { deliveries: [], corrections: [], mixes: [] }, batches, g, 7, now)
+    expect(base).toBe(1)
+    expect(f).not.toBe(1)
   })
   it('erkennt Mischungen, die noch im Mischer liegen', () => {
     expect(inMixer({ mixed_at: 'x', components: [], feed_alt_kg: 0, feed_neu_kg: 0 })).toBe(true)

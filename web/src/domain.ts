@@ -12,6 +12,8 @@ export interface DData {
   deliveries: { silo_id: string; delivered_at: string; amount_kg: number }[]
   mixes: { mixed_at: string; conveyed_at?: string | null; components: { silo_id: string; kg: number }[]; feed_alt_kg: number; feed_neu_kg: number; feed_tenne_kg?: number | null; feed_alt_comps?: number[] | null; feed_neu_comps?: number[] | null; feed_alt_batch?: string | null; feed_neu_batch?: string | null }[]
   corrections: { silo_id: string; measured_at: string; measured_kg: number }[]
+  /** Fassungsvermögen der Fütterungssilos (kg) */
+  feedSilos?: { alt: number; neu: number }
 }
 
 const DAY = 86_400_000
@@ -461,9 +463,58 @@ export function stableDemand(st: StableId, data: DData, batches: DBatch[], day: 
 }
 
 /** Verhältnis Ist-Fütterung zu Kurve der letzten `days` Tage, auf 0,6–1,6 begrenzt. */
+/** Annahme: Wird neues Futter in ein Fütterungssilo gefördert, ist es zu 90 % leer (10 % Rest). */
+export const FEED_SILO_REST = 0.1
+/** Förderungen, die so kurz nacheinander kommen, zählen als eine Befüllung. */
+const FILL_MERGE_MS = 4 * 3600_000
+
+/** Befüllungen eines Fütterungssilos (zeitlich nahe Förderungen zusammengefasst). */
+export function feedSiloFills(stable: StableId, data: DData, now = Date.now()): { at: number; kg: number }[] {
+  const raw = data.mixes.map((m) => ({ at: fedAt(m), kg: fedFor(m, stable) }))
+    .filter((f) => f.kg > 0 && f.at <= now).sort((a, b) => a.at - b.at)
+  const out: { at: number; kg: number; lastAt: number }[] = []
+  for (const f of raw) {
+    const prev = out[out.length - 1]
+    if (prev && f.at - prev.lastAt <= FILL_MERGE_MS) { prev.kg += f.kg; prev.lastAt = f.at }
+    else out.push({ ...f, lastAt: f.at })
+  }
+  return out.map(({ at, kg }) => ({ at, kg }))
+}
+
+/** Gemessener Verbrauch zwischen zwei Befüllungen: Inhalt nach der Befüllung (10 % Rest + Fördermenge)
+ *  minus 10 % Rest vor der nächsten Befüllung. Nur Abschnitte, die zwischen `from` und `to` enden. */
+export function measuredFeedUse(stable: StableId, capacityKg: number, data: DData, from: number, to: number) {
+  const fills = feedSiloFills(stable, data, to)
+  const rest = capacityKg * FEED_SILO_REST
+  const parts: { from: number; to: number; kg: number }[] = []
+  for (let i = 1; i < fills.length; i++) {
+    const a = fills[i - 1], b = fills[i]
+    if (b.at < from || b.at > to) continue
+    if (b.at - a.at > 14 * DAY) continue // zu lange Lücke: keine verlässliche Messung
+    parts.push({ from: a.at, to: b.at, kg: Math.min(capacityKg, rest + a.kg) - rest })
+  }
+  return parts
+}
+
 export function calibrationFactor(stable: StableId, data: DData, batches: DBatch[], g: GrowthSettings, days: number, now = Date.now(), factors?: number[]): number {
   let actual = 0, expected = 0
   const today = startOfDay(now)
+  // Bevorzugt: Verbrauch aus den Befüllungen des Fütterungssilos (vor jeder Förderung zu 90 % leer)
+  const cap = stable !== 'tenne' ? data.feedSilos?.[stable as 'alt' | 'neu'] : undefined
+  if (cap) {
+    const parts = measuredFeedUse(stable, cap, data, now - Math.max(days, 10) * DAY, now)
+    for (const p of parts) {
+      let x = p.from
+      while (x < p.to) {
+        const d = startOfDay(x), end = Math.min(p.to, d + DAY)
+        expected += stableDemand(stable, data, batches, d, g, factors) * (end - x) / DAY
+        x = end
+      }
+      actual += p.kg
+    }
+    if (expected > 0 && actual > 0) return Math.max(0.6, Math.min(1.6, actual / expected))
+    actual = 0; expected = 0
+  }
   for (let i = 1; i <= days; i++) {
     const day = today - i * DAY
     expected += stableDemand(stable, data, batches, day, g, factors)
@@ -668,12 +719,19 @@ export function feedSiloLevel(stable: StableId, capacityKg: number, data: DData,
   // part: Index eines Durchgangs, wenn der Inhalt je Durchgang gerechnet wird (zwei Durchgänge im Stall)
   const dataB = { ...data, batches }
   const assigned = part != null ? assignEvents(stable, batches, data.events, g) : null
-  const fills = data.mixes.map((m) => {
-    const kg = fedFor(m, stable)
+  const raw = data.mixes.map((m) => {
+    const total = fedFor(m, stable)
     const at = fedAt(m)
-    if (part == null || !kg) return { at, kg }
-    return { at, kg: feedShares(stable, at, kg, dataB, g, assigned!, fedComps(m, stable), fedBatch(m, stable)).filter((x) => x.index === part).reduce((a, x) => a + x.kg, 0) }
-  }).filter((f) => f.kg > 0 && f.at <= now).sort((a, b) => a.at - b.at)
+    if (part == null || !total) return { at, kg: total, total }
+    return { at, total, kg: feedShares(stable, at, total, dataB, g, assigned!, fedComps(m, stable), fedBatch(m, stable)).filter((x) => x.index === part).reduce((a, x) => a + x.kg, 0) }
+  }).filter((f) => f.total > 0 && f.at <= now).sort((a, b) => a.at - b.at)
+  // Förderungen kurz hintereinander zählen als eine Befüllung
+  const fills: { at: number; kg: number; total: number; lastAt: number }[] = []
+  for (const f of raw) {
+    const prev = fills[fills.length - 1]
+    if (prev && f.at - prev.lastAt <= FILL_MERGE_MS) { prev.kg += f.kg; prev.total += f.total; prev.lastAt = f.at }
+    else fills.push({ ...f, lastAt: f.at })
+  }
   const calib = calibrationFactor(stable, data, batches, g, 7, now, factors)
   const nextDay = (ms: number) => startOfDay(startOfDay(ms) + DAY + DAY / 2)
   const demandCache = new Map<number, number>()
@@ -695,10 +753,13 @@ export function feedSiloLevel(stable: StableId, capacityKg: number, data: DData,
     }
     return kg
   }
+  // Vor jeder Befüllung ist das Silo zu 90 % leer: der Rest (10 %) wird angesetzt, je Durchgang anteilig.
   let level = 0, at = from
   for (const f of fills.filter((f) => f.at >= from)) {
-    level = Math.max(0, level - use(at, f.at))
-    level = Math.min(capacityKg || Infinity, level + f.kg)
+    if (!f.kg) continue
+    const share = part == null ? 1 : f.kg / f.total
+    const cap = capacityKg ? capacityKg * share : Infinity
+    level = Math.min(cap, (capacityKg ? capacityKg * FEED_SILO_REST * share : Math.max(0, level - use(at, f.at))) + f.kg)
     at = f.at
   }
   level = Math.max(0, level - use(at, now))
@@ -713,7 +774,8 @@ export function feedSiloLevel(stable: StableId, capacityKg: number, data: DData,
       rest -= u; x = next
     }
   } else if (perDay(now) > 0) emptyAt = now
-  const last = fills.length ? fills[fills.length - 1] : null
+  const lf = fills.filter((f) => f.kg > 0).pop()
+  const last = lf ? { at: lf.at, kg: lf.kg } : null
   return { kg: level, capacityKg, ratio: capacityKg ? Math.min(1, level / capacityKg) : 0, perDayKg: perDay(now), emptyAt, lastFill: last }
 }
 
