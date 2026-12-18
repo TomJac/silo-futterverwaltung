@@ -61,7 +61,7 @@ export const OPS = {
   deleteTask(d: FarmData, [id]: Args) { d.tasks = d.tasks.filter((x) => x.id !== id) },
   addJournal(d: FarmData, [j]: Args, uid: () => string) { d.journal.push({ ...j, id: uid(), created_at: nowIso() }) },
   updateJournal(d: FarmData, [j]: Args) {
-    d.journal = d.journal.map((x) => (x.id === j.id ? { ...x, stable: j.stable, entry_date: j.entry_date, category: j.category, text: j.text, compartment: j.compartment ?? null, pen: j.pen ?? null, edited_at: nowIso() } : x))
+    d.journal = d.journal.map((x) => (x.id === j.id ? { ...x, stable: j.stable, entry_date: j.entry_date, category: j.category, text: j.text, compartment: j.compartment ?? null, pen: j.pen ?? null, spots: j.spots ?? null, edited_at: nowIso() } : x))
   },
   deleteJournal(d: FarmData, [id]: Args) { d.journal = d.journal.filter((j) => j.id !== id) },
   addEvent(d: FarmData, [e]: Args, uid: () => string) { d.events.push({ ...e, id: uid() }) },

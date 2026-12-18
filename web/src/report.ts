@@ -1,5 +1,6 @@
 // Auswertung eines Durchgangs: Tiere, Futter (anteilig gebucht), Leistung, Behandlungen.
 import type { AnimalEvent, Batch, FarmData, JournalEntry, Mix, SizeClass } from './types'
+import { noteSpots } from './types'
 import { assignEvents, batchStock, fedAt, fedBatch, fedComps, fedFor, feedShares, groupIntake, groupsAt, weightFor, type BatchStock, type StableId } from './domain'
 
 const DAY = 86_400_000
@@ -155,7 +156,7 @@ export function batchReport(batch: Batch, data: FarmData, now = Date.now()): Bat
   }
 
   const journal = data.journal.filter((j) => j.stable === st && dms(j.entry_date) >= start && dms(j.entry_date) <= until + DAY
-    && (!j.compartment || !batch.compartments?.length || batch.compartments.includes(j.compartment)))
+    && (!batch.compartments?.length || !noteSpots(j).some((s) => s.compartment) || noteSpots(j).some((s) => s.compartment && batch.compartments!.includes(s.compartment))))
   const treatments = journal.filter((j) => j.category === 'Behandlung' || j.category === 'Tierarzt')
     .sort((a, b) => a.entry_date.localeCompare(b.entry_date))
 

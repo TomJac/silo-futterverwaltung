@@ -98,7 +98,7 @@ export default function Dashboard({ ctx }: { ctx: Ctx }) {
   )
 }
 
-const where = (j: { compartment?: number | null; pen?: number | null }) => spotText(j) || (j.pen ? `Bucht ${j.pen}` : '')
+const where = (j: Parameters<typeof spotText>[0]) => spotText(j)
 
 /** Protokoll eines Stalls auf der Übersicht: letzte Notizen und Fütterungen */
 function RecentNotes({ ctx, stable }: { ctx: Ctx; stable: Stable }) {

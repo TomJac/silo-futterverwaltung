@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import type { Ctx } from '../App'
-import { COMPARTMENTS, PENS, SIZE_CLASSES, TENNE_PENS, stableTitle, type AnimalEvent, type Batch, type BatchStable, type JournalEntry, type Mix, type Stable } from '../types'
+import { COMPARTMENTS, PENS, SIZE_CLASSES, TENNE_PENS, noteAt, noteSpotsText, stableTitle, type AnimalEvent, type Batch, type BatchStable, type JournalEntry, type Mix, type Stable } from '../types'
 import { spotLabel } from './LossSpot'
 import { Empty, fmtDate } from './ui'
 import { kgText } from '../domain'
@@ -10,8 +10,7 @@ import { compartmentOwners } from '../report'
 
 export type Spot = { compartment: number; pen: number | null } | null
 
-export const spotText = (j: Pick<JournalEntry, 'compartment' | 'pen'>) =>
-  j.compartment ? `Abteil ${j.compartment}${j.pen ? ` · Bucht ${j.pen}` : ''}` : ''
+export const spotText = (j: Pick<JournalEntry, 'compartment' | 'pen' | 'spots'>) => noteSpotsText(j)
 
 /** Tiere auf die Buchten verteilen: jede Gruppe gleichmäßig auf die Abteile, die sie belegt. */
 function perPen(total: number, owners: ({ alive: number; batch: { compartments?: number[] | null } | null } | null)[] = []) {
@@ -40,9 +39,9 @@ export function StableMap({ ctx, stable, title, alive, onAddNote, children, acti
   const [editing, setEditing] = useState<JournalEntry | null>(null)
   const notes = [...data.journal].filter((j) => j.stable === stable)
     .sort((a, b) => b.entry_date.localeCompare(a.entry_date) || (b.created_at ?? '').localeCompare(a.created_at ?? ''))
-  const recent = (c: number, p?: number) => notes.filter((j) => j.compartment === c && (p === undefined || j.pen === p)
+  const recent = (c: number, p?: number) => notes.filter((j) => noteAt(j, c, p)
     && Date.now() - new Date(j.entry_date).getTime() < 14 * 86_400_000).length
-  const shown = notes.filter((j) => !sel || (j.compartment === sel.compartment && (sel.pen == null || j.pen === sel.pen)))
+  const shown = notes.filter((j) => !sel || noteAt(j, sel.compartment, sel.pen))
   const occ = compartmentOwners(stable, data)
   // Mehrere Gruppen im Stall: Restferkel ohne eigenes Abteil teilen sich die Buchten mit (Anzeige je Abteil-Besitzer)
   const multi = occ.groups.filter((x) => x.batch).length > 1
@@ -103,7 +102,7 @@ export function StableMap({ ctx, stable, title, alive, onAddNote, children, acti
       <p className="hint">{multi ? `Datum am Abteil = Einstallung des Durchgangs. ${unplaced.length ? `${unplaced.map((x) => `${x.alive} Tiere vom ${fmtDate(x.batch!.start_date)}`).join(', ')} ohne eigenes Abteil. ` : ''}` : alive ? `Ca. ${Math.round(alive / ((occ.owners.filter(Boolean).length || COMPARTMENTS) * PENS))} je Bucht${occ.owners.some((x) => !x) ? ` in Abteil ${occ.owners.map((x, k) => (x ? k + 1 : 0)).filter(Boolean).join(', ')}` : ''}. ` : ''}Antippen zeigt Notizen, Punkt = Notiz (14 Tage).</p>
       <h3>{sel ? "Notizen" : "Protokoll"} {sel ? `· ${spotText({ compartment: sel.compartment, pen: sel.pen })}` : ''} {sel && <button className="link small" onClick={() => setSel(null)}>alle zeigen</button>}</h3>
       <NoteLog ctx={ctx} stable={stable} notes={shown} withFeed={!sel} eventFilter={sel ? (e) => e.compartment === sel.compartment && (sel.pen == null || e.pen === sel.pen) : undefined} empty={`Keine Notizen${sel ? ' für diese Stelle' : ''}.`}
-        where={(j) => (j.compartment ? spotText(j) : 'ganzer Stall')} onEdit={setEditing} />
+        where={(j) => spotText(j) || 'ganzer Stall'} onEdit={setEditing} />
       {children && <h3>Bestand</h3>}
       {children}
       {footer}
@@ -119,8 +118,8 @@ export function TenneNotes({ ctx, alive, onAddNote, children, actions, footer }:
   const [editing, setEditing] = useState<JournalEntry | null>(null)
   const notes = [...data.journal].filter((j) => j.stable === 'tenne')
     .sort((a, b) => b.entry_date.localeCompare(a.entry_date) || (b.created_at ?? '').localeCompare(a.created_at ?? ''))
-  const recent = (p: number) => notes.filter((j) => j.pen === p && Date.now() - new Date(j.entry_date).getTime() < 14 * 86_400_000).length
-  const shown = notes.filter((j) => !pen || j.pen === pen)
+  const recent = (p: number) => notes.filter((j) => noteAt(j, null, p) && Date.now() - new Date(j.entry_date).getTime() < 14 * 86_400_000).length
+  const shown = notes.filter((j) => !pen || noteAt(j, null, pen))
   const base = Math.floor(alive / TENNE_PENS), extra = alive % TENNE_PENS
   // Anordnung wie in den Ställen: oben Bucht 4 | 2, unten 3 | 1
   const cols = 2
@@ -152,7 +151,7 @@ export function TenneNotes({ ctx, alive, onAddNote, children, actions, footer }:
       <p className="hint">{alive ? `${alive} Restferkel, gleichmäßig verteilt. ` : 'Zurzeit leer. '}Bucht antippen: Notizen dazu anzeigen.</p>
       <h3>{pen ? "Notizen" : "Protokoll"} {pen ? `· Bucht ${pen}` : ''} {pen && <button className="link small" onClick={() => setPen(null)}>alle zeigen</button>}</h3>
       <NoteLog ctx={ctx} stable="tenne" notes={shown} withFeed={!pen} eventFilter={pen ? (e) => e.pen === pen : undefined} empty={`Keine Notizen${pen ? ' für diese Bucht' : ''}.`}
-        where={(j) => (j.pen ? `Bucht ${j.pen}` : 'ganze Tenne')} onEdit={setEditing} />
+        where={(j) => spotText(j) || 'ganze Tenne'} onEdit={setEditing} />
       {children && <h3>Bestand</h3>}
       {children}
       {footer}

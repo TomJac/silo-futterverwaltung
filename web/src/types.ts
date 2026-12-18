@@ -136,6 +136,30 @@ export interface AnimalEvent extends Edited {
 }
 
 /** Eintrag im Bestandstagebuch */
+/** Stelle einer Notiz: Abteil (leer in der Tenne) und Bucht (leer = ganzes Abteil) */
+export interface NoteSpot { compartment: number | null; pen: number | null }
+/** Alle Stellen einer Notiz (leer = ganzer Stall) */
+export function noteSpots(j: { compartment?: number | null; pen?: number | null; spots?: NoteSpot[] | null }): NoteSpot[] {
+  if (j.spots?.length) return j.spots
+  if (j.compartment || j.pen) return [{ compartment: j.compartment ?? null, pen: j.pen ?? null }]
+  return []
+}
+/** Trifft die Notiz Abteil c (und Bucht p, wenn angegeben)? */
+export function noteAt(j: Parameters<typeof noteSpots>[0], c: number | null, p?: number | null) {
+  return noteSpots(j).some((s) => (c == null || s.compartment === c) && (p == null || s.pen === p))
+}
+/** Text wie "Abteil 1 · Bucht 2, 3 / Abteil 4" bzw. "Bucht 1, 2" */
+export function noteSpotsText(j: Parameters<typeof noteSpots>[0]) {
+  const spots = noteSpots(j)
+  const byComp = new Map<number | null, (number | null)[]>()
+  for (const s of spots) byComp.set(s.compartment, [...(byComp.get(s.compartment) ?? []), s.pen])
+  return [...byComp.entries()].sort((a, b) => (a[0] ?? 0) - (b[0] ?? 0)).map(([c, pens]) => {
+    const ps = pens.filter((p): p is number => p != null).sort((a, b) => a - b)
+    const whole = pens.some((p) => p == null)
+    const pt = !whole && ps.length ? `Bucht ${ps.join(', ')}` : ''
+    return c ? `Abteil ${c}${pt ? ` · ${pt}` : ''}` : pt
+  }).filter(Boolean).join(' / ')
+}
 export interface JournalEntry {
   id: string
   stable: Stable
@@ -146,6 +170,8 @@ export interface JournalEntry {
   compartment?: number | null
   /** Bucht 1–4 im Abteil */
   pen?: number | null
+  /** Mehrere Stellen (Abteil/Bucht); wenn gesetzt, gilt diese Liste statt compartment/pen */
+  spots?: NoteSpot[] | null
   created_by: string
   created_at?: string
   /** Zeitpunkt der letzten Bearbeitung */

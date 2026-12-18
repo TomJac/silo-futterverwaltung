@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import type { Ctx } from '../App'
-import { COMPARTMENTS, SIZE_CLASSES, stableTitle, type Batch, type BatchStable } from '../types'
+import { COMPARTMENTS, SIZE_CLASSES, noteSpotsText, stableTitle, type Batch, type BatchStable } from '../types'
 import { kgText } from '../domain'
 import { CLOSING_NOTE, batchReport, type BatchReport } from '../report'
 import { spotLabel } from './LossSpot'
@@ -189,7 +189,7 @@ export function BatchReportBody({ ctx, batch, r, section = 'all', hideKpis }: { 
         <h3>Behandlungen und Tierarzt</h3>
         {r.treatments.length === 0 ? <Empty>Keine Einträge.</Empty> : (
           <ul className="list compact-list">
-            {r.treatments.map((j) => <li key={j.id} className="row"><div><div className="muted small">{fmtDate(j.entry_date)} · {j.category}{j.compartment ? ` · Abteil ${j.compartment}${j.pen ? ` Bucht ${j.pen}` : ''}` : ''} · {j.created_by}</div><div>{j.text}</div></div></li>)}
+            {r.treatments.map((j) => <li key={j.id} className="row"><div><div className="muted small">{fmtDate(j.entry_date)} · {j.category}{noteSpotsText(j) ? ` · ${noteSpotsText(j)}` : ''} · {j.created_by}</div><div>{j.text}</div></div></li>)}
           </ul>
         )}
         <p className="hint">{r.notes} Notizen im Zeitraum{batch.compartments?.length ? ' für diese Abteile' : ''}.</p>

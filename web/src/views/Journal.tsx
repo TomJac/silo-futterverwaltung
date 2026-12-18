@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { Ctx } from '../App'
-import { COMPARTMENTS, JOURNAL_CATEGORIES, PENS, TENNE_PENS, STABLES, stableTitle, type JournalEntry, type Stable } from '../types'
+import { COMPARTMENTS, JOURNAL_CATEGORIES, PENS, TENNE_PENS, STABLES, noteSpots, noteSpotsText, stableTitle, type JournalEntry, type NoteSpot, type Stable } from '../types'
 import { ConfirmButton, Empty, Sheet, fmtDate } from './ui'
 
 /** Bestandstagebuch: Notizen pro Stall, filterbar, neueste zuerst */
@@ -32,7 +32,7 @@ export function Journal({ ctx, onAdd }: { ctx: Ctx; onAdd: (s: Stable) => void }
           {entries.map((j) => (
             <li key={j.id} className="row journal-row">
               <div>
-                <div className="muted small">{fmtDate(j.entry_date)} · {stableTitle(j.stable)}{j.category ? ` · ${j.category}` : ''} · {j.created_by}</div>
+                <div className="muted small">{fmtDate(j.entry_date)} · {stableTitle(j.stable)}{noteSpotsText(j) ? ` · ${noteSpotsText(j)}` : ''}{j.category ? ` · ${j.category}` : ''} · {j.created_by}</div>
                 <div className="journal-text">{j.text}</div>
               </div>
               <NoteActions ctx={ctx} entry={j} onEdit={setEditing} />
@@ -45,8 +45,25 @@ export function Journal({ ctx, onAdd }: { ctx: Ctx; onAdd: (s: Stable) => void }
 }
 
 export function JournalForm({ ctx, stable: initial, spot, entry, onClose }: { ctx: Ctx; stable: Stable; spot?: { compartment: number; pen: number | null } | null; entry?: JournalEntry; onClose: () => void }) {
-  const [compartment, setCompartment] = useState<number | null>(entry ? entry.compartment ?? null : spot?.compartment || null)
-  const [pen, setPen] = useState<number | null>(entry ? entry.pen ?? null : spot?.pen ?? null)
+  // Auswahl: Abteil → Buchten (leere Liste = ganzes Abteil); in der Tenne nur Buchten unter Schlüssel 0
+  const [sel, setSel] = useState<Map<number, number[]>>(() => {
+    const m = new Map<number, number[]>()
+    const start: NoteSpot[] = entry ? noteSpots(entry) : spot ? [{ compartment: spot.compartment || null, pen: spot.pen }] : []
+    for (const s of start) {
+      const k = s.compartment ?? 0
+      const list = m.get(k) ?? []
+      if (s.pen != null && !list.includes(s.pen)) list.push(s.pen)
+      m.set(k, list)
+    }
+    return m
+  })
+  const toggleComp = (c: number) => setSel((m) => { const n = new Map(m); if (n.has(c)) n.delete(c); else n.set(c, []); return n })
+  const togglePen = (c: number, p: number) => setSel((m) => {
+    const n = new Map(m); const list = n.get(c) ?? []
+    n.set(c, list.includes(p) ? list.filter((x) => x !== p) : [...list, p].sort((a, b) => a - b)); return n
+  })
+  const tennePens = sel.get(0) ?? []
+  const comps = [...sel.keys()].filter((c) => c > 0).sort((a, b) => a - b)
   const { api, reload } = ctx
   const [stable, setStable] = useState<Stable>(entry?.stable ?? initial)
   const [date, setDate] = useState(() => { if (entry) return entry.entry_date; const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` })
@@ -57,7 +74,11 @@ export function JournalForm({ ctx, stable: initial, spot, entry, onClose }: { ct
     <Sheet title={entry ? 'Notiz bearbeiten' : 'Notiz ins Tagebuch'} onClose={onClose} footer={
       <button className="primary wide" disabled={!text.trim() || busy} onClick={async () => {
         setBusy(true)
-        const fields = { stable, entry_date: date, category, text: text.trim(), compartment: stable === 'tenne' ? null : compartment, pen: stable === 'tenne' ? pen : !compartment ? null : pen }
+        const spots: NoteSpot[] = stable === 'tenne'
+          ? tennePens.map((p) => ({ compartment: null, pen: p }))
+          : comps.flatMap((c): NoteSpot[] => { const ps = sel.get(c) ?? []; return ps.length ? ps.map((p) => ({ compartment: c, pen: p })) : [{ compartment: c, pen: null }] })
+        const first = spots[0]
+        const fields = { stable, entry_date: date, category, text: text.trim(), compartment: first?.compartment ?? null, pen: first?.pen ?? null, spots: spots.length > 1 ? spots : null }
         if (entry) await api.updateJournal({ ...entry, ...fields })
         else await api.addJournal({ ...fields, created_by: api.userName })
         await reload(); onClose()
@@ -68,25 +89,25 @@ export function JournalForm({ ctx, stable: initial, spot, entry, onClose }: { ct
       </div>
       {stable !== 'tenne' && <>
         <div className="form-row">
-          <span>Abteil</span>
+          <span>Abteil <small className="muted">(mehrere möglich)</small></span>
           <div className="segmented">
-            <button className={!compartment ? 'active' : ''} onClick={() => { setCompartment(null); setPen(null) }}>Ganzer Stall</button>
-            {Array.from({ length: COMPARTMENTS }, (_, i) => <button key={i} className={compartment === i + 1 ? 'active' : ''} onClick={() => setCompartment(i + 1)}>{i + 1}</button>)}
+            <button className={!comps.length ? 'active' : ''} onClick={() => setSel(new Map())}>Ganzer Stall</button>
+            {Array.from({ length: COMPARTMENTS }, (_, i) => <button key={i} className={sel.has(i + 1) ? 'active' : ''} aria-pressed={sel.has(i + 1)} onClick={() => toggleComp(i + 1)}>{i + 1}</button>)}
           </div>
         </div>
-        {compartment && <div className="form-row">
-          <span>Bucht</span>
+        {comps.map((c) => <div key={c} className="form-row">
+          <span>Bucht in Abteil {c}</span>
           <div className="segmented">
-            <button className={!pen ? 'active' : ''} onClick={() => setPen(null)}>Ganzes Abteil</button>
-            {Array.from({ length: PENS }, (_, i) => <button key={i} className={pen === i + 1 ? 'active' : ''} onClick={() => setPen(i + 1)}>{i + 1}</button>)}
+            <button className={!(sel.get(c) ?? []).length ? 'active' : ''} onClick={() => setSel((m) => new Map(m).set(c, []))}>Ganzes Abteil</button>
+            {Array.from({ length: PENS }, (_, i) => <button key={i} className={(sel.get(c) ?? []).includes(i + 1) ? 'active' : ''} aria-pressed={(sel.get(c) ?? []).includes(i + 1)} onClick={() => togglePen(c, i + 1)}>{i + 1}</button>)}
           </div>
-        </div>}
+        </div>)}
       </>}
       {stable === 'tenne' && <div className="form-row">
-        <span>Bucht</span>
+        <span>Bucht <small className="muted">(mehrere möglich)</small></span>
         <div className="segmented">
-          <button className={!pen ? 'active' : ''} onClick={() => setPen(null)}>Ganze Tenne</button>
-          {Array.from({ length: TENNE_PENS }, (_, i) => <button key={i} className={pen === i + 1 ? 'active' : ''} onClick={() => setPen(i + 1)}>{i + 1}</button>)}
+          <button className={!tennePens.length ? 'active' : ''} onClick={() => setSel(new Map())}>Ganze Tenne</button>
+          {Array.from({ length: TENNE_PENS }, (_, i) => <button key={i} className={tennePens.includes(i + 1) ? 'active' : ''} aria-pressed={tennePens.includes(i + 1)} onClick={() => togglePen(0, i + 1)}>{i + 1}</button>)}
         </div>
       </div>}
       <label>Datum<input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></label>
