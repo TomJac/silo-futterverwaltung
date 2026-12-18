@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import type { Ctx } from '../App'
 import type { BatchReport } from '../report'
-import { DEFAULT_COSTS, basisText, buyCalc, feedCost, sameNotationResult, sellCalc, type PigCalc } from '../prices'
+import { DEFAULT_COSTS, basisText, buyCalc, feedCost, forecastResult, sameNotationResult, sellCalc, type PigCalc } from '../prices'
 import { kgText } from '../domain'
 import { fmtDate } from './ui'
 import { InvoiceSheet } from './Invoice'
@@ -46,6 +46,8 @@ export function BatchPrices({ ctx, r }: { ctx: Ctx; r: BatchReport }) {
   const resNet = sellNet - buy.netTotal - feed.net - vetCost - otherCost
   const toggle = (k: string) => setOpen(open === k ? null : k)
   const same = useMemo(() => sameNotationResult(r, data), [r, data])
+  const today = (() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` })()
+  const fc = useMemo(() => forecastResult(r, data, today), [r, data, today])
   return (
     <div className="batch-prices">
       <h3>Preise und Ergebnis{r.running && <span className="badge plan">vorläufig</span>}</h3>
@@ -60,6 +62,20 @@ export function BatchPrices({ ctx, r }: { ctx: Ctx; r: BatchReport }) {
         </tbody>
       </table>
       {r.running && <p className="hint">Der Durchgang läuft noch: Verkauf und Futter zählen bis heute.</p>}
+
+      {fc && (
+        <>
+          <h3>Prognose: Rest heute verkauft</h3>
+          <table className="calc overview forecast">
+            <tbody>
+              <tr><td>Bisheriges Ergebnis netto<div className="muted small">{num(sold)} Ferkel verkauft</div></td><td className="num">{eur(fc.actualNet)}</td></tr>
+              <tr><td>+ Verkauf der übrigen {num(fc.rest)} Ferkel<div className="muted small">à ca. {num(fc.weightKg, 1)} kg (geschätzt) · {eur(fc.calc.netPerPig)} je Ferkel{fc.calc.basis ? ` · VEZG ${eur(fc.calc.basis.price)}` : ''}</div></td><td className="num">{eur(fc.restSell)}</td></tr>
+              <tr className="total"><td>Ergebnis netto (Prognose)<div className="muted small">{eur(fc.perPig)} je Ferkel bei {num(fc.total)} Ferkeln</div></td><td className={`num ${fc.net < 0 ? 'danger-text' : ''}`}>{eur(fc.net)}</td></tr>
+            </tbody>
+          </table>
+          <p className="hint">Angenommen: Die übrigen Ferkel werden heute mit dem aktuellen Gewicht aus der Wachstumskurve zur aktuellen Notierung verkauft. Futter und Pauschalen bleiben wie bisher.</p>
+        </>
+      )}
 
       {sold > 0 && same.startBasis && (
         <>

@@ -84,3 +84,21 @@ describe('Ergebnis bei gleicher Notierung', () => {
     expect(x.market).toBe(10)
   })
 })
+
+import { forecastResult } from './prices'
+describe('Prognose Restferkel', () => {
+  it('rechnet Restferkel mit aktuellem Gewicht zum heutigen Preis dazu', () => {
+    const data = { pigPrices: [{ id: 'p', week_from: '2026-01-05', price_eur: 30, kind: 'kg25' as const, source: 'hand' as const }], prices: defaultPrices('T'), deliveries: [], mixes: [], silos: [] }
+    data.prices.costs = { vet_per_pig: 0, other_per_pig: 0 }
+    const batch = { id: 'b', stable: 'alt', start_date: '2026-01-05', animal_count: 10, start_weight_kg: null } as any
+    const sale = { id: 's', stable: 'alt', event_date: '2026-02-20', kind: 'verkauf', count: 4, weight_kg: 120, created_by: 'T' } as any
+    const r = { batch, sales: [sale], feed: { bookings: [] }, stock: { alive: 6 }, weightNowKg: 28 }
+    const f = forecastResult(r, data, '2026-02-25')!
+    // je Ferkel: 30 + 3 kg × 1,20 + 17,50 + 4,50 = 55,60 €
+    expect(f.restSell).toBe(333.6)
+    expect(f.net - f.actualNet).toBe(333.6)
+    expect(f.total).toBe(10)
+    expect(forecastResult({ ...r, sales: [] }, data, '2026-02-25')).toBeNull()
+    expect(forecastResult({ ...r, stock: { alive: 0 } }, data, '2026-02-25')).toBeNull()
+  })
+})

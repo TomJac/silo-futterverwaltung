@@ -227,3 +227,19 @@ export function sameNotationResult(r: { batch: Batch; sales: AnimalEvent[]; feed
   const net = r2(actual.net - actual.sell + sellSame)
   return { startBasis, avgSalePrice: soldWeighted, sellActual: actual.sell, sellSame, net, actualNet: actual.net, market: r2(actual.net - net), perSold: sold ? net / sold : null }
 }
+
+/** Prognose: Ergebnis, wenn die noch nicht verkauften Ferkel heute mit dem aktuellen (geschätzten) Gewicht verkauft würden.
+ *  Nur sinnvoll, wenn schon verkauft wurde und noch Tiere da sind. Futter und Pauschalen bleiben wie bisher. */
+export function forecastResult(
+  r: { batch: Batch; sales: AnimalEvent[]; feed: { bookings: { mix: Mix; at: number; kg: number }[] }; stock: { alive: number }; weightNowKg: number | null },
+  data: Pick<FarmData, 'pigPrices' | 'prices' | 'deliveries' | 'mixes' | 'silos'>, today: string,
+) {
+  const actual = batchResult(r, data)
+  const rest = r.stock.alive
+  if (!actual.sold || rest <= 0 || !r.weightNowKg) return null
+  const calc = sellCalc({ event_date: today, count: rest, weight_kg: r.weightNowKg * rest }, data)
+  const sell = r2(actual.sell + calc.netTotal)
+  const net = r2(actual.net + calc.netTotal)
+  const total = actual.sold + rest
+  return { rest, weightKg: r.weightNowKg, calc, restSell: calc.netTotal, sell, net, actualNet: actual.net, total, perPig: net / total }
+}
