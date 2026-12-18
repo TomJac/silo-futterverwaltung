@@ -1,5 +1,5 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
-import type { FarmData, PigPrice, PriceSettings } from '../types'
+import type { FarmData, PigPrice, PriceSettings, EnergyEntry } from '../types'
 import { defaultPrices } from '../prices'
 import { OPS } from './ops'
 import { uid, type Api, type Member } from './api'
@@ -42,6 +42,12 @@ export async function myFarm(): Promise<{ farmId: string; displayName: string } 
 export function createCloudApi(farmId: string, userName: string): Api {
   const db = supabase!
   const check = ({ error }: { error: unknown }) => { if (error) throw error }
+  /** Energie liegt als jsonb in farms.energy (Migration 023). Fehlt die Spalte, bleibt die Liste leer. */
+  const readEnergy = async (strict = false): Promise<EnergyEntry[]> => {
+    const { data, error } = await db.from('farms').select('energy').eq('id', farmId).single()
+    if (error) { if (strict) throw new Error('In der Datenbank fehlt das Feld für Energie-Daten (Migration 023_energy.sql).'); return [] }
+    return (data?.energy as EnergyEntry[] | null) ?? []
+  }
   return {
     mode: 'cloud',
     userName,
@@ -71,6 +77,7 @@ export function createCloudApi(farmId: string, userName: string): Api {
         feedSilos: farm.data?.feed_silos ?? { alt: 4000, neu: 4000 },
         pigPrices: (farm.data?.pig_prices as PigPrice[] | null) ?? [],
         prices: (farm.data?.prices as PriceSettings | null) ?? defaultPrices(),
+        energy: await readEnergy(),
         journal,
         tasks,
         events: events.map((e) => ({ ...num(e, ['count']), weight_kg: e.weight_kg == null ? null : Number(e.weight_kg) })),
@@ -102,6 +109,16 @@ export function createCloudApi(farmId: string, userName: string): Api {
     async addMix(m) { check(await db.from('mixes').insert({ ...m, farm_id: farmId })) },
     async conveyMix(id, f, at) { check(await db.from('mixes').update({ ...f, conveyed_at: at }).eq('id', id)) },
     async updateFeedSilos(f) { check(await db.from('farms').update({ feed_silos: f }).eq('id', farmId)) },
+    async saveEnergy(x) {
+      const d = { energy: await readEnergy(true) } as FarmData
+      OPS.saveEnergy(d, [x], uid)
+      check(await db.from('farms').update({ energy: d.energy }).eq('id', farmId))
+    },
+    async deleteEnergy(id) {
+      const d = { energy: await readEnergy(true) } as FarmData
+      OPS.deleteEnergy(d, [id])
+      check(await db.from('farms').update({ energy: d.energy }).eq('id', farmId))
+    },
     async updatePrices(p) { check(await db.from('farms').update({ prices: p }).eq('id', farmId)) },
     async deleteMix(id) { check(await db.from('mixes').delete().eq('parent_id', id)); check(await db.from('mixes').delete().eq('id', id)) },
     async addCorrection(c) { check(await db.from('stock_corrections').insert({ ...c, farm_id: farmId })) },

@@ -136,6 +136,8 @@ export function createLocalApi(userName: string): Api & { offlineInfo(): { offli
     conveyMix: (id, f, at) => call('conveyMix', id, f, at),
     updateFeedSilos: (f) => call('updateFeedSilos', f),
     updatePrices: (p) => call('updatePrices', p),
+    saveEnergy: (x) => call('saveEnergy', x),
+    deleteEnergy: (id) => call('deleteEnergy', id),
     deleteMix: (id) => call('deleteMix', id),
     addCorrection: (c) => call('addCorrection', c),
     saveTask: (t) => call('saveTask', t),

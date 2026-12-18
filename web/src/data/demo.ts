@@ -1,5 +1,6 @@
 import { mondayOf } from '../vezg'
 import { defaultPrices } from '../prices'
+import { enDemo } from '../energy'
 import type { FarmData } from '../types'
 import { DEFAULT_GROWTH, intakeFor } from '../domain'
 import { DEFAULT_MIX_PLAN } from '../mixplan'
@@ -89,7 +90,7 @@ function seed(): FarmData {
     ...p25.map((p, i) => ({ id: uid(), week_from: weekAgo(p25.length - 1 - i), price_eur: p, kind: 'kg25' as const, source: 'demo' as const })),
     ...p25.map((p, i) => ({ id: uid(), week_from: weekAgo(p25.length - 1 - i), price_eur: p - 9, kind: 'kg8' as const, source: 'demo' as const })),
   ]
-  return { prices: defaultPrices('Thomas'), pigPrices, feedSilos: { alt: 4000, neu: 4000 }, people: ['Thomas', 'Lukas'], lockMinutes: 30, tasks, journal, events, silos, deliveries, mixes, corrections: [], batches, growth: structuredClone(DEFAULT_GROWTH), mixPlan: structuredClone(DEFAULT_MIX_PLAN) }
+  return { energy: enDemo(uid), prices: defaultPrices('Thomas'), pigPrices, feedSilos: { alt: 4000, neu: 4000 }, people: ['Thomas', 'Lukas'], lockMinutes: 30, tasks, journal, events, silos, deliveries, mixes, corrections: [], batches, growth: structuredClone(DEFAULT_GROWTH), mixPlan: structuredClone(DEFAULT_MIX_PLAN) }
 }
 
 export function createDemoApi(userName: string): Api {
@@ -118,6 +119,8 @@ export function createDemoApi(userName: string): Api {
     async conveyMix(...a: unknown[]) { run('conveyMix', ...a) },
     async updateFeedSilos(...a: unknown[]) { run('updateFeedSilos', ...a) },
     async updatePrices(...a: unknown[]) { run('updatePrices', ...a) },
+    async saveEnergy(...a: unknown[]) { run('saveEnergy', ...a) },
+    async deleteEnergy(...a: unknown[]) { run('deleteEnergy', ...a) },
     async deleteMix(...a: unknown[]) { run('deleteMix', ...a) },
     async addCorrection(...a: unknown[]) { run('addCorrection', ...a) },
     async saveTask(...a: unknown[]) { run('saveTask', ...a) },

@@ -1,3 +1,4 @@
+import { EnergyPage } from './views/Energy'
 import { canSeePrices } from './prices'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { Api } from './data/api'
@@ -13,7 +14,7 @@ import Tasks, { openTasks } from './views/Tasks'
 import { LockScreen, useUserLock } from './views/Lock'
 import { Icon, type IconName } from './views/icons'
 
-export type Tab = 'overview' | 'feed' | 'alt' | 'neu' | 'tenne' | 'tasks' | 'stats' | 'settings'
+export type Tab = 'overview' | 'feed' | 'alt' | 'neu' | 'tenne' | 'tasks' | 'stats' | 'energy' | 'settings'
 const TABS: { id: Tab; title: string; icon: IconName }[] = [
   { id: 'overview', title: 'Übersicht', icon: 'overview' },
   { id: 'feed', title: 'Futter', icon: 'feed' },
@@ -22,6 +23,7 @@ const TABS: { id: Tab; title: string; icon: IconName }[] = [
   { id: 'tenne', title: 'Tenne', icon: 'tenne' },
   { id: 'tasks', title: 'Aufgaben', icon: 'tasks' },
   { id: 'stats', title: 'Statistik', icon: 'stats' },
+  { id: 'energy', title: 'Energie', icon: 'energy' },
   { id: 'settings', title: 'Einstellungen', icon: 'settings' },
 ]
 const tabTitle = (id: Tab) => TABS.find((t) => t.id === id)!.title
@@ -32,7 +34,7 @@ const PHONE_TABS: { title: string; icon: IconName; tabs: Tab[] }[] = [
   { title: 'Futter', icon: 'feed', tabs: ['feed'] },
   { title: 'Ställe', icon: 'barn', tabs: ['neu', 'alt', 'tenne'] },
   { title: 'Aufgaben', icon: 'tasks', tabs: ['tasks'] },
-  { title: 'Mehr', icon: 'more', tabs: ['stats', 'settings'] },
+  { title: 'Mehr', icon: 'more', tabs: ['stats', 'energy', 'settings'] },
 ]
 
 export type Action = 'new-mix' | 'new-delivery' | `new-delivery:${string}`
@@ -170,6 +172,7 @@ export default function App({ api, onLeaveDemo }: { api: Api; onLeaveDemo?: () =
         {(tab === 'alt' || tab === 'neu' || tab === 'tenne') && <Animals key={tab} ctx={ctx} stable={tab} />}
         {tab === 'tasks' && <Tasks ctx={ctx} />}
         {tab === 'stats' && <Statistics ctx={ctx} />}
+        {tab === 'energy' && <EnergyPage ctx={ctx} />}
         {tab === 'settings' && <Settings ctx={ctx} />}
       </main>
     </div>

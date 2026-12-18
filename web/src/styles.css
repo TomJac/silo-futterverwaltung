@@ -387,3 +387,4 @@ table.calc tr.total td { font-weight: 700; border-top: 2px solid currentColor; b
 .calc-head { display: flex; width: 100%; justify-content: space-between; align-items: center; gap: .6rem; padding: .55rem .2rem; background: none; border: 0; border-bottom: 1px solid var(--line, #e4e0d6); border-radius: 0; text-align: left; font: inherit; color: inherit; cursor: pointer; }
 .calc-head span::before { content: '▸ '; color: var(--muted); }
 .calc-head[aria-expanded="true"] span::before { content: '▾ '; }
+.en-mini { cursor: pointer; }

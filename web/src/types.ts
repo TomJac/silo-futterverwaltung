@@ -216,7 +216,25 @@ export interface PriceSettings {
   }
 }
 
+/** Energie: Flüssiggas-Lieferung, Gas-Füllstand (%) oder Stromzählerstand */
+export interface EnergyEntry extends Edited {
+  id: string
+  kind: 'gas_delivery' | 'gas_level' | 'power'
+  date: string // yyyy-mm-dd
+  /** Füllstand Gastank in % (Messung oder nach Lieferung) */
+  pct?: number | null
+  liters?: number | null
+  /** Gaspreis € je Liter */
+  price_eur?: number | null
+  kwh?: number | null
+  note?: string | null
+  created_by: string
+  created_at?: string
+}
+
 export interface FarmData {
+  /** Flüssiggas und Strom */
+  energy: EnergyEntry[]
   prices: PriceSettings
   /** Ferkelpreise je Woche, neueste zuletzt egal: wird nach week_from sortiert */
   pigPrices: PigPrice[]
