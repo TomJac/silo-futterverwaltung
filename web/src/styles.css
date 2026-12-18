@@ -458,3 +458,4 @@ table.compare tr.clickable:hover td { background: var(--bg-soft, #f4f4f4); }
 .report-tabs { display: flex; flex-wrap: nowrap; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
 .report-tabs button { flex: none; padding-inline: .9rem; }
 .batch-detail-actions { flex-wrap: wrap; }
+td.num, th.num { display: table-cell; }
