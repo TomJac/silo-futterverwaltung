@@ -179,7 +179,7 @@ export const DEFAULT_INVOICE = { seller: '', tax_no: '', iban: '', bank: '', pre
 export interface InvoiceLine { pos: number; text: string; qty: number; unit: string; price: number; amount: number }
 export interface Invoice { lines: InvoiceLine[]; net: number; vatPct: number; vat: number; gross: number; basis: PriceBasis | null; avgKg: number | null }
 
-/** Rechnungspositionen eines Verkaufs: Basispreis, QS-Zuschlag, (Tierwohl), Gewichtszuschläge 25–30 kg und über 30 kg */
+/** Rechnungspositionen eines Verkaufs: Basispreis, QS-Zuschlag, Gewichtszuschläge 25–30 kg und über 30 kg */
 export function invoiceFor(e: Pick<AnimalEvent, 'event_date' | 'count' | 'weight_kg'>, data: Pick<FarmData, 'pigPrices' | 'prices'>): Invoice {
   const s = data.prices.sell
   const basis = priceAt(data.pigPrices, 'kg25', e.event_date)
@@ -188,7 +188,7 @@ export function invoiceFor(e: Pick<AnimalEvent, 'event_date' | 'count' | 'weight
   const raw: Omit<InvoiceLine, 'pos' | 'amount'>[] = []
   raw.push({ text: `Ferkel, Basispreis VEZG ${num0(s.base_kg)} kg${basis ? ` (Woche ab ${fmtD(basis.week_from)})` : ''}`, qty: n, unit: 'Stück', price: basis?.price ?? 0 })
   if (s.quality) raw.push({ text: 'QS-Zuschlag', qty: n, unit: 'Stück', price: s.quality })
-  if (s.welfare) raw.push({ text: 'Tierwohlzuschlag', qty: n, unit: 'Stück', price: s.welfare })
+  // Tierwohlzuschlag kommt nicht auf die Rechnung (wird separat ausgezahlt), nur in der Auswertung
   if (w != null && w > s.base_kg) {
     const band = Math.min(w, s.band_to_kg) - s.base_kg
     if (band > 0 && s.band_per_kg) raw.push({ text: `Gewichtszuschlag ${num0(s.base_kg)}–${num0(s.band_to_kg)} kg`, qty: r2(band * n), unit: 'kg', price: s.band_per_kg })

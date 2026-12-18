@@ -60,13 +60,13 @@ describe('Ferkelpreise', () => {
 
 import { invoiceFor } from './prices'
 describe('Rechnung Verkauf', () => {
-  it('Positionen Basispreis, QS, Tierwohl, 25–30 kg, über 30 kg', () => {
+  it('Positionen Basispreis, QS, 25–30 kg, über 30 kg (ohne Tierwohl)', () => {
     const inv = invoiceFor({ event_date: '2026-12-16', count: 10, weight_kg: 320 }, data)
     expect(inv.lines.map((l) => [l.qty, l.unit, l.price, l.amount])).toEqual([
-      [10, 'Stück', 31, 310], [10, 'Stück', 17.5, 175], [10, 'Stück', 4.5, 45], [50, 'kg', 1.2, 60], [20, 'kg', 0.75, 15],
+      [10, 'Stück', 31, 310], [10, 'Stück', 17.5, 175], [50, 'kg', 1.2, 60], [20, 'kg', 0.75, 15],
     ])
-    expect(inv.net).toBe(605)
-    expect(inv.vat).toBe(42.35)
-    expect(inv.gross).toBe(647.35)
+    expect(inv.net).toBe(560)
+    expect(inv.vat).toBe(39.2)
+    expect(inv.gross).toBe(599.2)
   })
 })
