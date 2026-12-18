@@ -66,7 +66,7 @@ export function BatchPrices({ ctx, r }: { ctx: Ctx; r: BatchReport }) {
       {r.running && <p className="hint">Der Durchgang läuft noch: Verkauf und Futter zählen bis heute.</p>}
 
       <button className="calc-head" onClick={() => toggle('buy')} aria-expanded={open === 'buy'}>
-        <span>Einkauf {fmtDate(r.batch.start_date)} · {num(buy.count)} Ferkel{buy.weightKg != null ? ` à ${num(buy.weightKg, 1)} kg` : ''}</span><strong>{eur(buy.grossTotal)}</strong>
+        <span>Einkauf {fmtDate(r.batch.start_date)} · {num(buy.count)} Ferkel{buy.weightKg != null ? ` à ${num(buy.weightKg, 1)} kg · gesamt ${num(buy.weightKg * buy.count)} kg` : ''}</span><strong>{eur(buy.grossTotal)}</strong>
       </button>
       {open === 'buy' && <>
         {!buy.basis && <p className="warn-text small">Kein 8-kg-Basispreis erfasst. Trage ihn in der Übersicht unter Ferkelpreise ein.</p>}
@@ -77,7 +77,7 @@ export function BatchPrices({ ctx, r }: { ctx: Ctx; r: BatchReport }) {
       {sales.map(({ e, c }) => (
         <div key={e.id}>
           <button className="calc-head" onClick={() => toggle(e.id)} aria-expanded={open === e.id}>
-            <span>Verkauf {fmtDate(e.event_date)} · {num(e.count)} Ferkel{c.weightKg != null ? ` à ${num(c.weightKg, 1)} kg` : ''}{e.invoice_no ? ` · Rechnung ${e.invoice_no}` : ''}</span><strong>{eur(c.grossTotal)}</strong>
+            <span>Verkauf {fmtDate(e.event_date)} · {num(e.count)} Ferkel{c.weightKg != null ? ` à ${num(c.weightKg, 1)} kg · gesamt ${num(e.weight_kg ?? 0)} kg` : ''}{e.invoice_no ? ` · Rechnung ${e.invoice_no}` : ''}</span><strong>{eur(c.grossTotal)}</strong>
           </button>
           {open === e.id && <>
             {!c.basis && <p className="warn-text small">Kein VEZG-Preis erfasst.</p>}
