@@ -1,4 +1,4 @@
-import { DEFAULT_COSTS, DEFAULT_INVOICE } from '../prices'
+import { costsOf, DEFAULT_INVOICE } from '../prices'
 import { Fold } from './ui'
 import { useEffect, useState } from 'react'
 import type { Ctx } from '../App'
@@ -398,8 +398,9 @@ function PriceSettingsFold({ ctx }: { ctx: Ctx }) {
       <NumberField label="Qualitätszuschlag" unit="€/Ferkel" value={p.sell.quality} onChange={(v) => sell('quality', n(v))} />
       <NumberField label="Tierwohlzuschlag" unit="€/Ferkel" value={p.sell.welfare} onChange={(v) => sell('welfare', n(v))} />
       <h3>Pauschale Kosten je Durchgang</h3>
-      <NumberField label="Tierarzt je eingestalltem Ferkel" unit="€" value={(p.costs ?? DEFAULT_COSTS).vet_per_pig} onChange={(v) => setP({ ...p, costs: { ...(p.costs ?? DEFAULT_COSTS), vet_per_pig: Math.max(0, v ?? 0) } })} />
-      <NumberField label="Sonstiges je eingestalltem Ferkel" unit="€" value={(p.costs ?? DEFAULT_COSTS).other_per_pig} onChange={(v) => setP({ ...p, costs: { ...(p.costs ?? DEFAULT_COSTS), other_per_pig: Math.max(0, v ?? 0) } })} />
+      {([['vet_per_pig', 'Tierarzt'], ['power_per_pig', 'Strom'], ['gas_per_pig', 'Gas'], ['other_per_pig', 'Sonstiges']] as const).map(([k, l]) => (
+        <NumberField key={k} label={`${l} je eingestalltem Ferkel`} unit="€" value={costsOf(p)[k]} onChange={(v) => setP({ ...p, costs: { ...costsOf(p), [k]: Math.max(0, v ?? 0) } })} />
+      ))}
       <p className="hint">Futterpreise trägst du bei jeder Lieferung ein (€ je dt netto).</p>
 
       <h3>Rechnung (Verkauf)</h3>

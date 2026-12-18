@@ -125,7 +125,7 @@ function BatchDetail({ ctx, row: { b, r, res }, onBack }: { ctx: Ctx; row: Row; 
         <div><span>Zunahme</span><b>{r.dailyGainG != null ? `${num(r.dailyGainG)} g` : '–'}</b><small>{r.weightNowKg != null ? `heute ca. ${num(r.weightNowKg, 1)} kg` : r.soldAvgKg != null ? `Verkauf Ø ${num(r.soldAvgKg, 1)} kg` : 'je Tier und Tag'}</small></div>
         {res && (res.sold > 0
           ? <div><span>Ergebnis{r.running ? ' (vorläufig)' : ''}</span><b className={res.net < 0 ? 'danger-text' : ''}>{eur(res.net)}</b><small>{eur(res.perSold!)} je verkauftem Ferkel</small></div>
-          : <div><span>Kosten bisher</span><b>{eur(res.buy + res.feed + res.vet + res.other)}</b><small>noch kein Verkauf</small></div>)}
+          : <div><span>Kosten bisher</span><b>{eur(res.buy + res.feed + res.vet + res.other + res.power + res.gas)}</b><small>noch kein Verkauf</small></div>)}
       </div>
       <div className="segmented report-tabs" role="tablist">
         {tabs.map(([id, t]) => <button key={id} role="tab" aria-selected={section === id} className={section === id ? 'active' : ''} onClick={() => setSection(id)}>{t}</button>)}

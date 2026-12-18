@@ -254,7 +254,7 @@ export interface PriceSettings {
   /** Angaben für Rechnungen (Verkauf) */
   invoice?: InvoiceSettings
   /** Pauschale Kosten je eingestalltem Ferkel (Ergebnis je Durchgang) */
-  costs?: { vet_per_pig: number; other_per_pig: number }
+  costs?: { vet_per_pig: number; other_per_pig: number; power_per_pig?: number; gas_per_pig?: number }
 }
 
 export interface InvoiceSettings {

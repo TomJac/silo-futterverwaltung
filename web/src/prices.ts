@@ -1,7 +1,9 @@
 // Ferkelpreise (Einkauf 8 kg, Verkauf 25 kg) und Futterkosten, mit allen Zu- und Abschlägen und MwSt.
 import type { AnimalEvent, Batch, FarmData, Mix, PigPrice, PigPriceKind, PriceSettings } from './types'
 
-export const DEFAULT_COSTS = { vet_per_pig: 0.3, other_per_pig: 1 }
+export const DEFAULT_COSTS = { vet_per_pig: 0.3, other_per_pig: 1, power_per_pig: 0.4, gas_per_pig: 0.4 }
+/** Pauschalen je eingestalltem Ferkel; fehlende Werte (ältere Einstellungen) mit Standard ergänzt */
+export const costsOf = (p: Pick<PriceSettings, 'costs'>) => ({ ...DEFAULT_COSTS, ...(p.costs ?? {}) })
 
 export function defaultPrices(viewer?: string): PriceSettings {
   return {
@@ -210,10 +212,11 @@ export function batchResult(r: { batch: Batch; sales: AnimalEvent[]; feed: { boo
   const sell = r.sales.reduce((a, e) => a + sellCalc(e, data).netTotal, 0)
   const sold = r.sales.reduce((a, e) => a + e.count, 0)
   const feed = feedCost(r.feed.bookings, data)
-  const c = data.prices.costs ?? DEFAULT_COSTS
-  const vet = r2(r.batch.animal_count * c.vet_per_pig), other = r2(r.batch.animal_count * c.other_per_pig)
-  const net = r2(sell - buy.netTotal - feed.net - vet - other)
-  return { sell: r2(sell), buy: buy.netTotal, feed: feed.net, vet, other, net, sold, perSold: sold ? net / sold : null }
+  const c = costsOf(data.prices)
+  const n = r.batch.animal_count
+  const vet = r2(n * c.vet_per_pig), other = r2(n * c.other_per_pig), power = r2(n * c.power_per_pig), gas = r2(n * c.gas_per_pig)
+  const net = r2(sell - buy.netTotal - feed.net - vet - other - power - gas)
+  return { sell: r2(sell), buy: buy.netTotal, feed: feed.net, vet, other, power, gas, net, sold, perSold: sold ? net / sold : null }
 }
 
 /** Was hätte der Durchgang erzielt, wenn beim Verkauf dieselbe VEZG-Notierung gegolten hätte wie bei der Einstallung?

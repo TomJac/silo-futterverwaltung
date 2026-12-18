@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import type { Ctx } from '../App'
 import type { BatchReport } from '../report'
-import { DEFAULT_COSTS, basisText, buyCalc, feedCost, forecastResult, sameNotationResult, sellCalc, type PigCalc } from '../prices'
+import { basisText, costsOf, buyCalc, feedCost, forecastResult, sameNotationResult, sellCalc, type PigCalc } from '../prices'
 import { kgText } from '../domain'
 import { fmtDate } from './ui'
 import { InvoiceSheet } from './Invoice'
@@ -39,11 +39,13 @@ export function BatchPrices({ ctx, r }: { ctx: Ctx; r: BatchReport }) {
   const feed = useMemo(() => feedCost(r.feed.bookings, data), [r.feed.bookings, data])
   const sellNet = sales.reduce((a, x) => a + x.c.netTotal, 0)
   const sold = sales.reduce((a, x) => a + x.e.count, 0)
-  const costs = data.prices.costs ?? DEFAULT_COSTS
+  const costs = costsOf(data.prices)
   const pigs = r.batch.animal_count
   const vetCost = Math.round(pigs * costs.vet_per_pig * 100) / 100
   const otherCost = Math.round(pigs * costs.other_per_pig * 100) / 100
-  const resNet = sellNet - buy.netTotal - feed.net - vetCost - otherCost
+  const powerCost = Math.round(pigs * costs.power_per_pig * 100) / 100
+  const gasCost = Math.round(pigs * costs.gas_per_pig * 100) / 100
+  const resNet = sellNet - buy.netTotal - feed.net - vetCost - otherCost - powerCost - gasCost
   const toggle = (k: string) => setOpen(open === k ? null : k)
   const same = useMemo(() => sameNotationResult(r, data), [r, data])
   const today = (() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` })()
@@ -57,6 +59,8 @@ export function BatchPrices({ ctx, r }: { ctx: Ctx; r: BatchReport }) {
           <tr><td>− Einkauf ({num(buy.count)} Ferkel)</td><td className="num">{eur(buy.netTotal)}</td></tr>
           <tr><td>− Futter ({kgText(r.feed.kg)})</td><td className="num">{eur(feed.net)}</td></tr>
           {vetCost > 0 && <tr><td>− Tierarzt pauschal<div className="muted small">{num(pigs)} Ferkel × {eur(costs.vet_per_pig)}</div></td><td className="num">{eur(vetCost)}</td></tr>}
+          {powerCost > 0 && <tr><td>− Strom pauschal<div className="muted small">{num(pigs)} Ferkel × {eur(costs.power_per_pig)}</div></td><td className="num">{eur(powerCost)}</td></tr>}
+          {gasCost > 0 && <tr><td>− Gas pauschal<div className="muted small">{num(pigs)} Ferkel × {eur(costs.gas_per_pig)}</div></td><td className="num">{eur(gasCost)}</td></tr>}
           {otherCost > 0 && <tr><td>− Sonstige Kosten pauschal<div className="muted small">{num(pigs)} Ferkel × {eur(costs.other_per_pig)}</div></td><td className="num">{eur(otherCost)}</td></tr>}
           <tr className="total"><td>Ergebnis netto{sold > 0 && <div className="muted small">{eur(resNet / sold)} je verkauftem Ferkel</div>}</td><td className={`num ${resNet < 0 ? 'danger-text' : ''}`}>{eur(resNet)}</td></tr>
         </tbody>
