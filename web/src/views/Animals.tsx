@@ -95,7 +95,7 @@ function StockBlock({ ctx, stable, batch, group, multi, onEdit, onEditEvent, onE
         <div><div className="muted small">Verkauft</div><div className="kpi-value">{num(s.sold)}</div>{s.sold > 0 && s.soldWeightKg > 0 && <div className="small">Ø {num(s.soldWeightKg / s.sold, 1)} kg</div>}</div>
       </div>
       <dl>
-        <dt>Eingestallt</dt><dd>{num(batch.animal_count)} Tiere{batch.start_weight_kg ? ` · ${num(batch.start_weight_kg, 1)} kg` : ''}{batch.supplier ? ` · ${batch.supplier}` : ''}</dd>
+        <dt>Eingestallt</dt><dd>{num(batch.animal_count)} Tiere{batch.start_weight_kg ? ` · gesamt ${num(batch.start_weight_kg * batch.animal_count)} kg (Ø ${num(batch.start_weight_kg, 1)} kg)` : ''}{batch.supplier ? ` · ${batch.supplier}` : ''}</dd>
         {(s.movedOut > 0 || s.movedIn > 0) && <><dt>Umgestallt</dt><dd>{s.movedOut > 0 ? `${num(s.movedOut)} hinaus` : ''}{s.movedOut > 0 && s.movedIn > 0 ? ' · ' : ''}{s.movedIn > 0 ? `${num(s.movedIn)} herein` : ''}</dd></>}
         {day != null && <><dt>Haltungstag</dt><dd>{day}{group?.rest ? ' (Restferkel)' : ` von ${data.growth.duration_days}`}</dd></>}
         {w != null && s.alive > 0 && <><dt>Gewicht laut Kurve</dt><dd>ca. {num(w, 1)} kg/Tier · {kgText(w * s.alive)} gesamt</dd></>}
@@ -336,7 +336,9 @@ export function BatchForm({ ctx, stable: initial, batch, onClose }: { ctx: Ctx; 
   const [stable, setStable] = useState<BatchStable>(batch?.stable ?? initial)
   const [date, setDate] = useState(batch?.start_date ?? localDate())
   const [count, setCount] = useState<number | null>(batch?.animal_count ?? last?.animal_count ?? 840)
-  const [weight, setWeight] = useState<number | null>(batch ? batch.start_weight_kg ?? null : 7)
+  // Erfasst wird das Gesamtgewicht der Lieferung; gespeichert wird zusätzlich der Schnitt je Ferkel
+  const [total, setTotal] = useState<number | null>(batch?.start_weight_kg && batch.animal_count ? Math.round(batch.start_weight_kg * batch.animal_count * 10) / 10 : null)
+  const weight = total && count ? total / Math.round(count) : null
   const [supplier, setSupplier] = useState(batch ? batch.supplier ?? '' : last?.supplier ?? '')
   const [comps, setComps] = useState<number[]>(batch?.compartments ?? [])
   // Stehen noch Restferkel im Stall, sollten deren Abteile frei bleiben
@@ -359,7 +361,8 @@ export function BatchForm({ ctx, stable: initial, batch, onClose }: { ctx: Ctx; 
       <p className="hint">{comps.length === 0 || comps.length === 4 ? 'Ganzer Stall.' : `Belegt: Abteil ${comps.join(', ')}.`} Verluste und Notizen in diesen Abteilen werden diesem Durchgang zugeordnet.
         {rest.length > 0 && ` Im Stall stehen noch ${rest.map((x) => `${x.alive} Tiere vom ${fmtDate(x.batch!.start_date)}${x.batch!.compartments?.length ? ` (Abteil ${x.batch!.compartments.join(', ')})` : ''}`).join(', ')}: deren Abteile hier abwählen.`}</p>
       <NumberField label="Anzahl" unit="Tiere" value={count} onChange={setCount} />
-      <NumberField label="Einstallgewicht" unit="kg" value={weight} onChange={setWeight} />
+      <NumberField label="Gesamtgewicht der Lieferung" unit="kg" value={total} onChange={setTotal} />
+      {weight != null && <p className={weight < 3 || weight > 15 ? 'warn-text' : 'hint'}>Ø {num(weight, 2)} kg je Ferkel{weight < 3 || weight > 15 ? ': bitte prüfen, ob das Gesamtgewicht stimmt' : ''}</p>}
       <label>Lieferant der Ferkel<input value={supplier} onChange={(e) => setSupplier(e.target.value)} /></label>
     </Sheet>
   )

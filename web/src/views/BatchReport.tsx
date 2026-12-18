@@ -102,7 +102,7 @@ export function BatchReportBody({ ctx, batch, r, section = 'all', hideKpis }: { 
         {show('animals') && <>
         <h3>Tiere</h3>
         <dl>
-          <dt>Eingestallt</dt><dd>{fmtDate(batch.start_date)} · {num(batch.animal_count)} Tiere{batch.start_weight_kg ? ` · ${num(batch.start_weight_kg, 1)} kg` : ''}</dd>
+          <dt>Eingestallt</dt><dd>{fmtDate(batch.start_date)} · {num(batch.animal_count)} Tiere{batch.start_weight_kg ? ` · gesamt ${num(batch.start_weight_kg * batch.animal_count)} kg (Ø ${num(batch.start_weight_kg, 1)} kg)` : ''}</dd>
           <dt>Lieferant</dt><dd>{batch.supplier || '–'}</dd>
           <dt>Abteile</dt><dd>{compText(batch.compartments)}</dd>
           {s.movedIn > 0 && <><dt>Hereingestallt</dt><dd>{num(s.movedIn)} Tiere</dd></>}

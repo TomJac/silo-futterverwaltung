@@ -152,7 +152,7 @@ function BatchSettings({ ctx }: { ctx: Ctx }) {
   const [editB, setEditB] = useState<Batch | null>(null)
   const today = new Date().toISOString().slice(0, 10)
   const [form, setForm] = useState<Record<BatchStable, { date: string; count: number | null; weight: number | null }>>({
-    alt: { date: today, count: 840, weight: 7 }, neu: { date: today, count: 840, weight: 7 },
+    alt: { date: today, count: 840, weight: null }, neu: { date: today, count: 840, weight: null },
   })
   return (
     <Fold title={<>Ställe und Durchgänge</>}>
@@ -168,9 +168,10 @@ function BatchSettings({ ctx }: { ctx: Ctx }) {
               <p className="small">{!b ? 'Noch kein Durchgang eingetragen.' : b.empty ? 'Zurzeit Leerstand.' : `Aktuell: ${b.animals} Tiere, Tag ${b.dayInBatch + 1} von ${data.growth.duration_days}, ca. ${(weightFor(data.growth, b.dayInBatch, b.startWeight) ?? 0).toLocaleString('de-DE', { maximumFractionDigits: 1 })} kg${b.projected ? ' (fortgeschrieben)' : ''}.`}</p>
               <label>Einstalldatum<input type="date" value={f.date} onChange={(e) => setForm({ ...form, [st.id]: { ...f, date: e.target.value } })} /></label>
               <NumberField label="Tierzahl" unit="Tiere" value={f.count} onChange={(v) => setForm({ ...form, [st.id]: { ...f, count: v } })} />
-              <NumberField label="Einstallgewicht" unit="kg" value={f.weight} onChange={(v) => setForm({ ...form, [st.id]: { ...f, weight: v } })} />
+              <NumberField label="Gesamtgewicht der Lieferung" unit="kg" value={f.weight} onChange={(v) => setForm({ ...form, [st.id]: { ...f, weight: v } })} />
+              {f.weight && f.count ? <p className="hint">Ø {(f.weight / Math.round(f.count)).toLocaleString('de-DE', { maximumFractionDigits: 2 })} kg je Ferkel</p> : null}
               <button className="primary" disabled={!f.date || !f.count} onClick={async () => {
-                await api.addBatch({ stable: st.id, start_date: f.date, animal_count: Math.round(f.count!), start_weight_kg: f.weight, note: null }); reload()
+                await api.addBatch({ stable: st.id, start_date: f.date, animal_count: Math.round(f.count!), start_weight_kg: f.weight && f.count ? f.weight / Math.round(f.count) : null, note: null }); reload()
               }}>Einstallung eintragen</button>
               {list.length > 0 && (
                 <ul className="list small">
