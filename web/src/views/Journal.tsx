@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { Ctx } from '../App'
-import { COMPARTMENTS, JOURNAL_CATEGORIES, PENS, TENNE_PENS, STABLES, noteSpots, noteSpotsText, stableTitle, type JournalEntry, type NoteSpot, type Stable } from '../types'
+import { COMPARTMENTS, JOURNAL_CATEGORIES, NOTE_TEMPLATES, PENS, TENNE_PENS, STABLES, noteSpots, noteSpotsText, stableTitle, type JournalEntry, type NoteSpot, type Stable } from '../types'
 import { ConfirmButton, Empty, Sheet, fmtDate } from './ui'
 
 /** Bestandstagebuch: Notizen pro Stall, filterbar, neueste zuerst */
@@ -113,6 +113,20 @@ export function JournalForm({ ctx, stable: initial, spot, entry, onClose }: { ct
       <label>Datum<input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></label>
       <div className="quick">
         {JOURNAL_CATEGORIES.map((c) => <button key={c} className={'chip' + (category === c ? ' active' : '')} onClick={() => setCategory(category === c ? null : c)}>{c}</button>)}
+      </div>
+      <div className="form-row note-templates">
+        <span>Vorlagen</span>
+        <div className="quick">
+          {NOTE_TEMPLATES.map((t) => {
+            const on = text.split('\n').some((l) => l.trim() === t.text)
+            return <button key={t.text} className={'chip' + (on ? ' active' : '')} aria-pressed={on} onClick={() => {
+              const lines = text.split('\n').filter((l) => l.trim())
+              const next = on ? lines.filter((l) => l.trim() !== t.text) : [...lines, t.text]
+              setText(next.join('\n'))
+              if (!on && !category) setCategory(t.category)
+            }}>{t.text}</button>
+          })}
+        </div>
       </div>
       <label>Notiz<textarea rows={5} value={text} onChange={(e) => setText(e.target.value)} autoFocus /></label>
     </Sheet>

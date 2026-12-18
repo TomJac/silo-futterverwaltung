@@ -9,7 +9,7 @@ export function Sheet({ title, onClose, children, footer }: { title: string; onC
   return (
     <div className="sheet-backdrop" onClick={onClose}>
       <div className="sheet" role="dialog" aria-label={title} onClick={(e) => e.stopPropagation()}>
-        <header><button className="link" onClick={onClose}>Abbrechen</button><h2>{title}</h2><span /></header>
+        <header><button className="link" onClick={onClose}>Schließen</button><h2>{title}</h2><span /></header>
         <div className="sheet-body">{children}</div>
         {footer && <footer>{footer}</footer>}
       </div>

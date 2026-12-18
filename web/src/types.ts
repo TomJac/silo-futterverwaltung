@@ -182,6 +182,13 @@ export const COMPARTMENTS = 4
 export const PENS = 4
 /** Buchten in der Tenne */
 export const TENNE_PENS = 4
+/** Standard-Vorlagen für Notizen: Text und passende Kategorie */
+export const NOTE_TEMPLATES: { text: string; category: string }[] = [
+  { text: 'Stall gewaschen', category: 'Reinigung' },
+  { text: 'Stall desinfiziert', category: 'Reinigung' },
+  { text: 'Tröge gereinigt', category: 'Reinigung' },
+  { text: 'Heizung ein', category: 'Technik/Lüftung' },
+]
 export const JOURNAL_CATEGORIES = ['Beobachtung', 'Behandlung', 'Tierarzt', 'Futter/Wasser', 'Technik/Lüftung', 'Reinigung']
 
 /** Aufgabe auf der TODO-Liste */
