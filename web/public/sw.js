@@ -1,5 +1,5 @@
 // Service Worker: App-Shell offline verfügbar machen und Web-Push-Mitteilungen anzeigen.
-const CACHE = 'silo-v5'
+const CACHE = 'silo-v6'
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(['./', './index.html', './manifest.webmanifest', './icon.svg'])))

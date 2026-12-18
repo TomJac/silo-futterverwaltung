@@ -1,7 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" rx="96" fill="#2f5d3a"/>
-  <path d="M176 120h160v40H176z" fill="#e9dfc4"/>
-  <path d="M160 160h192v220l-64 52h-64l-64-52z" fill="#f4f2ec"/>
-  <path d="M160 290h192v90l-64 52h-64l-64-52z" fill="#d9a441"/>
-  <path d="M232 432h48v40h-48z" fill="#e9dfc4"/>
+  <rect width="512" height="512" rx="112" fill="#173f29"/>
+  <!-- Stallgiebel -->
+  <path d="M96 236 256 112l160 124" fill="none" stroke="#ffd21a" stroke-width="40" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- offenes Buch -->
+  <path d="M120 264c48-14 96-10 136 14v150c-40-24-88-28-136-14z" fill="#f4f2ec"/>
+  <path d="M392 264c-48-14-96-10-136 14v150c40-24 88-28 136-14z" fill="#e3dccb"/>
+  <path d="M152 306c30-6 58-2 82 10M152 346c30-6 58-2 82 10M278 316c24-12 52-16 82-10M278 356c24-12 52-16 82-10" stroke="#1f5f3a" stroke-width="12" stroke-linecap="round" fill="none"/>
 </svg>
