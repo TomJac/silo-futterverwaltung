@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import type { Ctx } from '../App'
 import type { BatchReport } from '../report'
-import { DEFAULT_COSTS, buyCalc, feedCost, sellCalc, type PigCalc } from '../prices'
+import { DEFAULT_COSTS, basisText, buyCalc, feedCost, sameNotationResult, sellCalc, type PigCalc } from '../prices'
 import { kgText } from '../domain'
 import { fmtDate } from './ui'
 import { InvoiceSheet } from './Invoice'
@@ -47,6 +47,7 @@ export function BatchPrices({ ctx, r }: { ctx: Ctx; r: BatchReport }) {
   const resNet = sellNet - buy.netTotal - feed.net - vetCost - otherCost
   const resGross = sellGross - buy.grossTotal - feed.gross - vetCost - otherCost
   const toggle = (k: string) => setOpen(open === k ? null : k)
+  const same = useMemo(() => sameNotationResult(r, data), [r, data])
   return (
     <div className="batch-prices">
       <h3>Preise und Ergebnis{r.running && <span className="badge plan">vorläufig</span>}</h3>
@@ -62,6 +63,23 @@ export function BatchPrices({ ctx, r }: { ctx: Ctx; r: BatchReport }) {
         </tbody>
       </table>
       {r.running && <p className="hint">Der Durchgang läuft noch: Verkauf und Futter zählen bis heute.</p>}
+
+      {sold > 0 && same.startBasis && (
+        <>
+          <h3>Bei gleicher Notierung wie zum Einkauf</h3>
+          <table className="calc overview">
+            <tbody>
+              <tr><td>VEZG 25 kg bei Einstallung<div className="muted small">{basisText(same.startBasis)}</div></td><td className="num">{eur(same.startBasis.price)}</td></tr>
+              {same.avgSalePrice != null && <tr><td>VEZG 25 kg beim Verkauf<div className="muted small">Mittel über {num(sold)} verkaufte Ferkel</div></td><td className="num">{eur(same.avgSalePrice)}</td></tr>}
+              <tr><td>Verkauf mit Notierung der Einstallung</td><td className="num">{eur(same.sellSame)}</td></tr>
+              <tr className="sum"><td>Ergebnis netto bei gleicher Notierung{same.perSold != null && <div className="muted small">{eur(same.perSold)} je verkauftem Ferkel</div>}</td><td className={`num ${same.net < 0 ? 'danger-text' : ''}`}>{eur(same.net)}</td></tr>
+              <tr><td>Tatsächliches Ergebnis netto</td><td className="num">{eur(same.actualNet)}</td></tr>
+              <tr className="total"><td>Markteffekt<div className="muted small">{same.market >= 0 ? 'gewonnen durch Preisänderung seit dem Einkauf' : 'verloren durch Preisänderung seit dem Einkauf'}</div></td><td className={`num ${same.market < 0 ? 'danger-text' : ''}`}>{same.market >= 0 ? '+' : '−'}{eur(Math.abs(same.market))}</td></tr>
+            </tbody>
+          </table>
+          <p className="hint">Gerechnet wird der Verkauf mit der VEZG-Notierung aus der Woche der Einstallung. Alle Zuschläge und Kosten bleiben gleich. So siehst du das Ergebnis ohne Marktbewegung.</p>
+        </>
+      )}
 
       <button className="calc-head" onClick={() => toggle('buy')} aria-expanded={open === 'buy'}>
         <span>Einkauf {fmtDate(r.batch.start_date)} · {num(buy.count)} Ferkel{buy.weightKg != null ? ` à ${num(buy.weightKg, 1)} kg · gesamt ${num(buy.weightKg * buy.count)} kg` : ''}</span><strong>{eur(buy.grossTotal)}</strong>

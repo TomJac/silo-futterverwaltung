@@ -70,3 +70,17 @@ describe('Rechnung Verkauf', () => {
     expect(inv.gross).toBe(599.2)
   })
 })
+
+import { sameNotationResult } from './prices'
+describe('Ergebnis bei gleicher Notierung', () => {
+  it('rechnet den Verkauf mit der Notierung der Einstallwoche', () => {
+    const batch = { id: 'b', stable: 'alt', start_date: '2026-12-08', animal_count: 10, start_weight_kg: 8, note: null } as never
+    const sales = [{ id: 's', event_date: '2026-12-16', count: 10, weight_kg: 250 }] as never
+    const d = { ...data, deliveries: [], mixes: [], silos: [] }
+    const x = sameNotationResult({ batch, sales, feed: { bookings: [] } }, d)
+    expect(x.startBasis?.price).toBe(30)
+    expect(x.avgSalePrice).toBe(31)
+    expect(x.sellActual - x.sellSame).toBe(10)
+    expect(x.market).toBe(10)
+  })
+})

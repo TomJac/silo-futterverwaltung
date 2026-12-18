@@ -96,9 +96,10 @@ export function buyCalc(batch: Pick<Batch, 'start_date' | 'animal_count' | 'star
 }
 
 /** Verkauf: VEZG 25 kg, Gewichtszuschlag gestaffelt, Qualitäts- und Tierwohlzuschlag, MwSt. */
-export function sellCalc(e: Pick<AnimalEvent, 'event_date' | 'count' | 'weight_kg'>, data: Pick<FarmData, 'pigPrices' | 'prices'>): PigCalc {
+/** priceDate: Notierung eines anderen Tages verwenden (z. B. der Einstallwoche) */
+export function sellCalc(e: Pick<AnimalEvent, 'event_date' | 'count' | 'weight_kg'>, data: Pick<FarmData, 'pigPrices' | 'prices'>, priceDate?: string): PigCalc {
   const s = data.prices.sell
-  const basis = priceAt(data.pigPrices, 'kg25', e.event_date)
+  const basis = priceAt(data.pigPrices, 'kg25', priceDate ?? e.event_date)
   const w = e.weight_kg && e.count ? e.weight_kg / e.count : null
   const lines: PriceLine[] = []
   lines.push({ label: `VEZG-Notierung ${kg(s.base_kg)}`, detail: basis ? basisText(basis) : 'kein Preis erfasst', eur: basis?.price ?? 0 })
@@ -213,4 +214,16 @@ export function batchResult(r: { batch: Batch; sales: AnimalEvent[]; feed: { boo
   const vet = r2(r.batch.animal_count * c.vet_per_pig), other = r2(r.batch.animal_count * c.other_per_pig)
   const net = r2(sell - buy.netTotal - feed.net - vet - other)
   return { sell: r2(sell), buy: buy.netTotal, feed: feed.net, vet, other, net, sold, perSold: sold ? net / sold : null }
+}
+
+/** Was hätte der Durchgang erzielt, wenn beim Verkauf dieselbe VEZG-Notierung gegolten hätte wie bei der Einstallung?
+ *  Zeigt das Ergebnis ohne Marktbewegung und den Markteffekt (tatsächlich − gleiche Notierung). */
+export function sameNotationResult(r: { batch: Batch; sales: AnimalEvent[]; feed: { bookings: { mix: Mix; at: number; kg: number }[] } }, data: Pick<FarmData, 'pigPrices' | 'prices' | 'deliveries' | 'mixes' | 'silos'>) {
+  const actual = batchResult(r, data)
+  const startBasis = priceAt(data.pigPrices, 'kg25', r.batch.start_date)
+  const sellSame = r2(r.sales.reduce((a, e) => a + sellCalc(e, data, r.batch.start_date).netTotal, 0))
+  const sold = actual.sold
+  const soldWeighted = sold ? r.sales.reduce((a, e) => a + (priceAt(data.pigPrices, 'kg25', e.event_date)?.price ?? 0) * e.count, 0) / sold : null
+  const net = r2(actual.net - actual.sell + sellSame)
+  return { startBasis, avgSalePrice: soldWeighted, sellActual: actual.sell, sellSame, net, actualNet: actual.net, market: r2(actual.net - net), perSold: sold ? net / sold : null }
 }
