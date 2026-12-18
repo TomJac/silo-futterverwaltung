@@ -1,10 +1,10 @@
 import { useState } from 'react'
 import type { Ctx } from '../App'
-import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { isoWeek, mondayOf } from '../vezg'
 import type { PigPrice, PigPriceKind } from '../types'
 import { buyBaseAt, kindOf } from '../prices'
-import { ConfirmButton, NumberField, Sheet, fmtDate } from './ui'
+import { Sheet, fmtDate, parseNum } from './ui'
 
 const eur = (n: number) => n.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const SOURCE = { vezg: 'automatisch von vezg.de', rvv: 'automatisch von rvv-verbund.de', hand: 'von Hand eingetragen', demo: 'Beispielwert' } as const
@@ -44,57 +44,82 @@ export function PigPriceCard({ ctx }: { ctx: Ctx }) {
 function PigPriceSheet({ ctx, onClose }: { ctx: Ctx; onClose: () => void }) {
   const { api, reload, data } = ctx
   const derived = data.prices.buy.source === 'derived'
-  const [kind, setKind] = useState<PigPriceKind>('kg25')
   const thisMon = mondayOf(today())
-  const [week, setWeek] = useState(thisMon)
-  // Auswahl: nächste Woche, diese Woche und die 12 Wochen davor
-  const weeks = Array.from({ length: 14 }, (_, i) => addDays(thisMon, 7 * (1 - i)))
-  const [price, setPrice] = useState<number | null>(null)
+  const [count, setCount] = useState(13)
+  // Zeilen: nächste Woche, diese Woche und die Wochen davor (neueste oben)
+  const weeks = Array.from({ length: count + 1 }, (_, i) => addDays(thisMon, 7 * (1 - i)))
+  const KINDS: PigPriceKind[] = ['kg25', 'kg8']
+  const find = (w: string, k: PigPriceKind) => (data.pigPrices ?? []).find((p) => p.week_from === w && kindOf(p) === k)
+  const [edit, setEdit] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
-  const list = (data.pigPrices ?? []).filter((p) => kindOf(p) === kind).sort((a, b) => b.week_from.localeCompare(a.week_from))
+  const key = (w: string, k: PigPriceKind) => `${w}|${k}`
+  const shown = (w: string, k: PigPriceKind) => edit[key(w, k)] ?? (find(w, k) ? String(find(w, k)!.price_eur).replace('.', ',') : '')
+  const changed = Object.entries(edit).filter(([kk, v]) => {
+    const [w, k] = kk.split('|') as [string, PigPriceKind]
+    const old = find(w, k)
+    const n = parseNum(v)
+    return old ? (v.trim() === '' || (n != null && n !== old.price_eur)) : n != null && n > 0
+  })
+  const bad = changed.some(([, v]) => v.trim() !== '' && !(parseNum(v)! > 0 && parseNum(v)! < 1000))
   const save = async () => {
     setBusy(true)
-    await api.savePigPrice({ week_from: mondayOf(week), price_eur: price!, kind, source: 'hand', created_by: api.userName })
-    await reload(); setPrice(null); setBusy(false)
+    for (const [kk, v] of changed) {
+      const [w, k] = kk.split('|') as [string, PigPriceKind]
+      const old = find(w, k)
+      if (v.trim() === '') { if (old) await api.deletePigPrice(old.id) }
+      else await api.savePigPrice({ week_from: w, price_eur: parseNum(v)!, kind: k, source: 'hand', created_by: api.userName })
+    }
+    await reload(); setEdit({}); setBusy(false)
   }
+  const auto = (p?: PigPrice) => <span className="muted small" title={p ? SOURCE[p.source] : undefined}>{p && p.source !== 'hand' ? (p.source === 'demo' ? 'Bsp.' : 'auto') : ''}</span>
+  const series = [...new Set((data.pigPrices ?? []).map((p) => p.week_from))].sort().slice(-26)
+    .map((w) => ({ label: `KW${isoWeek(w).week}`, '25 kg': find(w, 'kg25')?.price_eur ?? null, '8 kg': find(w, 'kg8')?.price_eur ?? null }))
   return (
-    <Sheet title="Ferkelpreise" onClose={onClose}>
-      <div className="segmented" role="tablist">
-        <button className={kind === 'kg25' ? 'active' : ''} onClick={() => setKind('kg25')}>VEZG 25 kg (Verkauf)</button>
-        <button className={kind === 'kg8' ? 'active' : ''} onClick={() => setKind('kg8')}>Basispreis 8 kg (Einkauf)</button>
-      </div>
-      {kind === 'kg25'
-        ? <p className="hint">{api.mode === 'local' ? 'Der Server im Betrieb liest den Preis alle 6 Stunden von vezg.de ab. ' : ''}Von Hand Eingetragenes hat Vorrang. Quelle: VEZG, Ferkel 25 kg / 200er Gruppe.</p>
-        : <p className="hint">Die VEZG veröffentlicht keinen 8-kg-Preis. {derived ? `Eingestellt: abgeleitet aus dem VEZG-25-kg-Preis minus ${eur(data.prices.buy.derived_diff)} €. Werte hier werden dann nicht genutzt.` : `${api.mode === 'local' ? 'Der Server liest den VEZG-Babyferkelpreis (8 kg) alle 6 Stunden aus der RVV-Preistabelle. ' : ''}Von Hand Eingetragenes hat Vorrang. Ohne Eintrag gilt der letzte bekannte Preis.`}</p>}
-      <h3>Preis eintragen</h3>
-      <label>Kalenderwoche
-        <select value={week} onChange={(e) => setWeek(e.target.value)}>
-          {weeks.map((w) => <option key={w} value={w}>{kw(w)}/{isoWeek(w).year} · {fmtDate(w).slice(0, 6)}–{fmtDate(sunday(w)).slice(0, 6)}{w === thisMon ? ' (diese Woche)' : ''}</option>)}
-        </select>
-      </label>
-      <NumberField label="Preis" unit="€/Stück" value={price} onChange={setPrice} />
-      <button className="primary wide" disabled={!price || price <= 0 || busy} onClick={save}>Speichern</button>
-      <h3>Verlauf</h3>
-      {list.length > 1 && <PriceChart list={[...list].reverse().slice(-52)} height={200} />}
-      {list.length === 0 ? <p className="muted">Noch keine Preise.</p> : (
-        <ul className="list">
-          {list.map((p, i) => {
-            const before = list[i + 1]
-            const d = before ? p.price_eur - before.price_eur : null
-            return (
-              <li key={p.id} className="row">
-                <div><div className="row-title">{kw(p.week_from)}/{isoWeek(p.week_from).year} <span className="muted small">ab {fmtDate(p.week_from)}</span></div><div className="muted small">{SOURCE[p.source]}{p.created_by ? ` · ${p.created_by}` : ''}</div></div>
-                <div className="row-end">
-                  <strong>{eur(p.price_eur)} €</strong>
-                  {d != null && <span className="muted small">{d > 0 ? '+' : d < 0 ? '−' : '±'}{eur(Math.abs(d))}</span>}
-                  <ConfirmButton className="link danger-text small" label="Löschen" onConfirm={async () => { await api.deletePigPrice(p.id); reload() }} />
-                </div>
-              </li>
-            )
-          })}
-        </ul>
-      )}
-      <p className="muted small">Quelle: <a href="https://www.vezg.de/preisinfo-ferkel.html" target="_blank" rel="noreferrer">vezg.de Preisinfo Ferkel</a> · <a href="https://www.rvv-verbund.de/preisnotierungen/preistabelle-ferkel.html" target="_blank" rel="noreferrer">RVV Preistabelle Ferkel</a></p>
+    <Sheet title="Ferkelpreise" onClose={onClose} footer={
+      <div className="actions" style={{ width: '100%' }}>
+        <span className="muted small">{changed.length ? `${changed.length} ${changed.length === 1 ? 'Änderung' : 'Änderungen'}` : ''}</span>
+        <button className="primary" disabled={!changed.length || bad || busy} onClick={save}>Speichern</button>
+      </div>}>
+      <p className="hint">{api.mode === 'local' ? 'Der Server liest beide Preise alle 6 Stunden ab (vezg.de und RVV-Preistabelle). ' : ''}Von Hand Eingetragenes hat Vorrang. Feld leeren löscht den Wert.{derived ? ` Der 8-kg-Preis wird zurzeit aus dem 25-kg-Preis abgeleitet (minus ${eur(data.prices.buy.derived_diff)} €), Werte in der Spalte 8 kg werden dann nicht genutzt.` : ''}</p>
+      <table className="price-grid">
+        <thead><tr><th>Woche</th><th className="num">VEZG 25 kg<div className="muted small">Verkauf</div></th><th className="num">Babyferkel 8 kg<div className="muted small">Einkauf</div></th></tr></thead>
+        <tbody>
+          {weeks.map((w) => (
+            <tr key={w} className={w === thisMon ? 'current' : ''}>
+              <td><strong>{kw(w)}</strong><div className="muted small">{fmtDate(w).slice(0, 6)}–{fmtDate(sunday(w)).slice(0, 6)}{w === thisMon ? ' · jetzt' : ''}</div></td>
+              {KINDS.map((k) => {
+                const v = shown(w, k), n = parseNum(v)
+                const wrong = v.trim() !== '' && !(n != null && n > 0 && n < 1000)
+                return (
+                  <td key={k} className="num">
+                    <input inputMode="decimal" aria-label={`${kw(w)} ${k === 'kg25' ? '25 kg' : '8 kg'}`} className={`${edit[key(w, k)] != null ? 'dirty' : ''} ${wrong ? 'invalid' : ''}`}
+                      value={v} placeholder="–" onChange={(e) => setEdit({ ...edit, [key(w, k)]: e.target.value })} />
+                    {auto(edit[key(w, k)] == null ? find(w, k) : undefined)}
+                  </td>
+                )
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <button className="link small" onClick={() => setCount(count + 13)}>Weitere Wochen zeigen</button>
+      {series.length > 1 && <>
+        <h3>Verlauf</h3>
+        <div className="pig-chart" style={{ height: 220 }}>
+          <ResponsiveContainer width="100%" height="100%">
+            <LineChart data={series} margin={{ top: 6, right: 8, left: 0, bottom: 0 }}>
+              <CartesianGrid strokeDasharray="3 3" vertical={false} />
+              <XAxis dataKey="label" fontSize={11} interval="preserveStartEnd" tickLine={false} />
+              <YAxis fontSize={11} width={36} allowDecimals={false} tickLine={false} domain={['dataMin - 2', 'dataMax + 2']} />
+              <Tooltip formatter={(v) => `${eur(Number(v))} €/Stück`} />
+              <Legend />
+              <Line type="stepAfter" dataKey="25 kg" stroke="var(--green)" strokeWidth={2} dot={{ r: 2 }} connectNulls isAnimationActive={false} />
+              <Line type="stepAfter" dataKey="8 kg" stroke="#c07a1f" strokeWidth={2} dot={{ r: 2 }} connectNulls isAnimationActive={false} />
+            </LineChart>
+          </ResponsiveContainer>
+        </div>
+      </>}
+      <p className="muted small">Quellen: <a href="https://www.vezg.de/preisinfo-ferkel.html" target="_blank" rel="noreferrer">vezg.de Preisinfo Ferkel</a> · <a href="https://www.rvv-verbund.de/preisnotierungen/preistabelle-ferkel.html" target="_blank" rel="noreferrer">RVV Preistabelle Ferkel</a></p>
     </Sheet>
   )
 }

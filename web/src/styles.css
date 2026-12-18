@@ -412,3 +412,14 @@ table.calc tr.total td { font-weight: 700; border-top: 2px solid currentColor; b
   body.print-invoice .invoice-doc { position: absolute; left: 0; top: 0; width: 100%; border: none; margin: 0; padding: 0; font-size: 11pt; }
   body.print-invoice .inv-table th:nth-child(4), body.print-invoice .inv-table td:nth-child(4) { display: table-cell; }
 }
+
+/* Ferkelpreise als Tabelle */
+table.price-grid { width: 100%; border-collapse: collapse; margin: .4rem 0; font-variant-numeric: tabular-nums; }
+table.price-grid th, table.price-grid td { padding: .3rem .25rem; border-bottom: 1px solid var(--line, #e4e0d6); text-align: left; vertical-align: middle; }
+table.price-grid .num { display: table-cell; text-align: right; white-space: nowrap; }
+table.price-grid th .small { display: block; font-weight: 400; }
+table.price-grid td.num .small { display: inline-block; width: 2.2rem; text-align: left; }
+table.price-grid input { width: 5.5rem; text-align: right; padding: .35rem .4rem; font: inherit; }
+table.price-grid input.dirty { border-color: var(--green); background: color-mix(in srgb, var(--green) 8%, transparent); }
+table.price-grid input.invalid { border-color: #d4552b; }
+table.price-grid tr.current td { background: color-mix(in srgb, var(--green) 6%, transparent); }
