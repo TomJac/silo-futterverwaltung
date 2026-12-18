@@ -53,15 +53,14 @@ export function BatchPrices({ ctx, r }: { ctx: Ctx; r: BatchReport }) {
     <div className="batch-prices">
       <h3>Preise und Ergebnis{r.running && <span className="badge plan">vorläufig</span>}</h3>
       <table className="calc overview">
-        <thead><tr><th></th><th className="num">netto</th><th className="num">brutto</th></tr></thead>
         <tbody>
-          <tr><td>Verkauf ({num(sold)} Ferkel)</td><td className="num">{eur(sellNet)}</td><td className="num">{eur(sellGross)}</td></tr>
-          <tr><td>− Einkauf ({num(buy.count)} Ferkel)</td><td className="num">{eur(buy.netTotal)}</td><td className="num">{eur(buy.grossTotal)}</td></tr>
-          <tr><td>− Futter ({kgText(r.feed.kg)})</td><td className="num">{eur(feed.net)}</td><td className="num">{eur(feed.gross)}</td></tr>
-          {vetCost > 0 && <tr><td>− Tierarzt pauschal<div className="muted small">{num(pigs)} Ferkel × {eur(costs.vet_per_pig)}</div></td><td className="num">{eur(vetCost)}</td><td className="num">{eur(vetCost)}</td></tr>}
-          {otherCost > 0 && <tr><td>− Sonstige Kosten pauschal<div className="muted small">{num(pigs)} Ferkel × {eur(costs.other_per_pig)}</div></td><td className="num">{eur(otherCost)}</td><td className="num">{eur(otherCost)}</td></tr>}
-          <tr className="total"><td>Ergebnis</td><td className={`num ${resNet < 0 ? 'danger-text' : ''}`}>{eur(resNet)}</td><td className={`num ${resGross < 0 ? 'danger-text' : ''}`}>{eur(resGross)}</td></tr>
-          {sold > 0 && <tr><td className="muted small">je verkauftem Ferkel</td><td className="num muted small">{eur(resNet / sold)}</td><td className="num muted small">{eur(resGross / sold)}</td></tr>}
+          <tr><td>Verkauf ({num(sold)} Ferkel)</td><td className="num">{eur(sellNet)}</td></tr>
+          <tr><td>− Einkauf ({num(buy.count)} Ferkel)</td><td className="num">{eur(buy.netTotal)}</td></tr>
+          <tr><td>− Futter ({kgText(r.feed.kg)})</td><td className="num">{eur(feed.net)}</td></tr>
+          {vetCost > 0 && <tr><td>− Tierarzt pauschal<div className="muted small">{num(pigs)} Ferkel × {eur(costs.vet_per_pig)}</div></td><td className="num">{eur(vetCost)}</td></tr>}
+          {otherCost > 0 && <tr><td>− Sonstige Kosten pauschal<div className="muted small">{num(pigs)} Ferkel × {eur(costs.other_per_pig)}</div></td><td className="num">{eur(otherCost)}</td></tr>}
+          <tr className="sum"><td>Ergebnis netto{sold > 0 && <div className="muted small">{eur(resNet / sold)} je verkauftem Ferkel</div>}</td><td className={`num ${resNet < 0 ? 'danger-text' : ''}`}>{eur(resNet)}</td></tr>
+          <tr className="total"><td>Ergebnis brutto<div className="muted small">inkl. {num(vat, 1)} % MwSt. auf Verkauf, Einkauf und Futter{sold > 0 ? ` · ${eur(resGross / sold)} je verkauftem Ferkel` : ''}</div></td><td className={`num ${resGross < 0 ? 'danger-text' : ''}`}>{eur(resGross)}</td></tr>
         </tbody>
       </table>
       {r.running && <p className="hint">Der Durchgang läuft noch: Verkauf und Futter zählen bis heute.</p>}
