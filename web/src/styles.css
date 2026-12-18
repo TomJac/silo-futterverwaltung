@@ -388,3 +388,27 @@ table.calc tr.total td { font-weight: 700; border-top: 2px solid currentColor; b
 .calc-head span::before { content: '▸ '; color: var(--muted); }
 .calc-head[aria-expanded="true"] span::before { content: '▾ '; }
 .en-mini { cursor: pointer; }
+
+/* Rechnung */
+.invoice-form textarea { width: 100%; font: inherit; }
+.invoice-doc { background: #fff; color: #111; border: 1px solid var(--line, #ddd); border-radius: 8px; padding: 1.2rem; margin-top: 1rem; font-size: .92rem; font-variant-numeric: tabular-nums; }
+.invoice-doc .muted { color: #888; }
+.invoice-doc h2 { margin: 1.2rem 0 .4rem; font-size: 1.3rem; }
+.inv-top { display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+.inv-meta div { display: flex; gap: .6rem; justify-content: space-between; min-width: 13rem; }
+.inv-meta span { color: #666; }
+.inv-buyer { margin-top: 1.4rem; min-height: 4.5rem; }
+.inv-table { width: 100%; border-collapse: collapse; margin: .6rem 0; }
+.inv-table th, .inv-table td { padding: .3rem .25rem; border-bottom: 1px solid #ddd; text-align: left; vertical-align: top; }
+.inv-table .num { text-align: right; white-space: nowrap; }
+.inv-table tfoot td { border-bottom: none; }
+.inv-table tfoot tr:first-child td { border-top: 1px solid #999; }
+.inv-table tr.total td { font-weight: 700; border-top: 2px solid #111; }
+.inv-foot { margin-top: 1.2rem; color: #444; }
+@media (max-width: 560px) { .invoice-doc { padding: .7rem; font-size: .8rem; } .inv-table th:nth-child(4), .inv-table td:nth-child(4) { display: none; } }
+@media print {
+  body.print-invoice .sheet, body.print-invoice .sheet * { visibility: hidden; }
+  body.print-invoice .invoice-doc, body.print-invoice .invoice-doc * { visibility: visible; }
+  body.print-invoice .invoice-doc { position: absolute; left: 0; top: 0; width: 100%; border: none; margin: 0; padding: 0; font-size: 11pt; }
+  body.print-invoice .inv-table th:nth-child(4), body.print-invoice .inv-table td:nth-child(4) { display: table-cell; }
+}

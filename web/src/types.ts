@@ -127,6 +127,10 @@ export interface AnimalEvent extends Edited {
   /** Betroffener Durchgang, wenn im Stall mehrere Gruppen stehen (sonst automatisch: Restferkel zuerst) */
   batch_id?: string | null
   partner: string | null   // Abnehmer
+  /** Rechnung zum Verkauf: Nummer, Datum und Anschrift des Käufers */
+  invoice_no?: string | null
+  invoice_date?: string | null
+  invoice_address?: string | null
   note: string | null      // z. B. Verlustursache
   created_by: string
 }
@@ -214,6 +218,20 @@ export interface PriceSettings {
     quality: number
     welfare: number
   }
+  /** Angaben für Rechnungen (Verkauf) */
+  invoice?: InvoiceSettings
+  /** Pauschale Kosten je eingestalltem Ferkel (Ergebnis je Durchgang) */
+  costs?: { vet_per_pig: number; other_per_pig: number }
+}
+
+export interface InvoiceSettings {
+  /** Absender: Name und Anschrift, mehrzeilig */
+  seller: string
+  tax_no: string
+  iban: string
+  bank: string
+  prefix: string
+  next_no: number
 }
 
 /** Energie: Flüssiggas-Lieferung, Gas-Füllstand (%) oder Stromzählerstand */

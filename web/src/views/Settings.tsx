@@ -1,3 +1,4 @@
+import { DEFAULT_COSTS, DEFAULT_INVOICE } from '../prices'
 import { Fold } from './ui'
 import { useEffect, useState } from 'react'
 import type { Ctx } from '../App'
@@ -360,6 +361,8 @@ function PriceSettingsFold({ ctx }: { ctx: Ctx }) {
   const sell = (k: keyof PriceSettings['sell'], v: unknown) => setP({ ...p, sell: { ...p.sell, [k]: v } })
   const toggle = (name: string) => setP({ ...p, viewers: p.viewers.includes(name) ? p.viewers.filter((x) => x !== name) : [...p.viewers, name] })
   const lockout = p.viewers.length > 0 && !p.viewers.includes(ctx.user)
+  const inv = p.invoice ?? DEFAULT_INVOICE
+  const setInv = (x: Partial<typeof inv>) => setP({ ...p, invoice: { ...inv, ...x } })
   return (
     <Fold title={<>Preise</>}>
       <h3>Wer sieht Preise?</h3>
@@ -393,7 +396,18 @@ function PriceSettingsFold({ ctx }: { ctx: Ctx }) {
       <NumberField label="Abzug je kg unter Basis" unit="€" value={p.sell.below_per_kg} onChange={(v) => sell('below_per_kg', n(v))} />
       <NumberField label="Qualitätszuschlag" unit="€/Ferkel" value={p.sell.quality} onChange={(v) => sell('quality', n(v))} />
       <NumberField label="Tierwohlzuschlag" unit="€/Ferkel" value={p.sell.welfare} onChange={(v) => sell('welfare', n(v))} />
+      <h3>Pauschale Kosten je Durchgang</h3>
+      <NumberField label="Tierarzt je eingestalltem Ferkel" unit="€" value={(p.costs ?? DEFAULT_COSTS).vet_per_pig} onChange={(v) => setP({ ...p, costs: { ...(p.costs ?? DEFAULT_COSTS), vet_per_pig: Math.max(0, v ?? 0) } })} />
+      <NumberField label="Sonstiges je eingestalltem Ferkel" unit="€" value={(p.costs ?? DEFAULT_COSTS).other_per_pig} onChange={(v) => setP({ ...p, costs: { ...(p.costs ?? DEFAULT_COSTS), other_per_pig: Math.max(0, v ?? 0) } })} />
       <p className="hint">Futterpreise trägst du bei jeder Lieferung ein (€ je dt netto).</p>
+
+      <h3>Rechnung (Verkauf)</h3>
+      <label>Absender (Name und Anschrift)<textarea rows={4} value={inv.seller} onChange={(e) => setInv({ seller: e.target.value })} /></label>
+      <label>Steuernummer<input value={inv.tax_no} onChange={(e) => setInv({ tax_no: e.target.value })} /></label>
+      <label>Bank<input value={inv.bank} onChange={(e) => setInv({ bank: e.target.value })} /></label>
+      <label>IBAN<input value={inv.iban} onChange={(e) => setInv({ iban: e.target.value })} /></label>
+      <label>Rechnungsnummer: Vorsatz<input value={inv.prefix} onChange={(e) => setInv({ prefix: e.target.value })} /></label>
+      <NumberField label="Nächste laufende Nummer" unit="" value={inv.next_no} onChange={(v) => setInv({ next_no: Math.max(1, Math.round(v ?? 1)) })} />
       <button className="primary" disabled={!dirty} onClick={async () => { await api.updatePrices(p); await reload() }}>Speichern</button>
     </Fold>
   )

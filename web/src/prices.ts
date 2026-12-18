@@ -1,12 +1,15 @@
 // Ferkelpreise (Einkauf 8 kg, Verkauf 25 kg) und Futterkosten, mit allen Zu- und Abschlägen und MwSt.
 import type { AnimalEvent, Batch, FarmData, Mix, PigPrice, PigPriceKind, PriceSettings } from './types'
 
+export const DEFAULT_COSTS = { vet_per_pig: 0.3, other_per_pig: 1 }
+
 export function defaultPrices(viewer?: string): PriceSettings {
   return {
     viewers: viewer ? [viewer] : [],
     vat_pct: 7,
     buy: { base_kg: 8, below_per_kg: 1, above_per_kg: 0, quality: 17.25, source: 'hand', derived_diff: 0 },
     sell: { base_kg: 25, band_per_kg: 1.2, band_to_kg: 30, above_per_kg: 0.75, below_per_kg: 0, quality: 17.5, welfare: 4.5 },
+    costs: { ...DEFAULT_COSTS },
   }
 }
 
@@ -59,14 +62,17 @@ export interface PigCalc {
 }
 
 const r2 = (n: number) => Math.round(n * 100) / 100
+const r4 = (n: number) => Math.round(n * 10000) / 10000
 const eur = (n: number) => n.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €'
 const kg = (n: number) => n.toLocaleString('de-DE', { maximumFractionDigits: 2 }) + ' kg'
 
 function finish(basis: PriceBasis | null, count: number, weightKg: number | null, lines: PriceLine[], vatPct: number): PigCalc {
-  const netPerPig = r2(lines.reduce((a, l) => a + l.eur, 0))
+  // Summe ungerundet je Tier × Anzahl: gleich wie auf der Rechnung (dort je kg gerechnet)
+  const exact = lines.reduce((a, l) => a + l.eur, 0)
+  const netPerPig = r2(exact)
   const vatPerPig = r2(netPerPig * vatPct / 100)
   const grossPerPig = r2(netPerPig + vatPerPig)
-  const netTotal = r2(netPerPig * count)
+  const netTotal = r2(exact * count)
   const vatTotal = r2(netTotal * vatPct / 100)
   return { basis, count, weightKg, lines, netPerPig, vatPerPig, grossPerPig, netTotal, vatTotal, grossTotal: r2(netTotal + vatTotal) }
 }
@@ -98,9 +104,9 @@ export function sellCalc(e: Pick<AnimalEvent, 'event_date' | 'count' | 'weight_k
   lines.push({ label: `VEZG-Notierung ${kg(s.base_kg)}`, detail: basis ? basisText(basis) : 'kein Preis erfasst', eur: basis?.price ?? 0 })
   if (w != null && w > s.base_kg) {
     const band = Math.min(w, s.band_to_kg) - s.base_kg
-    if (band > 0 && s.band_per_kg) lines.push({ label: `Gewichtszuschlag ${num0(s.base_kg)}–${num0(s.band_to_kg)} kg`, detail: `${kg(r2(band))} × ${eur(s.band_per_kg)}`, eur: r2(band * s.band_per_kg) })
+    if (band > 0 && s.band_per_kg) lines.push({ label: `Gewichtszuschlag ${num0(s.base_kg)}–${num0(s.band_to_kg)} kg`, detail: `${kg(r2(band))} × ${eur(s.band_per_kg)}`, eur: r4(band * s.band_per_kg) })
     const over = w - s.band_to_kg
-    if (over > 0 && s.above_per_kg) lines.push({ label: `Gewichtszuschlag über ${num0(s.band_to_kg)} kg`, detail: `${kg(r2(over))} × ${eur(s.above_per_kg)}`, eur: r2(over * s.above_per_kg) })
+    if (over > 0 && s.above_per_kg) lines.push({ label: `Gewichtszuschlag über ${num0(s.band_to_kg)} kg`, detail: `${kg(r2(over))} × ${eur(s.above_per_kg)}`, eur: r4(over * s.above_per_kg) })
   } else if (w != null && w < s.base_kg && s.below_per_kg) {
     const d = s.base_kg - w
     lines.push({ label: 'Gewichtsabzug', detail: `${kg(r2(d))} unter ${kg(s.base_kg)} × ${eur(s.below_per_kg)}`, eur: -r2(d * s.below_per_kg) })
@@ -164,4 +170,35 @@ export function feedCost(bookings: { mix: Mix; at: number; kg: number }[], data:
   const allKg = [...by.values()].reduce((a, v) => a + v.kg, 0)
   const vat = r2(net * data.prices.vat_pct / 100)
   return { net, vat, gross: r2(net + vat), avgEurDt: pricedKg > 0 ? r2(net / pricedKg * 100) : null, bySilo, missingKg: allKg - pricedKg }
+}
+
+// ───────────────────────── Rechnung (Verkauf) ─────────────────────────
+
+export const DEFAULT_INVOICE = { seller: '', tax_no: '', iban: '', bank: '', prefix: `RE-${new Date().getFullYear()}-`, next_no: 1 }
+
+export interface InvoiceLine { pos: number; text: string; qty: number; unit: string; price: number; amount: number }
+export interface Invoice { lines: InvoiceLine[]; net: number; vatPct: number; vat: number; gross: number; basis: PriceBasis | null; avgKg: number | null }
+
+/** Rechnungspositionen eines Verkaufs: Basispreis, QS-Zuschlag, (Tierwohl), Gewichtszuschläge 25–30 kg und über 30 kg */
+export function invoiceFor(e: Pick<AnimalEvent, 'event_date' | 'count' | 'weight_kg'>, data: Pick<FarmData, 'pigPrices' | 'prices'>): Invoice {
+  const s = data.prices.sell
+  const basis = priceAt(data.pigPrices, 'kg25', e.event_date)
+  const n = e.count
+  const w = e.weight_kg && n ? e.weight_kg / n : null
+  const raw: Omit<InvoiceLine, 'pos' | 'amount'>[] = []
+  raw.push({ text: `Ferkel, Basispreis VEZG ${num0(s.base_kg)} kg${basis ? ` (Woche ab ${fmtD(basis.week_from)})` : ''}`, qty: n, unit: 'Stück', price: basis?.price ?? 0 })
+  if (s.quality) raw.push({ text: 'QS-Zuschlag', qty: n, unit: 'Stück', price: s.quality })
+  if (s.welfare) raw.push({ text: 'Tierwohlzuschlag', qty: n, unit: 'Stück', price: s.welfare })
+  if (w != null && w > s.base_kg) {
+    const band = Math.min(w, s.band_to_kg) - s.base_kg
+    if (band > 0 && s.band_per_kg) raw.push({ text: `Gewichtszuschlag ${num0(s.base_kg)}–${num0(s.band_to_kg)} kg`, qty: r2(band * n), unit: 'kg', price: s.band_per_kg })
+    const over = w - s.band_to_kg
+    if (over > 0 && s.above_per_kg) raw.push({ text: `Gewichtszuschlag > ${num0(s.band_to_kg)} kg`, qty: r2(over * n), unit: 'kg', price: s.above_per_kg })
+  } else if (w != null && w < s.base_kg && s.below_per_kg) {
+    raw.push({ text: `Gewichtsabzug < ${num0(s.base_kg)} kg`, qty: r2((s.base_kg - w) * n), unit: 'kg', price: -s.below_per_kg })
+  }
+  const lines = raw.map((l, i) => ({ ...l, pos: i + 1, amount: r2(l.qty * l.price) }))
+  const net = r2(lines.reduce((a, l) => a + l.amount, 0))
+  const vat = r2(net * data.prices.vat_pct / 100)
+  return { lines, net, vatPct: data.prices.vat_pct, vat, gross: r2(net + vat), basis, avgKg: w }
 }

@@ -1,9 +1,11 @@
 import { useMemo, useState } from 'react'
 import type { Ctx } from '../App'
 import type { BatchReport } from '../report'
-import { buyCalc, feedCost, sellCalc, type PigCalc } from '../prices'
+import { DEFAULT_COSTS, buyCalc, feedCost, sellCalc, type PigCalc } from '../prices'
 import { kgText } from '../domain'
 import { fmtDate } from './ui'
+import { InvoiceSheet } from './Invoice'
+import type { AnimalEvent } from '../types'
 
 const eur = (n: number) => n.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €'
 const num = (n: number, d = 0) => n.toLocaleString('de-DE', { maximumFractionDigits: d, minimumFractionDigits: d })
@@ -33,14 +35,19 @@ export function BatchPrices({ ctx, r }: { ctx: Ctx; r: BatchReport }) {
   const { data } = ctx
   const vat = data.prices.vat_pct
   const [open, setOpen] = useState<string | null>(null)
+  const [invoice, setInvoice] = useState<AnimalEvent | null>(null)
   const buy = useMemo(() => buyCalc(r.batch, data), [r.batch, data])
   const sales = useMemo(() => r.sales.map((e) => ({ e, c: sellCalc(e, data) })), [r.sales, data])
   const feed = useMemo(() => feedCost(r.feed.bookings, data), [r.feed.bookings, data])
   const sellNet = sales.reduce((a, x) => a + x.c.netTotal, 0)
   const sellGross = sales.reduce((a, x) => a + x.c.grossTotal, 0)
   const sold = sales.reduce((a, x) => a + x.e.count, 0)
-  const resNet = sellNet - buy.netTotal - feed.net
-  const resGross = sellGross - buy.grossTotal - feed.gross
+  const costs = data.prices.costs ?? DEFAULT_COSTS
+  const pigs = r.batch.animal_count
+  const vetCost = Math.round(pigs * costs.vet_per_pig * 100) / 100
+  const otherCost = Math.round(pigs * costs.other_per_pig * 100) / 100
+  const resNet = sellNet - buy.netTotal - feed.net - vetCost - otherCost
+  const resGross = sellGross - buy.grossTotal - feed.gross - vetCost - otherCost
   const toggle = (k: string) => setOpen(open === k ? null : k)
   return (
     <div className="batch-prices">
@@ -51,6 +58,8 @@ export function BatchPrices({ ctx, r }: { ctx: Ctx; r: BatchReport }) {
           <tr><td>Verkauf ({num(sold)} Ferkel)</td><td className="num">{eur(sellNet)}</td><td className="num">{eur(sellGross)}</td></tr>
           <tr><td>− Einkauf ({num(buy.count)} Ferkel)</td><td className="num">{eur(buy.netTotal)}</td><td className="num">{eur(buy.grossTotal)}</td></tr>
           <tr><td>− Futter ({kgText(r.feed.kg)})</td><td className="num">{eur(feed.net)}</td><td className="num">{eur(feed.gross)}</td></tr>
+          {vetCost > 0 && <tr><td>− Tierarzt pauschal<div className="muted small">{num(pigs)} Ferkel × {eur(costs.vet_per_pig)}</div></td><td className="num">{eur(vetCost)}</td><td className="num">{eur(vetCost)}</td></tr>}
+          {otherCost > 0 && <tr><td>− Sonstige Kosten pauschal<div className="muted small">{num(pigs)} Ferkel × {eur(costs.other_per_pig)}</div></td><td className="num">{eur(otherCost)}</td><td className="num">{eur(otherCost)}</td></tr>}
           <tr className="total"><td>Ergebnis</td><td className={`num ${resNet < 0 ? 'danger-text' : ''}`}>{eur(resNet)}</td><td className={`num ${resGross < 0 ? 'danger-text' : ''}`}>{eur(resGross)}</td></tr>
           {sold > 0 && <tr><td className="muted small">je verkauftem Ferkel</td><td className="num muted small">{eur(resNet / sold)}</td><td className="num muted small">{eur(resGross / sold)}</td></tr>}
         </tbody>
@@ -69,12 +78,13 @@ export function BatchPrices({ ctx, r }: { ctx: Ctx; r: BatchReport }) {
       {sales.map(({ e, c }) => (
         <div key={e.id}>
           <button className="calc-head" onClick={() => toggle(e.id)} aria-expanded={open === e.id}>
-            <span>Verkauf {fmtDate(e.event_date)} · {num(e.count)} Ferkel{c.weightKg != null ? ` à ${num(c.weightKg, 1)} kg` : ''}</span><strong>{eur(c.grossTotal)}</strong>
+            <span>Verkauf {fmtDate(e.event_date)} · {num(e.count)} Ferkel{c.weightKg != null ? ` à ${num(c.weightKg, 1)} kg` : ''}{e.invoice_no ? ` · Rechnung ${e.invoice_no}` : ''}</span><strong>{eur(c.grossTotal)}</strong>
           </button>
           {open === e.id && <>
             {!c.basis && <p className="warn-text small">Kein VEZG-Preis erfasst.</p>}
             {c.weightKg == null && <p className="warn-text small">Ohne Verkaufsgewicht: kein Gewichtszuschlag gerechnet.</p>}
             <CalcTable c={c} vat={vat} what="Erlös" />
+            <button className="primary" onClick={() => setInvoice(e)}>{e.invoice_no ? `Rechnung ${e.invoice_no} öffnen` : 'Rechnung erstellen'}</button>
           </>}
         </div>
       ))}
@@ -96,6 +106,7 @@ export function BatchPrices({ ctx, r }: { ctx: Ctx; r: BatchReport }) {
         </table>
       )}
       {feed.missingKg > 1 && <p className="warn-text small">Für {kgText(feed.missingKg)} Futter ist kein Lieferpreis erfasst. Trage den Preis bei den Lieferungen ein.</p>}
+      {invoice && <InvoiceSheet ctx={ctx} event={invoice} onClose={() => setInvoice(null)} />}
       <p className="hint">Futterpreis aus der jeweils letzten Lieferung ins Silo, anteilig nach der Mischung. Zusatzstoffe sind nicht enthalten.</p>
     </div>
   )
