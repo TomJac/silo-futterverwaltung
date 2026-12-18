@@ -30,6 +30,7 @@ export function normalize(data: FarmData, uid: () => string): FarmData {
   data.prices ??= defaultPrices(data.people[0])
   data.prices.viewers ??= []
   data.energy ??= []
+  data.manure ??= []
   if (!data.silos.length) {
     data.silos = [
       { id: uid(), name: 'Außensilo', sort_index: 1, capacity_kg: 30000, reorder_threshold_kg: 7500, lead_time_days: 2, feed_type: null, note_silo_no: 3 },
@@ -91,6 +92,12 @@ export const OPS = {
     d.energy = [...d.energy.filter((i) => i.id !== x.id), { ...x, id: old?.id ?? x.id ?? uid(), created_at: old?.created_at ?? x.created_at ?? nowIso() }]
   },
   deleteEnergy(d: FarmData, [id]: Args) { d.energy = (d.energy ?? []).filter((i) => i.id !== id) },
+  saveManure(d: FarmData, [x]: Args, uid: () => string) {
+    d.manure ??= []
+    const old = d.manure.find((i) => i.id === x.id)
+    d.manure = [...d.manure.filter((i) => i.id !== x.id), { ...x, id: old?.id ?? x.id ?? uid(), created_at: old?.created_at ?? x.created_at ?? nowIso() }]
+  },
+  deleteManure(d: FarmData, [id]: Args) { d.manure = (d.manure ?? []).filter((i) => i.id !== id) },
   updateMixPlan(d: FarmData, [p]: Args) { d.mixPlan = p },
 } satisfies Record<string, (d: FarmData, a: Args, uid: () => string) => void>
 

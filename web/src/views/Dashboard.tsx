@@ -1,5 +1,6 @@
 import { NoteLog } from './StableMap'
 import { EnergyMini } from './Energy'
+import { ManureMini } from './Manure'
 import { PigPriceCard } from './PigPrice'
 import { useState } from 'react'
 import { RoundCard, RoundSheet, type RoundKind } from './Round'
@@ -27,6 +28,7 @@ export default function Dashboard({ ctx }: { ctx: Ctx }) {
       {round && <RoundSheet ctx={ctx} kind={round} onClose={() => setRound(null)} />}
       <Plant ctx={ctx} compact />
       <EnergyMini ctx={ctx} />
+      <ManureMini ctx={ctx} />
       {data.batches.length > 0 && (
         <div className="grid">
           {BATCH_STABLES.map((st) => {

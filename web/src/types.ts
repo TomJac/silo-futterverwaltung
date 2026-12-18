@@ -283,7 +283,27 @@ export interface EnergyEntry extends Edited {
   created_at?: string
 }
 
+/** Gülle: Füllstand gemessen, Umpumpen zwischen Lagern oder Ausbringung aufs Feld */
+export interface ManureEntry extends Edited {
+  id: string
+  kind: 'level' | 'pump' | 'spread'
+  date: string // yyyy-mm-dd
+  /** Lager (Messung) bzw. Quelle (Umpumpen, Ausbringung) */
+  store: string
+  /** Ziel beim Umpumpen */
+  to_store?: string | null
+  m3: number
+  /** Ausbringung: Fläche / Schlag und Größe */
+  field?: string | null
+  area_ha?: number | null
+  note?: string | null
+  created_by: string
+  created_at?: string
+}
+
 export interface FarmData {
+  /** Gülle-Lager: Messungen, Umpumpen, Ausbringung */
+  manure: ManureEntry[]
   /** Flüssiggas und Strom */
   energy: EnergyEntry[]
   prices: PriceSettings

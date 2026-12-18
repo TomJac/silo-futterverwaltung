@@ -459,3 +459,7 @@ table.compare tr.clickable:hover td { background: var(--bg-soft, #f4f4f4); }
 .report-tabs button { flex: none; padding-inline: .9rem; }
 .batch-detail-actions { flex-wrap: wrap; }
 td.num, th.num { display: table-cell; }
+.manure-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: .8rem; margin-top: .6rem; }
+.manure-store { display: flex; gap: .8rem; align-items: center; padding: .6rem; border: 1px solid var(--line); border-radius: 12px; }
+.tank.manure { width: 52px; height: 92px; border-radius: 8px; }
+.tank.manure .fill { background: #8a6b4f; }

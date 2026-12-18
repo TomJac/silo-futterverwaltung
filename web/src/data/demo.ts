@@ -1,6 +1,7 @@
 import { mondayOf } from '../vezg'
 import { defaultPrices } from '../prices'
 import { enDemo } from '../energy'
+import { manureDemo } from '../manure'
 import type { FarmData } from '../types'
 import { DEFAULT_GROWTH, intakeFor } from '../domain'
 import { DEFAULT_MIX_PLAN } from '../mixplan'
@@ -90,11 +91,14 @@ function seed(): FarmData {
     ...p25.map((p, i) => ({ id: uid(), week_from: weekAgo(p25.length - 1 - i), price_eur: p, kind: 'kg25' as const, source: 'demo' as const })),
     ...p25.map((p, i) => ({ id: uid(), week_from: weekAgo(p25.length - 1 - i), price_eur: p - 9, kind: 'kg8' as const, source: 'demo' as const })),
   ]
-  return { energy: enDemo(uid), prices: { ...defaultPrices('Thomas'), invoice: { seller: 'Musterhof (Beispiel)\nHofstraße 1\n12345 Musterdorf', tax_no: '12/345/67890', bank: 'Beispielbank', iban: 'DE00 0000 0000 0000 0000 00', prefix: `RE-${new Date().getFullYear()}-`, next_no: 1 } }, pigPrices, feedSilos: { alt: 4000, neu: 4000 }, people: ['Thomas', 'Lukas'], lockMinutes: 30, tasks, journal, events, silos, deliveries, mixes, corrections: [], batches, growth: structuredClone(DEFAULT_GROWTH), mixPlan: structuredClone(DEFAULT_MIX_PLAN) }
+  return { manure: manureDemo(uid), energy: enDemo(uid), prices: { ...defaultPrices('Thomas'), invoice: { seller: 'Musterhof (Beispiel)\nHofstraße 1\n12345 Musterdorf', tax_no: '12/345/67890', bank: 'Beispielbank', iban: 'DE00 0000 0000 0000 0000 00', prefix: `RE-${new Date().getFullYear()}-`, next_no: 1 } }, pigPrices, feedSilos: { alt: 4000, neu: 4000 }, people: ['Thomas', 'Lukas'], lockMinutes: 30, tasks, journal, events, silos, deliveries, mixes, corrections: [], batches, growth: structuredClone(DEFAULT_GROWTH), mixPlan: structuredClone(DEFAULT_MIX_PLAN) }
 }
 
 export function createDemoApi(userName: string): Api {
-  const data: FarmData = normalize(JSON.parse(localStorage.getItem(KEY) || 'null') ?? seed(), uid)
+  const stored = JSON.parse(localStorage.getItem(KEY) || 'null')
+  // Ältere Demo-Daten ohne Gülle: Beispiel-Gülledaten ergänzen
+  if (stored && !stored.manure) stored.manure = manureDemo(uid)
+  const data: FarmData = normalize(stored ?? seed(), uid)
   data.people = data.people.length ? data.people : ['Thomas', 'Lukas']
   const scans = new Map<string, string>()
   const save = () => localStorage.setItem(KEY, JSON.stringify(data))
@@ -121,6 +125,8 @@ export function createDemoApi(userName: string): Api {
     async updatePrices(...a: unknown[]) { run('updatePrices', ...a) },
     async saveEnergy(...a: unknown[]) { run('saveEnergy', ...a) },
     async deleteEnergy(...a: unknown[]) { run('deleteEnergy', ...a) },
+    async saveManure(...a: unknown[]) { run('saveManure', ...a) },
+    async deleteManure(...a: unknown[]) { run('deleteManure', ...a) },
     async deleteMix(...a: unknown[]) { run('deleteMix', ...a) },
     async addCorrection(...a: unknown[]) { run('addCorrection', ...a) },
     async saveTask(...a: unknown[]) { run('saveTask', ...a) },

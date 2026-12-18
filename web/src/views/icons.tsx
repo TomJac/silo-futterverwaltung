@@ -7,6 +7,7 @@ const PATHS = {
   tasks: 'M4 4h16v16H4zM8 12l3 3 5-6',
   batches: 'M4 6h16M4 12h16M4 18h10M18 16v4M16 18h4',
   stats: 'M4 20h16M6 17v-6M12 17V5M18 17V9',
+  manure: 'M5 6h14v13a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1zM5 11h14M9 3h6v3H9z',
   energy: 'M12 3c.5 3.5 5 5.5 5 10.5a5 5 0 0 1-10 0c0-2.5 1.5-4 2.5-5.5.5 2 1.5 3 2.5 3.5C12 9.5 11 6 12 3z',
   settings: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4.500v5M9 14.500v5',
   more: 'M5 12h.01M12 12h.01M19 12h.01',

@@ -1,5 +1,5 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
-import type { FarmData, PigPrice, PriceSettings, EnergyEntry } from '../types'
+import type { FarmData, PigPrice, PriceSettings, EnergyEntry, ManureEntry } from '../types'
 import { defaultPrices } from '../prices'
 import { OPS } from './ops'
 import { uid, type Api, type Member } from './api'
@@ -48,6 +48,12 @@ export function createCloudApi(farmId: string, userName: string): Api {
     if (error) { if (strict) throw new Error('In der Datenbank fehlt das Feld für Energie-Daten (Migration 023_energy.sql).'); return [] }
     return (data?.energy as EnergyEntry[] | null) ?? []
   }
+  /** Gülle liegt als jsonb in farms.manure (Migration 026). */
+  const readManure = async (strict = false): Promise<ManureEntry[]> => {
+    const { data, error } = await db.from('farms').select('manure').eq('id', farmId).single()
+    if (error) { if (strict) throw new Error('In der Datenbank fehlt das Feld für Gülle-Daten (Migration 026_manure.sql).'); return [] }
+    return (data?.manure as ManureEntry[] | null) ?? []
+  }
   return {
     mode: 'cloud',
     userName,
@@ -78,6 +84,7 @@ export function createCloudApi(farmId: string, userName: string): Api {
         pigPrices: (farm.data?.pig_prices as PigPrice[] | null) ?? [],
         prices: (farm.data?.prices as PriceSettings | null) ?? defaultPrices(),
         energy: await readEnergy(),
+        manure: await readManure(),
         journal,
         tasks,
         events: events.map((e) => ({ ...num(e, ['count']), weight_kg: e.weight_kg == null ? null : Number(e.weight_kg) })),
@@ -118,6 +125,16 @@ export function createCloudApi(farmId: string, userName: string): Api {
       const d = { energy: await readEnergy(true) } as FarmData
       OPS.deleteEnergy(d, [id])
       check(await db.from('farms').update({ energy: d.energy }).eq('id', farmId))
+    },
+    async saveManure(x) {
+      const d = { manure: await readManure(true) } as FarmData
+      OPS.saveManure(d, [x], uid)
+      check(await db.from('farms').update({ manure: d.manure }).eq('id', farmId))
+    },
+    async deleteManure(id) {
+      const d = { manure: await readManure(true) } as FarmData
+      OPS.deleteManure(d, [id])
+      check(await db.from('farms').update({ manure: d.manure }).eq('id', farmId))
     },
     async updatePrices(p) { check(await db.from('farms').update({ prices: p }).eq('id', farmId)) },
     async deleteMix(id) { check(await db.from('mixes').delete().eq('parent_id', id)); check(await db.from('mixes').delete().eq('id', id)) },
