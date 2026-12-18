@@ -20,9 +20,9 @@ function Gauge({ L }: { L: StoreLevel }) {
   )
 }
 
-function StoreCard({ L }: { L: StoreLevel }) {
+function StoreCard({ L, onClick }: { L: StoreLevel; onClick: () => void }) {
   return (
-    <div className="manure-store">
+    <button type="button" className="manure-store" onClick={onClick} title="Füllstand eintragen">
       <Gauge L={L} />
       <div>
         <div className="row-title">{L.store.name}</div>
@@ -33,8 +33,9 @@ function StoreCard({ L }: { L: StoreLevel }) {
           {(L.pct ?? 0) >= WARN && <div className="warn-text small">fast voll</div>}
           {(L.m3 ?? 0) < 0 && <div className="warn-text small">rechnerisch unter 0: bitte neu messen</div>}
         </> : <div className="muted small">Noch nicht gemessen{L.inSince || L.outSince ? ` · bisher ${[L.inSince ? `+${n(L.inSince)}` : '', L.outSince ? `−${n(L.outSince)}` : ''].filter(Boolean).join(' / ')} m³` : ''}</div>}
+        <div className="link small">Füllstand eintragen</div>
       </div>
-    </div>
+    </button>
   )
 }
 
@@ -53,7 +54,7 @@ export function ManureMini({ ctx }: { ctx: Ctx }) {
 export function ManurePage({ ctx }: { ctx: Ctx }) {
   const { data, api, reload } = ctx
   const l = data.manure ?? []
-  const [form, setForm] = useState<{ kind: Kind; entry?: ManureEntry } | null>(null)
+  const [form, setForm] = useState<{ kind: Kind; entry?: ManureEntry; store?: string } | null>(null)
   const [all, setAll] = useState(false)
   const [year, setYear] = useState(enToday().slice(0, 4))
   const levels = useMemo(() => manureLevels(l), [l])
@@ -83,7 +84,7 @@ export function ManurePage({ ctx }: { ctx: Ctx }) {
         <h2>Lager</h2>
         <p className="muted small">Gesamt {n(total)} m³{known.length ? ` · gemessene Lager zurzeit ca. ${n(sum)} m³` : ''}. Der Füllstand ergibt sich aus der letzten Messung plus Umpumpen und Ausbringung danach. Was die Tiere nachliefern, zeigt erst die nächste Messung.</p>
         <div className="manure-grid">
-          {MANURE_STORES.map((s) => <StoreCard key={s.id} L={levels[s.id]} />)}
+          {MANURE_STORES.map((s) => <StoreCard key={s.id} L={levels[s.id]} onClick={() => setForm({ kind: 'level', store: s.id })} />)}
         </div>
       </section>
       <div className="grid">
@@ -118,7 +119,7 @@ export function ManurePage({ ctx }: { ctx: Ctx }) {
           {list.length > 10 && <button className="link small more-btn" onClick={() => setAll(!all)}>{all ? 'Weniger zeigen' : `Alle ${list.length} zeigen`}</button>}
         </section>
       </div>
-      {form && <ManureForm ctx={ctx} kind={form.kind} entry={form.entry} onClose={() => setForm(null)} />}
+      {form && <ManureForm ctx={ctx} kind={form.kind} entry={form.entry} initialStore={form.store} onClose={() => setForm(null)} />}
     </>
   )
 }
@@ -133,10 +134,10 @@ function StoreSelect({ label, value, onChange, exclude }: { label: string; value
   )
 }
 
-function ManureForm({ ctx, kind: k, entry: x, onClose }: { ctx: Ctx; kind: Kind; entry?: ManureEntry; onClose: () => void }) {
+function ManureForm({ ctx, kind: k, entry: x, initialStore, onClose }: { ctx: Ctx; kind: Kind; entry?: ManureEntry; initialStore?: string; onClose: () => void }) {
   const { api, reload, data } = ctx
   const [date, setDate] = useState(x?.date ?? enToday())
-  const [store, setStore] = useState(x?.store ?? (k === 'pump' ? 'neu12' : 'behaelter'))
+  const [store, setStore] = useState(x?.store ?? initialStore ?? (k === 'pump' ? 'neu12' : 'behaelter'))
   const [to, setTo] = useState(x?.to_store ?? 'behaelter')
   const [m3, setM3] = useState<number | null>(x?.m3 ?? null)
   const [field, setField] = useState(x?.field ?? '')
@@ -169,6 +170,7 @@ function ManureForm({ ctx, kind: k, entry: x, onClose }: { ctx: Ctx; kind: Kind;
       {k !== 'level' && <p className="hint">{storeName(store)}: {lvl(src)}</p>}
       {k === 'pump' && <StoreSelect label="Nach" value={to} onChange={setTo} exclude={store} />}
       {k === 'pump' && <p className="hint">{storeName(to)}: {lvl(dst)}{dst?.free != null ? ` · frei ca. ${n(Math.max(0, dst.free))} m³` : ''}</p>}
+      {k === 'level' && <p className="hint">Bisher: {lvl(L[store])}</p>}
       <NumberField label={k === 'level' ? 'Füllstand' : 'Menge'} unit="m³" value={m3} onChange={setM3} />
       {k === 'level' && m3 != null && cap > 0 && <p className={m3 > cap ? 'warn-text' : 'hint'}>{m3 > cap ? `Mehr als das Lager fasst (${n(cap)} m³).` : `${n(m3 / cap * 100)} % von ${n(cap)} m³`}</p>}
       {k === 'pump' && m3 != null && dst?.free != null && m3 > dst.free && <p className="warn-text">Das Ziel ist rechnerisch zu voll: frei sind nur ca. {n(Math.max(0, dst.free))} m³.</p>}

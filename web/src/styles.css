@@ -463,3 +463,5 @@ td.num, th.num { display: table-cell; }
 .manure-store { display: flex; gap: .8rem; align-items: center; padding: .6rem; border: 1px solid var(--line); border-radius: 12px; }
 .tank.manure { width: 52px; height: 92px; border-radius: 8px; }
 .tank.manure .fill { background: #8a6b4f; }
+button.manure-store { background: var(--card); color: inherit; font: inherit; text-align: left; cursor: pointer; width: 100%; }
+button.manure-store:hover { border-color: var(--accent, #2f6b45); }
