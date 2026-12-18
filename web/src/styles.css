@@ -423,3 +423,38 @@ table.price-grid input { width: 5.5rem; text-align: right; padding: .35rem .4rem
 table.price-grid input.dirty { border-color: var(--green); background: color-mix(in srgb, var(--green) 8%, transparent); }
 table.price-grid input.invalid { border-color: #d4552b; }
 table.price-grid tr.current td { background: color-mix(in srgb, var(--green) 6%, transparent); }
+
+/* Durchgänge */
+.batch-filter { margin: .2rem 0 .8rem; max-width: 30rem; }
+.section-title { font-size: 1.05rem; margin: 1rem 0 .5rem; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.batch-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr)); gap: .8rem; }
+.batch-card { display: block; width: 100%; text-align: left; font: inherit; color: inherit; cursor: pointer; border: 1px solid var(--line); }
+.batch-card:hover { border-color: var(--green); }
+.bc-head { display: flex; justify-content: space-between; align-items: flex-start; gap: .6rem; }
+.bc-title { font-weight: 700; font-size: 1.15rem; }
+.bc-status { display: inline-block; font-size: .8rem; font-weight: 600; padding: .15rem .55rem; border-radius: 999px; white-space: nowrap; background: var(--bg-soft, #eee); }
+.bc-status.run { background: color-mix(in srgb, var(--green) 15%, transparent); color: var(--green); }
+.bc-status.rest { background: #f6e3c2; color: #8a5a12; }
+.bc-status.done { color: var(--muted); }
+.bc-progress { height: 5px; background: var(--bg-soft, #eee); border-radius: 3px; margin: .6rem 0 .2rem; overflow: hidden; }
+.bc-progress span { display: block; height: 100%; background: var(--green); }
+.bc-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(4.6rem, 1fr)); gap: .5rem; margin-top: .7rem; }
+.bc-kpis div { display: flex; flex-direction: column; }
+.bc-kpis b { font-size: 1.15rem; font-variant-numeric: tabular-nums; }
+.bc-kpis span { font-size: .78rem; color: var(--muted); line-height: 1.2; }
+table.compare tr.clickable { cursor: pointer; }
+table.compare tr.clickable:hover td { background: var(--bg-soft, #f4f4f4); }
+.back-link { margin: .2rem 0 .4rem; padding: 0; }
+.page-head h1 + .bc-status { margin-top: .2rem; }
+.detail-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(150px, 45%), 1fr)); gap: .6rem; margin: .6rem 0 1rem; }
+.detail-kpis > div { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: .6rem .75rem; display: flex; flex-direction: column; }
+.detail-kpis span { font-size: .8rem; color: var(--muted); }
+.detail-kpis b { font-size: 1.4rem; font-variant-numeric: tabular-nums; line-height: 1.2; }
+.detail-kpis small { font-size: .78rem; color: var(--muted); }
+.report-tabs { overflow-x: auto; margin-bottom: .6rem; }
+.report-tabs button { white-space: nowrap; }
+.report-section .batch-report > h3:first-child, .report-section .batch-report > p:first-child { margin-top: 0; }
+@media print { .page-head .actions, .report-tabs, .back-link, nav, .topband { display: none !important; } }
+.report-tabs { display: flex; flex-wrap: nowrap; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+.report-tabs button { flex: none; padding-inline: .9rem; }
+.batch-detail-actions { flex-wrap: wrap; }

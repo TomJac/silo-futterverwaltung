@@ -202,3 +202,15 @@ export function invoiceFor(e: Pick<AnimalEvent, 'event_date' | 'count' | 'weight
   const vat = r2(net * data.prices.vat_pct / 100)
   return { lines, net, vatPct: data.prices.vat_pct, vat, gross: r2(net + vat), basis, avgKg: w }
 }
+
+/** Ergebnis eines Durchgangs (netto): Verkauf − Einkauf − Futter − Pauschalen */
+export function batchResult(r: { batch: Batch; sales: AnimalEvent[]; feed: { bookings: { mix: Mix; at: number; kg: number }[] } }, data: Pick<FarmData, 'pigPrices' | 'prices' | 'deliveries' | 'mixes' | 'silos'>) {
+  const buy = buyCalc(r.batch, data)
+  const sell = r.sales.reduce((a, e) => a + sellCalc(e, data).netTotal, 0)
+  const sold = r.sales.reduce((a, e) => a + e.count, 0)
+  const feed = feedCost(r.feed.bookings, data)
+  const c = data.prices.costs ?? DEFAULT_COSTS
+  const vet = r2(r.batch.animal_count * c.vet_per_pig), other = r2(r.batch.animal_count * c.other_per_pig)
+  const net = r2(sell - buy.netTotal - feed.net - vet - other)
+  return { sell: r2(sell), buy: buy.netTotal, feed: feed.net, vet, other, net, sold, perSold: sold ? net / sold : null }
+}

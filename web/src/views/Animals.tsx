@@ -48,7 +48,7 @@ export default function Animals({ ctx, stable }: { ctx: Ctx; stable: Stable }) {
               onAddNote={(s, spot) => setForm({ kind: 'notiz', stable: s, spot })}
               actions={buttons(st.id)} footer={<BatchList ctx={ctx} stable={st.id} title="Frühere Durchgänge" exclude={blocks.map((x) => x.batch.id!)} onEdit={(b) => setForm({ kind: 'einstallung', stable: st.id, batch: b })} />}>
               {blocks.length === 0 ? <p className="muted">Kein aktueller Durchgang eingetragen.</p>
-                : blocks.map(({ batch, group }) => <StockBlock key={batch.id} ctx={ctx} stable={st.id} batch={batch} group={group} multi={blocks.length > 1} onEdit={() => editBatch(batch)} onEditEvent={editEvent} onEditBatch={editBatch} onReport={setReport} />)}
+                : blocks.map(({ batch, group }) => <StockBlock key={batch.id} ctx={ctx} stable={st.id} batch={batch} group={group} multi={blocks.length > 1} onEdit={() => editBatch(batch)} onEditEvent={editEvent} onEditBatch={editBatch} onReport={(b) => ctx.go('batches', `batch:${b.id}`)} />)}
             </StableMap>
           )
         })}

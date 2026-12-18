@@ -47,7 +47,7 @@ export function BatchList({ ctx, stable, onEdit, exclude = [], title = 'Durchgä
           const r = reports.get(b.id)!
           return (
             <li key={b.id}>
-              <button className="row-btn row" onClick={() => setOpen(b)} aria-label={`Auswertung Durchgang ${fmtDate(b.start_date)}`}>
+              <button className="row-btn row" onClick={() => ctx.go('batches', `batch:${b.id}`)} aria-label={`Auswertung Durchgang ${fmtDate(b.start_date)}`}>
                 <div>
                   <div className="row-title">Einstallung {fmtDate(b.start_date)} <span className={`badge ${r.running ? 'plan' : ''}`}>{!r.running ? 'abgeschlossen' : r.dayCount > ctx.data.growth.duration_days ? `Restferkel · Tag ${r.dayCount}` : `läuft · Tag ${r.dayCount}`}</span></div>
                   <div className="muted small">{compText(b.compartments)} · {num(r.stock.alive)} von {num(b.animal_count)} im Stall · {kgText(r.feed.kg)} Futter · {num(r.stock.lost)} Verluste{r.stock.diff ? <span className="warn-text"> · Abweichung {diffText(r.stock.diff)}</span> : null}</div>
@@ -66,11 +66,7 @@ export function BatchList({ ctx, stable, onEdit, exclude = [], title = 'Durchgä
 
 export function BatchReportSheet({ ctx, batch, onClose, onEdit }: { ctx: Ctx; batch: Batch; onClose: () => void; onEdit?: () => void }) {
   const r: BatchReport = useMemo(() => batchReport(batch, ctx.data), [batch, ctx.data])
-  const [showBookings, setShowBookings] = useState(false)
   const [closing, setClosing] = useState(false)
-  const s = r.stock
-  const g = ctx.data.growth
-  const diff = r.feed.expectedKg > 0 ? (r.feed.kg / r.feed.expectedKg - 1) * 100 : null
   if (closing) return <CloseBatchSheet ctx={ctx} batch={batch} report={r} onClose={() => setClosing(false)} />
   return (
     <Sheet title={`Durchgang ${fmtDate(batch.start_date)}`} onClose={onClose} footer={
@@ -79,14 +75,31 @@ export function BatchReportSheet({ ctx, batch, onClose, onEdit }: { ctx: Ctx; ba
         {!r.closing && <button onClick={() => setClosing(true)}>Durchgang beenden</button>}
         <button className="primary" onClick={() => window.print()}>Drucken</button>
       </div>}>
-      <div className="batch-report">
+      <BatchReportBody ctx={ctx} batch={batch} r={r} />
+    </Sheet>
+  )
+}
+
+export type ReportSection = 'all' | 'overview' | 'animals' | 'feed' | 'result' | 'losses' | 'health'
+/** Inhalt der Auswertung eines Durchgangs, ganz (all) oder nur ein Abschnitt */
+export function BatchReportBody({ ctx, batch, r, section = 'all', hideKpis }: { ctx: Ctx; batch: Batch; r: BatchReport; section?: ReportSection; hideKpis?: boolean }) {
+  const [showBookings, setShowBookings] = useState(false)
+  const s = r.stock
+  const g = ctx.data.growth
+  const diff = r.feed.expectedKg > 0 ? (r.feed.kg / r.feed.expectedKg - 1) * 100 : null
+  const show = (x: ReportSection) => section === 'all' || section === x
+  return (
+    <div className="batch-report">
+        {show('overview') && <>
         <p className="muted">{stableTitle(batch.stable)} · {compText(batch.compartments)} · {r.running ? (r.dayCount > g.duration_days ? `Restferkel, Haltungstag ${r.dayCount}` : `läuft, Haltungstag ${r.dayCount} von ${g.duration_days}`) : `abgeschlossen ${r.endDate ? fmtDate(new Date(r.endDate)) : ''} nach ${r.dayCount} Tagen`}</p>
-        <div className="kpis">
+        {!hideKpis && <div className="kpis">
           <div><div className="muted small">Im Stall</div><div className="kpi-value">{num(s.alive)}</div><div className="small">von {num(s.stocked + s.movedIn)}</div></div>
           <div><div className="muted small">Verluste</div><div className="kpi-value">{num(s.lost)}</div><div className="small">{num(s.lossRate * 100, 1)} %</div></div>
           <div><div className="muted small">Futter</div><div className="kpi-value">{kgText(r.feed.kg)}</div><div className="small">{num(r.feed.perAnimalKg, 1)} kg/Tier</div></div>
-        </div>
+        </div>}
 
+        </>}
+        {show('animals') && <>
         <h3>Tiere</h3>
         <dl>
           <dt>Eingestallt</dt><dd>{fmtDate(batch.start_date)} · {num(batch.animal_count)} Tiere{batch.start_weight_kg ? ` · ${num(batch.start_weight_kg, 1)} kg` : ''}</dd>
@@ -115,6 +128,8 @@ export function BatchReportSheet({ ctx, batch, onClose, onEdit }: { ctx: Ctx; ba
           </ul>
         )}
 
+        </>}
+        {show('feed') && <>
         <h3>Futter</h3>
         <dl>
           <dt>Gebucht</dt><dd>{kgText(r.feed.kg)}{r.feed.partialFrom && <span className="warn-text small"> · Fütterung erst ab {fmtDate(new Date(r.feed.partialFrom))} erfasst</span>}{r.feed.sharedKg > 0 && <span className="muted small"> · davon {kgText(r.feed.sharedKg)} anteilig aus gemeinsamer Fütterung</span>}</dd>
@@ -148,6 +163,8 @@ export function BatchReportSheet({ ctx, batch, onClose, onEdit }: { ctx: Ctx; ba
           </ul>
         )}
 
+        </>}
+        {show('overview') && <>
         <h3>Leistung</h3>
         <dl>
           {r.weightNowKg != null && <><dt>Gewicht heute</dt><dd>ca. {num(r.weightNowKg, 1)} kg/Tier (Kurve)</dd></>}
@@ -156,8 +173,10 @@ export function BatchReportSheet({ ctx, batch, onClose, onEdit }: { ctx: Ctx; ba
           <dt>Futterverwertung</dt><dd>{r.fcr ? `1 : ${num(r.fcr.value, 2)}${r.fcr.estimated ? ' (teilweise geschätzt)' : ''}` : '–'}</dd>
         </dl>
 
-        {ctx.seePrices && <BatchPrices ctx={ctx} r={r} />}
+        </>}
+        {show('result') && ctx.seePrices && <BatchPrices ctx={ctx} r={r} />}
 
+        {show('losses') && <>
         <h3>Verluste</h3>
         {r.losses.length === 0 ? <Empty>Keine Verluste.</Empty> : (
           <ul className="list compact-list">
@@ -165,6 +184,8 @@ export function BatchReportSheet({ ctx, batch, onClose, onEdit }: { ctx: Ctx; ba
           </ul>
         )}
 
+        </>}
+        {show('health') && <>
         <h3>Behandlungen und Tierarzt</h3>
         {r.treatments.length === 0 ? <Empty>Keine Einträge.</Empty> : (
           <ul className="list compact-list">
@@ -172,13 +193,13 @@ export function BatchReportSheet({ ctx, batch, onClose, onEdit }: { ctx: Ctx; ba
           </ul>
         )}
         <p className="hint">{r.notes} Notizen im Zeitraum{batch.compartments?.length ? ' für diese Abteile' : ''}.</p>
-      </div>
-    </Sheet>
+        </>}
+    </div>
   )
 }
 
 /** Durchgang beenden: restliche Tiere ausstallen, nicht aufgehende Tierbilanz als Abweichung festhalten. */
-function CloseBatchSheet({ ctx, batch, report, onClose }: { ctx: Ctx; batch: Batch; report: BatchReport; onClose: () => void }) {
+export function CloseBatchSheet({ ctx, batch, report, onClose }: { ctx: Ctx; batch: Batch; report: BatchReport; onClose: () => void }) {
   const { api, reload } = ctx
   const s = report.stock
   const booked = s.stocked + s.movedIn - s.sold - s.lost - s.movedOut
