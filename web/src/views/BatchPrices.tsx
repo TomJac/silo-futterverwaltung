@@ -38,14 +38,12 @@ export function BatchPrices({ ctx, r }: { ctx: Ctx; r: BatchReport }) {
   const sales = useMemo(() => r.sales.map((e) => ({ e, c: sellCalc(e, data) })), [r.sales, data])
   const feed = useMemo(() => feedCost(r.feed.bookings, data), [r.feed.bookings, data])
   const sellNet = sales.reduce((a, x) => a + x.c.netTotal, 0)
-  const sellGross = sales.reduce((a, x) => a + x.c.grossTotal, 0)
   const sold = sales.reduce((a, x) => a + x.e.count, 0)
   const costs = data.prices.costs ?? DEFAULT_COSTS
   const pigs = r.batch.animal_count
   const vetCost = Math.round(pigs * costs.vet_per_pig * 100) / 100
   const otherCost = Math.round(pigs * costs.other_per_pig * 100) / 100
   const resNet = sellNet - buy.netTotal - feed.net - vetCost - otherCost
-  const resGross = sellGross - buy.grossTotal - feed.gross - vetCost - otherCost
   const toggle = (k: string) => setOpen(open === k ? null : k)
   const same = useMemo(() => sameNotationResult(r, data), [r, data])
   return (
@@ -58,8 +56,7 @@ export function BatchPrices({ ctx, r }: { ctx: Ctx; r: BatchReport }) {
           <tr><td>− Futter ({kgText(r.feed.kg)})</td><td className="num">{eur(feed.net)}</td></tr>
           {vetCost > 0 && <tr><td>− Tierarzt pauschal<div className="muted small">{num(pigs)} Ferkel × {eur(costs.vet_per_pig)}</div></td><td className="num">{eur(vetCost)}</td></tr>}
           {otherCost > 0 && <tr><td>− Sonstige Kosten pauschal<div className="muted small">{num(pigs)} Ferkel × {eur(costs.other_per_pig)}</div></td><td className="num">{eur(otherCost)}</td></tr>}
-          <tr className="sum"><td>Ergebnis netto{sold > 0 && <div className="muted small">{eur(resNet / sold)} je verkauftem Ferkel</div>}</td><td className={`num ${resNet < 0 ? 'danger-text' : ''}`}>{eur(resNet)}</td></tr>
-          <tr className="total"><td>Ergebnis brutto<div className="muted small">inkl. {num(vat, 1)} % MwSt. auf Verkauf, Einkauf und Futter{sold > 0 ? ` · ${eur(resGross / sold)} je verkauftem Ferkel` : ''}</div></td><td className={`num ${resGross < 0 ? 'danger-text' : ''}`}>{eur(resGross)}</td></tr>
+          <tr className="total"><td>Ergebnis netto{sold > 0 && <div className="muted small">{eur(resNet / sold)} je verkauftem Ferkel</div>}</td><td className={`num ${resNet < 0 ? 'danger-text' : ''}`}>{eur(resNet)}</td></tr>
         </tbody>
       </table>
       {r.running && <p className="hint">Der Durchgang läuft noch: Verkauf und Futter zählen bis heute.</p>}
