@@ -1,0 +1,69 @@
+Spalte1	Spalte2	Spalte3045
+Quartal		Q2/26
+Stall	Vorlage	Neu
+Einstalldatum		27.04.2026
+Stückzahl		840
+Gewicht		5980,0 kg
+EK-Preis (Netto)		44.914,00 €
+Verluste		9
+KW	0	18
+Jahr	1900	2026
+Notierung	 -   € 	 37,10 € 
+Zuschalg EK	 -   € 	 17,25 € 
+EK-Berechnet	 -   € 	 44.914,00 € 
+EK_Diff	 -   € 	 -   € 
+Ø-EK	#DIV/0!	 53,47 € 
+Ø-Gewicht	#DIV/0!	7,1 kg
+Verluste	#DIV/0!	1,1%
+Rest		
+Spanferkel		
+Verkauf 1		17.06.2026
+Kunde		Abnehmer A
+Stückzahl		490
+Gewicht		18120,0 kg
+VK-Preis (Netto)		 33.435,00 € 
+KW	0	25
+Jahr	1900	2026
+Notierung	 -   € 	 40,00 € 
+Zuschalg VK	 -   € 	 17,50 € 
+EK-Berechnet	 -   € 	 33.680,00 € 
+EK_Diff	 -   € 	 245,00 € 
+Ø-Gewicht	#DIV/0!	37,0 kg
+Ø-VK-Preis (Netto)	#DIV/0!	 68,23 € 
+Verkauf 2		18.06.2026
+Kunde		Abnehmer A
+Stückzahl		132
+Gewicht		4740,0 kg
+VK-Preis (Netto)		 8.967,00 € 
+Notierung	 -   € 	 40,00 € 
+Verkauf 3		24.06.2026
+Kunde		Abnehmer A
+Stückzahl		132
+Gewicht		5180,0 kg
+VK-Preis (Netto)	#BEZUG!	 9.297,00 € 
+Notierung	 -   € 	 40,00 € 
+Verkauf 4		?
+Kunde		Abnehmer B
+Stückzahl		77
+Gewicht		?
+VK-Preis (Netto)		
+KW	0	#WERT!
+Notierung	 -   € 	#WERT!
+Verkauft Total	0	831
+Verluste	0	9
+Rest		
+Spanferkel		
+Differenz	0	0
+Zuwachs	0,0 kg	22060,0 kg
+Sprint Plus		3000,0 kg
+Preis pro dt	 52,90 € 	 52,90 € 
+Sprint Plus Gesamt kosten	 -   € 	 1.587,00 € 
+Sprint 4		36100,0 kg
+Preis pro dt	 38,95 € 	 38,95 € 
+Sprint 4 Gesamt kosten	 -   € 	 14.060,95 € 
+Futterverwertung	#DIV/0!	1,77
+Tierarzt	 199,00 € 	 199,00 € 
+Gas	 -   € 	 336,00 € 
+Strom	 -   € 	 336,00 € 
+Sonstiges	 -   € 	 840,00 € 
+Gewinn	#BEZUG!	-6.498,45 € 

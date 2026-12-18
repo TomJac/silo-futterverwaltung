@@ -75,7 +75,7 @@ export function createCloudApi(farmId: string, userName: string): Api {
         deliveries: deliveries.map((d) => num(d, ['amount_kg', 'price_eur_dt'])),
         mixes: mixes.map((m) => num(m, ['feed_alt_kg', 'feed_neu_kg', 'feed_tenne_kg'])),
         corrections: corrections.map((c) => num(c, ['measured_kg'])),
-        batches: batches.map((b) => ({ ...num(b, ['animal_count']), start_weight_kg: b.start_weight_kg == null ? null : Number(b.start_weight_kg) })),
+        batches: batches.map((b) => ({ ...num(b, ['animal_count']), start_weight_kg: b.start_weight_kg == null ? null : Number(b.start_weight_kg), buy_net_eur: b.buy_net_eur == null ? null : Number(b.buy_net_eur), buy_basis_eur: b.buy_basis_eur == null ? null : Number(b.buy_basis_eur) })),
         growth: farm.data?.growth ?? structuredClone(DEFAULT_GROWTH),
         mixPlan: farm.data?.mix_plan ?? structuredClone(DEFAULT_MIX_PLAN),
         people: [...new Set([...((farm.data?.people as string[] | null) ?? []), ...(members.data ?? []).map((m: { display_name: string }) => m.display_name)])],
@@ -87,7 +87,7 @@ export function createCloudApi(farmId: string, userName: string): Api {
         manure: await readManure(),
         journal,
         tasks,
-        events: events.map((e) => ({ ...num(e, ['count']), weight_kg: e.weight_kg == null ? null : Number(e.weight_kg) })),
+        events: events.map((e) => ({ ...num(e, ['count']), weight_kg: e.weight_kg == null ? null : Number(e.weight_kg), price_net_eur: e.price_net_eur == null ? null : Number(e.price_net_eur), basis_eur: e.basis_eur == null ? null : Number(e.basis_eur) })),
       }
     },
     subscribe(cb) {
@@ -149,6 +149,12 @@ export function createCloudApi(farmId: string, userName: string): Api {
     async updateJournal(j) { check(await db.from('journal_entries').update({ stable: j.stable, entry_date: j.entry_date, category: j.category, text: j.text, compartment: j.compartment ?? null, pen: j.pen ?? null, spots: j.spots ?? null, edited_at: new Date().toISOString() }).eq('id', j.id)) },
     async addEvent(e) { check(await db.from('animal_events').insert({ ...e, farm_id: farmId })) },
     async deleteEvent(id) { check(await db.from('animal_events').delete().eq('id', id)) },
+    async importBatches(items) {
+      if (!items.length) return
+      check(await db.from('batches').insert(items.map((x) => ({ ...x.batch, farm_id: farmId }))))
+      const evs = items.flatMap((x) => x.events)
+      if (evs.length) check(await db.from('animal_events').insert(evs.map((e) => ({ ...e, farm_id: farmId }))))
+    },
     async addBatch(b) { check(await db.from('batches').insert({ ...b, farm_id: farmId })) },
     async updateBatch(b) { check(await db.from('batches').update({ start_date: b.start_date, animal_count: b.animal_count, start_weight_kg: b.start_weight_kg ?? null, supplier: b.supplier ?? null, compartments: b.compartments ?? null, note: b.note ?? null, edited_by: b.edited_by ?? null, edited_at: new Date().toISOString() }).eq('id', b.id)) },
     async updateDelivery(x) { check(await db.from('deliveries').update({ ...strip(x), edited_at: new Date().toISOString() }).eq('id', x.id)) },

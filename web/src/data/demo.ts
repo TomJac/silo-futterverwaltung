@@ -125,6 +125,7 @@ export function createDemoApi(userName: string): Api {
     async updatePrices(...a: unknown[]) { run('updatePrices', ...a) },
     async saveEnergy(...a: unknown[]) { run('saveEnergy', ...a) },
     async deleteEnergy(...a: unknown[]) { run('deleteEnergy', ...a) },
+    async importBatches(...a: unknown[]) { run('importBatches', ...a) },
     async saveManure(...a: unknown[]) { run('saveManure', ...a) },
     async deleteManure(...a: unknown[]) { run('deleteManure', ...a) },
     async deleteMix(...a: unknown[]) { run('deleteMix', ...a) },

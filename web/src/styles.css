@@ -465,3 +465,6 @@ td.num, th.num { display: table-cell; }
 .tank.manure .fill { background: #8a6b4f; }
 button.manure-store { background: var(--card); color: inherit; font: inherit; text-align: left; cursor: pointer; width: 100%; }
 button.manure-store:hover { border-color: var(--accent, #2f6b45); }
+.import-row .check { display: flex; gap: .6rem; align-items: flex-start; cursor: pointer; width: 100%; }
+.import-row .check input { margin-top: .3rem; width: auto; }
+.import-row.off { opacity: .55; }

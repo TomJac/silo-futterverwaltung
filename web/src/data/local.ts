@@ -138,6 +138,7 @@ export function createLocalApi(userName: string): Api & { offlineInfo(): { offli
     updatePrices: (p) => call('updatePrices', p),
     saveEnergy: (x) => call('saveEnergy', x),
     deleteEnergy: (id) => call('deleteEnergy', id),
+    importBatches: (items) => call('importBatches', items),
     saveManure: (x) => call('saveManure', x),
     deleteManure: (id) => call('deleteManure', id),
     deleteMix: (id) => call('deleteMix', id),

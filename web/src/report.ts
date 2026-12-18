@@ -82,7 +82,9 @@ export function batchReport(batch: Batch, data: FarmData, now = Date.now()): Bat
     if (myKg > 0) bookings.push({ mix: m, at, kg: myKg, share: myKg / kg, shared: sh.length > 1 })
   }
   bookings.sort((a, b) => a.at - b.at)
-  const feedKg = bookings.reduce((a, b) => a + b.kg, 0)
+  // Futter laut Abrechnung (Import) zählt wie gebuchtes Futter
+  const imported = batch.feed_import ?? []
+  const feedKg = bookings.reduce((a, b) => a + b.kg, 0) + imported.reduce((a, x) => a + x.kg, 0)
   const sharedKg = bookings.filter((b) => b.shared).reduce((a, b) => a + b.kg, 0)
   const silo = new Map<string, number>()
   const add = new Map<string, { name: string; unit: string; amount: number }>()
@@ -102,7 +104,7 @@ export function batchReport(batch: Batch, data: FarmData, now = Date.now()): Bat
   }
 
   const firstFeed = Math.min(...data.mixes.filter((m) => fedFor(m, st) > 0).map(fedAt))
-  const partialFrom = !isFinite(firstFeed) || firstFeed > start + 2 * DAY ? (isFinite(firstFeed) ? firstFeed : now) : null
+  const partialFrom = imported.length ? null : !isFinite(firstFeed) || firstFeed > start + 2 * DAY ? (isFinite(firstFeed) ? firstFeed : now) : null
   // Soll laut Kurve und Wochen
   const weekCount = Math.max(1, Math.ceil(dayCount / 7))
   const weeks = Array.from({ length: weekCount }, (_, w) => ({ week: w + 1, ist: 0, soll: 0 }))
@@ -167,7 +169,7 @@ export function batchReport(batch: Batch, data: FarmData, now = Date.now()): Bat
       perAnimalKg: feedKg / Math.max(1, (stock.stocked + stock.alive) / 2),
       perAnimalDayKg: feedKg / Math.max(1, (stock.stocked + stock.alive) / 2) / dayCount,
       expectedKg,
-      bySilo: [...silo].map(([siloId, kg]) => ({ siloId, kg, name: data.silos.find((s) => s.id === siloId)?.name ?? '?' })).sort((a, b) => b.kg - a.kg),
+      bySilo: [...[...silo].map(([siloId, kg]) => ({ siloId, kg, name: data.silos.find((s) => s.id === siloId)?.name ?? '?' })), ...imported.map((x) => ({ siloId: `import:${x.name}`, kg: x.kg, name: x.name }))].sort((a, b) => b.kg - a.kg),
       additives: [...add.values()].filter((a) => a.amount > 0),
       bookings, weeks,
     },

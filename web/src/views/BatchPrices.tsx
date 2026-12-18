@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import type { Ctx } from '../App'
 import type { BatchReport } from '../report'
-import { basisText, costsOf, buyCalc, feedCost, forecastResult, sameNotationResult, sellCalc, type PigCalc } from '../prices'
+import { basisText, batchCosts, buyCalc, batchFeedCost, forecastResult, sameNotationResult, sellCalc, type PigCalc } from '../prices'
 import { kgText } from '../domain'
 import { fmtDate } from './ui'
 import { InvoiceSheet } from './Invoice'
@@ -36,16 +36,14 @@ export function BatchPrices({ ctx, r }: { ctx: Ctx; r: BatchReport }) {
   const [invoice, setInvoice] = useState<AnimalEvent | null>(null)
   const buy = useMemo(() => buyCalc(r.batch, data), [r.batch, data])
   const sales = useMemo(() => r.sales.map((e) => ({ e, c: sellCalc(e, data) })), [r.sales, data])
-  const feed = useMemo(() => feedCost(r.feed.bookings, data), [r.feed.bookings, data])
+  const feed = useMemo(() => batchFeedCost(r, data), [r, data])
   const sellNet = sales.reduce((a, x) => a + x.c.netTotal, 0)
   const sold = sales.reduce((a, x) => a + x.e.count, 0)
-  const costs = costsOf(data.prices)
+  const k = batchCosts(r.batch, data.prices)
   const pigs = r.batch.animal_count
-  const vetCost = Math.round(pigs * costs.vet_per_pig * 100) / 100
-  const otherCost = Math.round(pigs * costs.other_per_pig * 100) / 100
-  const powerCost = Math.round(pigs * costs.power_per_pig * 100) / 100
-  const gasCost = Math.round(pigs * costs.gas_per_pig * 100) / 100
-  const resNet = sellNet - buy.netTotal - feed.net - vetCost - otherCost - powerCost - gasCost
+  const resNet = sellNet - buy.netTotal - feed.net - k.vet.eur - k.other.eur - k.power.eur - k.gas.eur
+  const costRow = (label: string, c: { eur: number; actual: boolean; per: number }) => c.eur > 0 &&
+    <tr><td>− {label}{c.actual ? '' : ' pauschal'}<div className="muted small">{c.actual ? 'laut Abrechnung' : `${num(pigs)} Ferkel × ${eur(c.per)}`}</div></td><td className="num">{eur(c.eur)}</td></tr>
   const toggle = (k: string) => setOpen(open === k ? null : k)
   const same = useMemo(() => sameNotationResult(r, data), [r, data])
   const today = (() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` })()
@@ -58,10 +56,10 @@ export function BatchPrices({ ctx, r }: { ctx: Ctx; r: BatchReport }) {
           <tr><td>Verkauf ({num(sold)} Ferkel)</td><td className="num">{eur(sellNet)}</td></tr>
           <tr><td>− Einkauf ({num(buy.count)} Ferkel)</td><td className="num">{eur(buy.netTotal)}</td></tr>
           <tr><td>− Futter ({kgText(r.feed.kg)})</td><td className="num">{eur(feed.net)}</td></tr>
-          {vetCost > 0 && <tr><td>− Tierarzt pauschal<div className="muted small">{num(pigs)} Ferkel × {eur(costs.vet_per_pig)}</div></td><td className="num">{eur(vetCost)}</td></tr>}
-          {powerCost > 0 && <tr><td>− Strom pauschal<div className="muted small">{num(pigs)} Ferkel × {eur(costs.power_per_pig)}</div></td><td className="num">{eur(powerCost)}</td></tr>}
-          {gasCost > 0 && <tr><td>− Gas pauschal<div className="muted small">{num(pigs)} Ferkel × {eur(costs.gas_per_pig)}</div></td><td className="num">{eur(gasCost)}</td></tr>}
-          {otherCost > 0 && <tr><td>− Sonstige Kosten pauschal<div className="muted small">{num(pigs)} Ferkel × {eur(costs.other_per_pig)}</div></td><td className="num">{eur(otherCost)}</td></tr>}
+          {costRow('Tierarzt', k.vet)}
+          {costRow('Strom', k.power)}
+          {costRow('Gas', k.gas)}
+          {costRow('Sonstige Kosten', k.other)}
           <tr className="total"><td>Ergebnis netto{sold > 0 && <div className="muted small">{eur(resNet / sold)} je verkauftem Ferkel</div>}</td><td className={`num ${resNet < 0 ? 'danger-text' : ''}`}>{eur(resNet)}</td></tr>
         </tbody>
       </table>
@@ -81,7 +79,7 @@ export function BatchPrices({ ctx, r }: { ctx: Ctx; r: BatchReport }) {
         </>
       )}
 
-      {sold > 0 && same.startBasis && (
+      {sold > 0 && same.startBasis?.exact && (
         <>
           <h3>Bei gleicher Notierung wie zum Einkauf</h3>
           <table className="calc overview">

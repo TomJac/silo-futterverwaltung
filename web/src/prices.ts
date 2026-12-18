@@ -68,6 +68,13 @@ const r4 = (n: number) => Math.round(n * 10000) / 10000
 const eur = (n: number) => n.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €'
 const kg = (n: number) => n.toLocaleString('de-DE', { maximumFractionDigits: 2 }) + ' kg'
 
+/** Abrechnung weicht von der Rechnung nach Notierung ab: Differenz je Tier als eigene Zeile (wie EK_Diff in der alten Excel-Auswertung) */
+function actualLine(lines: PriceLine[], actualNet: number | null | undefined, count: number) {
+  if (actualNet == null || !count) return
+  const diff = actualNet / count - lines.reduce((a, l) => a + l.eur, 0)
+  if (Math.abs(diff * count) >= 0.5) lines.push({ label: 'Abweichung laut Abrechnung', detail: `Abrechnung ${eur(actualNet)} netto`, eur: diff })
+}
+
 function finish(basis: PriceBasis | null, count: number, weightKg: number | null, lines: PriceLine[], vatPct: number): PigCalc {
   // Summe ungerundet je Tier × Anzahl: gleich wie auf der Rechnung (dort je kg gerechnet)
   const exact = lines.reduce((a, l) => a + l.eur, 0)
@@ -80,9 +87,9 @@ function finish(basis: PriceBasis | null, count: number, weightKg: number | null
 }
 
 /** Einkauf eines Durchgangs: Basispreis 8 kg, Gewichtsab-/zuschlag, Qualitätszuschlag, MwSt. */
-export function buyCalc(batch: Pick<Batch, 'start_date' | 'animal_count' | 'start_weight_kg'>, data: Pick<FarmData, 'pigPrices' | 'prices'>): PigCalc {
+export function buyCalc(batch: Pick<Batch, 'start_date' | 'animal_count' | 'start_weight_kg' | 'buy_net_eur' | 'buy_basis_eur'>, data: Pick<FarmData, 'pigPrices' | 'prices'>): PigCalc {
   const s = data.prices.buy
-  const basis = buyBaseAt(data, batch.start_date)
+  const basis: PriceBasis | null = batch.buy_basis_eur != null ? { price: batch.buy_basis_eur, week_from: batch.start_date, source: 'abrechnung', exact: true } : buyBaseAt(data, batch.start_date)
   const w = batch.start_weight_kg ?? null
   const lines: PriceLine[] = []
   lines.push({ label: `Basispreis ${kg(s.base_kg)}`, detail: basis ? basisText(basis) : 'kein Preis erfasst', eur: basis?.price ?? 0 })
@@ -94,14 +101,17 @@ export function buyCalc(batch: Pick<Batch, 'start_date' | 'animal_count' | 'star
     lines.push({ label: 'Gewichtszuschlag', detail: `${kg(d)} über ${kg(s.base_kg)} × ${eur(s.above_per_kg)}`, eur: r2(d * s.above_per_kg) })
   }
   if (s.quality) lines.push({ label: 'Qualitätszuschlag', eur: s.quality })
+  actualLine(lines, batch.buy_net_eur, batch.animal_count)
   return finish(basis, batch.animal_count, w, lines, data.prices.vat_pct)
 }
 
 /** Verkauf: VEZG 25 kg, Gewichtszuschlag gestaffelt, Qualitäts- und Tierwohlzuschlag, MwSt. */
 /** priceDate: Notierung eines anderen Tages verwenden (z. B. der Einstallwoche) */
-export function sellCalc(e: Pick<AnimalEvent, 'event_date' | 'count' | 'weight_kg'>, data: Pick<FarmData, 'pigPrices' | 'prices'>, priceDate?: string): PigCalc {
+export function sellCalc(e: Pick<AnimalEvent, 'event_date' | 'count' | 'weight_kg' | 'price_net_eur' | 'basis_eur'>, data: Pick<FarmData, 'pigPrices' | 'prices'>, priceDate?: string): PigCalc {
   const s = data.prices.sell
-  const basis = priceAt(data.pigPrices, 'kg25', priceDate ?? e.event_date)
+  // Mit anderem Stichtag (Vergleich „gleiche Notierung“) gilt die Notierung dieses Tages und keine Abrechnung
+  const actual = priceDate == null
+  const basis: PriceBasis | null = actual && e.basis_eur != null ? { price: e.basis_eur, week_from: e.event_date, source: 'abrechnung', exact: true } : priceAt(data.pigPrices, 'kg25', priceDate ?? e.event_date)
   const w = e.weight_kg && e.count ? e.weight_kg / e.count : null
   const lines: PriceLine[] = []
   lines.push({ label: `VEZG-Notierung ${kg(s.base_kg)}`, detail: basis ? basisText(basis) : 'kein Preis erfasst', eur: basis?.price ?? 0 })
@@ -115,6 +125,7 @@ export function sellCalc(e: Pick<AnimalEvent, 'event_date' | 'count' | 'weight_k
     lines.push({ label: 'Gewichtsabzug', detail: `${kg(r2(d))} unter ${kg(s.base_kg)} × ${eur(s.below_per_kg)}`, eur: -r2(d * s.below_per_kg) })
   }
   if (s.quality) lines.push({ label: 'Qualitätszuschlag', eur: s.quality })
+  if (actual) actualLine(lines, e.price_net_eur, e.count)
   if (s.welfare) lines.push({ label: 'Tierwohlzuschlag', eur: s.welfare })
   return finish(basis, e.count, w, lines, data.prices.vat_pct)
 }
@@ -122,6 +133,7 @@ export function sellCalc(e: Pick<AnimalEvent, 'event_date' | 'count' | 'weight_k
 const num0 = (n: number) => n.toLocaleString('de-DE', { maximumFractionDigits: 1 })
 const fmtD = (iso: string) => { const [y, m, d] = iso.split('-'); return `${d}.${m}.${y}` }
 export function basisText(b: PriceBasis) {
+  if (b.source === 'abrechnung') return 'laut Abrechnung (Import)'
   const src = b.source === 'vezg' ? 'VEZG' : b.source === 'rvv' ? 'VEZG über RVV' : b.source === 'hand' ? 'von Hand' : 'Beispiel'
   const der = b.derived ? ` · aus VEZG 25 kg ${eur(b.derived.from)} − ${eur(b.derived.diff)}` : ''
   return `Woche ab ${fmtD(b.week_from)} · ${src}${der}${b.exact ? '' : ' · letzter bekannter Preis'}`
@@ -175,6 +187,26 @@ export function feedCost(bookings: { mix: Mix; at: number; kg: number }[], data:
   return { net, vat, gross: r2(net + vat), avgEurDt: pricedKg > 0 ? r2(net / pricedKg * 100) : null, bySilo, missingKg: allKg - pricedKg }
 }
 
+/** Futterkosten eines Durchgangs: Mischungen plus Futter laut Abrechnung (Import) */
+export function batchFeedCost(r: { batch: Pick<Batch, 'feed_import'>; feed: { bookings: { mix: Mix; at: number; kg: number }[] } }, data: Pick<FarmData, 'deliveries' | 'mixes' | 'silos' | 'prices'>): FeedCost {
+  const f = feedCost(r.feed.bookings, data)
+  const imp = r.batch.feed_import ?? []
+  if (!imp.length) return f
+  const extra = imp.map((x) => ({ siloId: `import:${x.name}`, name: x.name, kg: x.kg, net: x.eur_dt != null ? r2(x.kg / 100 * x.eur_dt) : 0, eurDt: x.eur_dt }))
+  const bySilo = [...f.bySilo, ...extra]
+  const net = r2(bySilo.reduce((a, s) => a + s.net, 0))
+  const priced = bySilo.filter((s) => s.eurDt != null).reduce((a, s) => a + s.kg, 0)
+  const vat = r2(net * data.prices.vat_pct / 100)
+  return { net, vat, gross: r2(net + vat), avgEurDt: priced > 0 ? r2(net / priced * 100) : null, bySilo, missingKg: f.missingKg + imp.filter((x) => x.eur_dt == null).reduce((a, x) => a + x.kg, 0) }
+}
+
+/** Kosten eines Durchgangs: Pauschalen je Ferkel, ersetzt durch Beträge laut Abrechnung, wenn vorhanden */
+export function batchCosts(batch: Pick<Batch, 'animal_count' | 'cost_override'>, prices: Pick<PriceSettings, 'costs'>) {
+  const c = costsOf(prices), o = batch.cost_override ?? {}, n = batch.animal_count
+  const one = (v: number | null | undefined, per: number) => v != null ? { eur: r2(v), actual: true, per } : { eur: r2(n * per), actual: false, per }
+  return { vet: one(o.vet, c.vet_per_pig), power: one(o.power, c.power_per_pig), gas: one(o.gas, c.gas_per_pig), other: one(o.other, c.other_per_pig) }
+}
+
 // ───────────────────────── Rechnung (Verkauf) ─────────────────────────
 
 export const DEFAULT_INVOICE = { seller: '', tax_no: '', iban: '', bank: '', prefix: `RE-${new Date().getFullYear()}-`, next_no: 1 }
@@ -211,10 +243,9 @@ export function batchResult(r: { batch: Batch; sales: AnimalEvent[]; feed: { boo
   const buy = buyCalc(r.batch, data)
   const sell = r.sales.reduce((a, e) => a + sellCalc(e, data).netTotal, 0)
   const sold = r.sales.reduce((a, e) => a + e.count, 0)
-  const feed = feedCost(r.feed.bookings, data)
-  const c = costsOf(data.prices)
-  const n = r.batch.animal_count
-  const vet = r2(n * c.vet_per_pig), other = r2(n * c.other_per_pig), power = r2(n * c.power_per_pig), gas = r2(n * c.gas_per_pig)
+  const feed = batchFeedCost(r, data)
+  const k = batchCosts(r.batch, data.prices)
+  const vet = k.vet.eur, other = k.other.eur, power = k.power.eur, gas = k.gas.eur
   const net = r2(sell - buy.netTotal - feed.net - vet - other - power - gas)
   return { sell: r2(sell), buy: buy.netTotal, feed: feed.net, vet, other, power, gas, net, sold, perSold: sold ? net / sold : null }
 }

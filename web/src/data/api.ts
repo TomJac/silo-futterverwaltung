@@ -32,6 +32,7 @@ export interface Api {
   updateCorrection(c: StockCorrection): Promise<void>
   deleteCorrection(id: string): Promise<void>
   addBatch(b: Omit<Batch, 'id'>): Promise<void>
+  importBatches(items: { batch: Batch; events: AnimalEvent[] }[]): Promise<void>
   addEvent(e: Omit<AnimalEvent, 'id'>): Promise<void>
   addJournal(j: Omit<JournalEntry, 'id'>): Promise<void>
   saveTask(t: Omit<Task, 'id'> & { id?: string }): Promise<void>

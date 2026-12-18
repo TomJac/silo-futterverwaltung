@@ -1,4 +1,4 @@
-import type { FarmData, PigPrice } from '../types'
+import type { AnimalEvent, Batch, FarmData, PigPrice } from '../types'
 import { defaultPrices } from '../prices'
 import { DEFAULT_GROWTH } from '../domain'
 import { DEFAULT_MIX_PLAN } from '../mixplan'
@@ -69,6 +69,14 @@ export const OPS = {
   updateEvent(d: FarmData, [e]: Args) { d.events = d.events.map((o) => (o.id === e.id ? { ...o, ...e, id: o.id, edited_at: nowIso() } : o)) },
   deleteEvent(d: FarmData, [id]: Args) { d.events = d.events.filter((e) => e.id !== id) },
   addBatch(d: FarmData, [b]: Args, uid: () => string) { d.batches.push({ ...b, id: uid() }) },
+  /** Abgeschlossene Durchgänge mit Verkäufen/Verlusten übernehmen (Import); IDs kommen fertig mit */
+  importBatches(d: FarmData, [items]: Args) {
+    for (const it of items as { batch: Batch; events: AnimalEvent[] }[]) {
+      if (d.batches.some((b) => b.id === it.batch.id)) continue
+      d.batches.push(it.batch)
+      d.events.push(...it.events)
+    }
+  },
   updateBatch(d: FarmData, [b]: Args) {
     d.batches = d.batches.map((x) => (x.id === b.id ? { ...x, start_date: b.start_date, animal_count: b.animal_count, start_weight_kg: b.start_weight_kg ?? null, supplier: b.supplier ?? null, compartments: b.compartments ?? null, note: b.note ?? null, edited_by: b.edited_by ?? null, edited_at: nowIso() } : x))
   },

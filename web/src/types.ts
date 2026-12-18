@@ -99,6 +99,13 @@ export interface Batch extends Edited {
   /** Belegte Abteile 1–4 (leer = ganzer Stall) */
   compartments?: number[] | null
   note: string | null
+  /** Ist-Werte laut Abrechnung (z. B. aus dem Excel-Import): Einkauf netto gesamt und 8-kg-Notierung */
+  buy_net_eur?: number | null
+  buy_basis_eur?: number | null
+  /** Futter laut Abrechnung, wenn nicht über Mischungen gebucht (Import) */
+  feed_import?: { name: string; kg: number; eur_dt: number | null }[] | null
+  /** Kosten laut Abrechnung in € (ersetzen die Pauschalen) */
+  cost_override?: { vet?: number | null; power?: number | null; gas?: number | null; other?: number | null } | null
 }
 
 export type { GrowthSettings } from "./domain"
@@ -131,6 +138,9 @@ export interface AnimalEvent extends Edited {
   invoice_no?: string | null
   invoice_date?: string | null
   invoice_address?: string | null
+  /** Verkauf laut Abrechnung: Erlös netto gesamt ohne Tierwohl, und VEZG-Notierung */
+  price_net_eur?: number | null
+  basis_eur?: number | null
   note: string | null      // z. B. Verlustursache
   created_by: string
 }

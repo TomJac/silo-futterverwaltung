@@ -7,6 +7,7 @@ import { kgText } from '../domain'
 import { BatchReportBody, CloseBatchSheet, compText, diffText, type ReportSection } from './BatchReport'
 import { BatchForm } from './Animals'
 import { Empty, fmtDate } from './ui'
+import { BatchImportSheet } from './BatchImport'
 
 const num = (n: number, d = 0) => n.toLocaleString('de-DE', { maximumFractionDigits: d, minimumFractionDigits: d })
 const eur = (n: number) => n.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €'
@@ -23,6 +24,7 @@ function status(r: BatchReport, duration: number) {
 export default function Batches({ ctx }: { ctx: Ctx }) {
   const { data } = ctx
   const [stable, setStable] = useState<'all' | 'neu' | 'alt'>('all')
+  const [importing, setImporting] = useState(false)
   const [sel, setSelRaw] = useState<string | null>(() => ctx.action?.startsWith('batch:') ? ctx.action.slice(6) : null)
   useEffect(() => { if (ctx.action?.startsWith('batch:')) ctx.clearAction() }, [])
   const setSel = (id: string | null) => { setSelRaw(id); window.scrollTo(0, 0) }
@@ -36,7 +38,8 @@ export default function Batches({ ctx }: { ctx: Ctx }) {
   const running = shown.filter((x) => x.r.running), done = shown.filter((x) => !x.r.running)
   return (
     <>
-      <div className="page-head"><h1>Durchgänge</h1></div>
+      <div className="page-head"><h1>Durchgänge</h1>{ctx.seePrices && <div className="actions"><button onClick={() => setImporting(true)}>Aus Excel importieren</button></div>}</div>
+      {importing && <BatchImportSheet ctx={ctx} onClose={() => setImporting(false)} />}
       <div className="segmented batch-filter">
         <button className={stable === 'all' ? 'active' : ''} onClick={() => setStable('all')}>Alle</button>
         {BATCH_STABLES.map((s) => <button key={s.id} className={stable === s.id ? 'active' : ''} onClick={() => setStable(s.id)}>{s.title}</button>)}
