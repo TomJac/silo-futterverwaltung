@@ -2,11 +2,12 @@ import { useState } from 'react'
 import type { Ctx } from '../App'
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { isoWeek, mondayOf } from '../vezg'
-import type { PigPrice } from '../types'
+import type { PigPrice, PigPriceKind } from '../types'
+import { buyBaseAt, kindOf } from '../prices'
 import { ConfirmButton, NumberField, Sheet, fmtDate } from './ui'
 
 const eur = (n: number) => n.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-const SOURCE = { vezg: 'automatisch von vezg.de', hand: 'von Hand eingetragen', demo: 'Beispielwert' } as const
+const SOURCE = { vezg: 'automatisch von vezg.de', rvv: 'automatisch von rvv-verbund.de', hand: 'von Hand eingetragen', demo: 'Beispielwert' } as const
 const sunday = (mon: string) => { const d = new Date(`${mon}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + 6); return d.toISOString().slice(0, 10) }
 const kw = (mon: string) => `KW ${isoWeek(mon).week}`
 const addDays = (iso: string, n: number) => { const d = new Date(`${iso}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10) }
@@ -15,7 +16,8 @@ const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(
 /** Übersicht: VEZG-Ferkelpreis der aktuellen Woche mit Veränderung zur Vorwoche */
 export function PigPriceCard({ ctx }: { ctx: Ctx }) {
   const [open, setOpen] = useState(false)
-  const list = [...(ctx.data.pigPrices ?? [])].sort((a, b) => a.week_from.localeCompare(b.week_from))
+  const list = (ctx.data.pigPrices ?? []).filter((p) => kindOf(p) === 'kg25').sort((a, b) => a.week_from.localeCompare(b.week_from))
+  const buy = buyBaseAt(ctx.data, today())
   const cur = list[list.length - 1]
   const prev = list[list.length - 2]
   const diff = cur && prev ? cur.price_eur - prev.price_eur : null
@@ -32,6 +34,7 @@ export function PigPriceCard({ ctx }: { ctx: Ctx }) {
         </div>
         <button className="link" onClick={() => setOpen(true)}>{cur ? 'Verlauf' : 'Eintragen'}</button>
       </div>
+      <div className="muted small pig-buy">Einkauf, Basispreis 8 kg: {buy ? <><strong>{eur(buy.price)} €</strong>{buy.derived ? ' (aus VEZG 25 kg abgeleitet)' : ` · ${kw(buy.week_from)}`}{!buy.exact ? ' · nicht aktuell' : ''}</> : <button className="link small" onClick={() => setOpen(true)}>eintragen</button>}</div>
       {list.length > 1 && <PriceChart list={list.slice(-12)} height={110} compact />}
       {open && <PigPriceSheet ctx={ctx} onClose={() => setOpen(false)} />}
     </section>
@@ -40,21 +43,29 @@ export function PigPriceCard({ ctx }: { ctx: Ctx }) {
 
 function PigPriceSheet({ ctx, onClose }: { ctx: Ctx; onClose: () => void }) {
   const { api, reload, data } = ctx
+  const derived = data.prices.buy.source === 'derived'
+  const [kind, setKind] = useState<PigPriceKind>('kg25')
   const thisMon = mondayOf(today())
   const [week, setWeek] = useState(thisMon)
   // Auswahl: nächste Woche, diese Woche und die 12 Wochen davor
   const weeks = Array.from({ length: 14 }, (_, i) => addDays(thisMon, 7 * (1 - i)))
   const [price, setPrice] = useState<number | null>(null)
   const [busy, setBusy] = useState(false)
-  const list = [...(data.pigPrices ?? [])].sort((a, b) => b.week_from.localeCompare(a.week_from))
+  const list = (data.pigPrices ?? []).filter((p) => kindOf(p) === kind).sort((a, b) => b.week_from.localeCompare(a.week_from))
   const save = async () => {
     setBusy(true)
-    await api.savePigPrice({ week_from: mondayOf(week), price_eur: price!, source: 'hand', created_by: api.userName })
+    await api.savePigPrice({ week_from: mondayOf(week), price_eur: price!, kind, source: 'hand', created_by: api.userName })
     await reload(); setPrice(null); setBusy(false)
   }
   return (
-    <Sheet title="Ferkelpreis VEZG" onClose={onClose}>
-      <p className="hint">{api.mode === 'local' ? 'Der Server im Betrieb liest den Preis alle 6 Stunden von vezg.de ab. ' : ''}Von Hand Eingetragenes hat Vorrang. Quelle: VEZG, Ferkel 25 kg / 200er Gruppe.</p>
+    <Sheet title="Ferkelpreise" onClose={onClose}>
+      <div className="segmented" role="tablist">
+        <button className={kind === 'kg25' ? 'active' : ''} onClick={() => setKind('kg25')}>VEZG 25 kg (Verkauf)</button>
+        <button className={kind === 'kg8' ? 'active' : ''} onClick={() => setKind('kg8')}>Basispreis 8 kg (Einkauf)</button>
+      </div>
+      {kind === 'kg25'
+        ? <p className="hint">{api.mode === 'local' ? 'Der Server im Betrieb liest den Preis alle 6 Stunden von vezg.de ab. ' : ''}Von Hand Eingetragenes hat Vorrang. Quelle: VEZG, Ferkel 25 kg / 200er Gruppe.</p>
+        : <p className="hint">Die VEZG veröffentlicht keinen 8-kg-Preis. {derived ? `Eingestellt: abgeleitet aus dem VEZG-25-kg-Preis minus ${eur(data.prices.buy.derived_diff)} €. Werte hier werden dann nicht genutzt.` : `${api.mode === 'local' ? 'Der Server liest den VEZG-Babyferkelpreis (8 kg) alle 6 Stunden aus der RVV-Preistabelle. ' : ''}Von Hand Eingetragenes hat Vorrang. Ohne Eintrag gilt der letzte bekannte Preis.`}</p>}
       <h3>Preis eintragen</h3>
       <label>Kalenderwoche
         <select value={week} onChange={(e) => setWeek(e.target.value)}>
@@ -83,7 +94,7 @@ function PigPriceSheet({ ctx, onClose }: { ctx: Ctx; onClose: () => void }) {
           })}
         </ul>
       )}
-      <p className="muted small">Quelle: <a href="https://www.vezg.de/preisinfo-ferkel.html" target="_blank" rel="noreferrer">vezg.de Preisinfo Ferkel</a></p>
+      <p className="muted small">Quelle: <a href="https://www.vezg.de/preisinfo-ferkel.html" target="_blank" rel="noreferrer">vezg.de Preisinfo Ferkel</a> · <a href="https://www.rvv-verbund.de/preisnotierungen/preistabelle-ferkel.html" target="_blank" rel="noreferrer">RVV Preistabelle Ferkel</a></p>
     </Sheet>
   )
 }

@@ -1,5 +1,6 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
-import type { FarmData, PigPrice } from '../types'
+import type { FarmData, PigPrice, PriceSettings } from '../types'
+import { defaultPrices } from '../prices'
 import { OPS } from './ops'
 import { uid, type Api, type Member } from './api'
 import { DEFAULT_GROWTH } from '../domain'
@@ -51,7 +52,7 @@ export function createCloudApi(farmId: string, userName: string): Api {
         fetchAll<any>(() => db.from('mixes').select('*').eq('farm_id', farmId).order('mixed_at')),
         fetchAll<any>(() => db.from('stock_corrections').select('*').eq('farm_id', farmId).order('measured_at')),
         fetchAll<any>(() => db.from('batches').select('*').eq('farm_id', farmId).order('start_date')),
-        db.from('farms').select('growth, mix_plan, people, lock_minutes, feed_silos, pig_prices').eq('id', farmId).single(),
+        db.from('farms').select('growth, mix_plan, people, lock_minutes, feed_silos, pig_prices, prices').eq('id', farmId).single(),
         db.from('farm_members').select('display_name').eq('farm_id', farmId),
         fetchAll<any>(() => db.from('animal_events').select('*').eq('farm_id', farmId).order('event_date')),
         fetchAll<any>(() => db.from('journal_entries').select('*').eq('farm_id', farmId).order('entry_date')),
@@ -59,7 +60,7 @@ export function createCloudApi(farmId: string, userName: string): Api {
       ])
       return {
         silos: silos.map((s) => num(s, ['capacity_kg', 'reorder_threshold_kg', 'lead_time_days', 'sort_index'])),
-        deliveries: deliveries.map((d) => num(d, ['amount_kg'])),
+        deliveries: deliveries.map((d) => num(d, ['amount_kg', 'price_eur_dt'])),
         mixes: mixes.map((m) => num(m, ['feed_alt_kg', 'feed_neu_kg', 'feed_tenne_kg'])),
         corrections: corrections.map((c) => num(c, ['measured_kg'])),
         batches: batches.map((b) => ({ ...num(b, ['animal_count']), start_weight_kg: b.start_weight_kg == null ? null : Number(b.start_weight_kg) })),
@@ -69,6 +70,7 @@ export function createCloudApi(farmId: string, userName: string): Api {
         lockMinutes: farm.data?.lock_minutes ?? 30,
         feedSilos: farm.data?.feed_silos ?? { alt: 4000, neu: 4000 },
         pigPrices: (farm.data?.pig_prices as PigPrice[] | null) ?? [],
+        prices: (farm.data?.prices as PriceSettings | null) ?? defaultPrices(),
         journal,
         tasks,
         events: events.map((e) => ({ ...num(e, ['count']), weight_kg: e.weight_kg == null ? null : Number(e.weight_kg) })),
@@ -100,6 +102,7 @@ export function createCloudApi(farmId: string, userName: string): Api {
     async addMix(m) { check(await db.from('mixes').insert({ ...m, farm_id: farmId })) },
     async conveyMix(id, f, at) { check(await db.from('mixes').update({ ...f, conveyed_at: at }).eq('id', id)) },
     async updateFeedSilos(f) { check(await db.from('farms').update({ feed_silos: f }).eq('id', farmId)) },
+    async updatePrices(p) { check(await db.from('farms').update({ prices: p }).eq('id', farmId)) },
     async deleteMix(id) { check(await db.from('mixes').delete().eq('parent_id', id)); check(await db.from('mixes').delete().eq('id', id)) },
     async addCorrection(c) { check(await db.from('stock_corrections').insert({ ...c, farm_id: farmId })) },
     async saveTask(t) {

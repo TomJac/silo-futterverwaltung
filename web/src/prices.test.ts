@@ -1,0 +1,59 @@
+import { describe, expect, it } from 'vitest'
+import { buyCalc, canSeePrices, defaultPrices, feedCost, priceAt, sellCalc } from './prices'
+import type { PigPrice } from './types'
+
+const pigPrices: PigPrice[] = [
+  { id: '1', week_from: '2026-12-07', price_eur: 30, source: 'vezg' },
+  { id: '2', week_from: '2026-12-14', price_eur: 31, source: 'vezg' },
+  { id: '3', week_from: '2026-12-14', price_eur: 22, kind: 'kg8', source: 'hand' },
+]
+const data = { pigPrices, prices: defaultPrices('Thomas') }
+
+describe('Ferkelpreise', () => {
+  it('nimmt die Notierung der Woche, sonst die letzte davor', () => {
+    expect(priceAt(pigPrices, 'kg25', '2026-12-16')?.price).toBe(31)
+    expect(priceAt(pigPrices, 'kg25', '2026-12-10')?.price).toBe(30)
+    expect(priceAt(pigPrices, 'kg25', '2026-12-30')?.exact).toBe(false)
+    expect(priceAt(pigPrices, 'kg8', '2026-12-16')?.price).toBe(22)
+  })
+  it('Einkauf: 7,5 kg → 0,50 € Abzug, Qualitätszuschlag 17,25, 7 % MwSt.', () => {
+    const c = buyCalc({ start_date: '2026-12-15', animal_count: 100, start_weight_kg: 7.5 }, data)
+    expect(c.lines.map((l) => l.eur)).toEqual([22, -0.5, 17.25])
+    expect(c.netPerPig).toBe(38.75)
+    expect(c.vatPerPig).toBe(2.71)
+    expect(c.grossPerPig).toBe(41.46)
+    expect(c.netTotal).toBe(3875)
+  })
+  it('Einkauf aus dem 25-kg-Preis abgeleitet', () => {
+    const d = { ...data, prices: { ...data.prices, buy: { ...data.prices.buy, source: 'derived' as const, derived_diff: 10 } } }
+    expect(buyCalc({ start_date: '2026-12-15', animal_count: 1, start_weight_kg: 8 }, d).lines[0].eur).toBe(21)
+  })
+  it('Verkauf: 32 kg → 5 kg × 1,20 + 2 kg × 0,75, Qualität 17,50, Tierwohl 4,50', () => {
+    const c = sellCalc({ event_date: '2026-12-16', count: 10, weight_kg: 320 }, data)
+    expect(c.lines.map((l) => l.eur)).toEqual([31, 6, 1.5, 17.5, 4.5])
+    expect(c.netPerPig).toBe(60.5)
+    expect(c.grossPerPig).toBe(64.74)
+    expect(c.grossTotal).toBe(647.35)
+  })
+  it('Verkauf: 27 kg nur Staffel bis 30 kg', () => {
+    const c = sellCalc({ event_date: '2026-12-16', count: 1, weight_kg: 27 }, data)
+    expect(c.lines.map((l) => l.eur)).toEqual([31, 2.4, 17.5, 4.5])
+  })
+  it('Preise nur für ausgewählte Personen', () => {
+    expect(canSeePrices(data, 'Thomas')).toBe(true)
+    expect(canSeePrices(data, 'Lukas')).toBe(false)
+    expect(canSeePrices({ prices: defaultPrices() }, 'Lukas')).toBe(true)
+  })
+  it('Futterkosten aus dem Lieferpreis je Silo', () => {
+    const mix = { id: 'm', mixed_at: '2026-12-10T06:00:00Z', components: [{ silo_id: 'a', kg: 900 }, { silo_id: 'b', kg: 100 }], additives: [] } as never
+    const deliveries = [
+      { id: 'd1', silo_id: 'a', delivered_at: '2026-12-01T10:00:00Z', price_eur_dt: 35 },
+      { id: 'd2', silo_id: 'b', delivered_at: '2026-12-01T10:00:00Z', price_eur_dt: 50 },
+    ] as never
+    const c = feedCost([{ mix, at: Date.parse('2026-12-10T06:00:00Z'), kg: 500 }], { deliveries, mixes: [mix], silos: [], prices: data.prices })
+    // 450 kg × 35 €/dt + 50 kg × 50 €/dt = 157,50 + 25 = 182,50
+    expect(c.net).toBe(182.5)
+    expect(c.gross).toBe(195.28)
+    expect(c.missingKg).toBe(0)
+  })
+})

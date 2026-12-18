@@ -1,4 +1,5 @@
-import type { FarmData } from '../types'
+import type { FarmData, PigPrice } from '../types'
+import { defaultPrices } from '../prices'
 import { DEFAULT_GROWTH } from '../domain'
 import { DEFAULT_MIX_PLAN } from '../mixplan'
 
@@ -26,6 +27,8 @@ export function normalize(data: FarmData, uid: () => string): FarmData {
   data.people ??= ['Thomas']
   data.lockMinutes ??= 30
   data.pigPrices ??= []
+  data.prices ??= defaultPrices(data.people[0])
+  data.prices.viewers ??= []
   if (!data.silos.length) {
     data.silos = [
       { id: uid(), name: 'Außensilo', sort_index: 1, capacity_kg: 30000, reorder_threshold_kg: 7500, lead_time_days: 2, feed_type: null, note_silo_no: 3 },
@@ -44,6 +47,7 @@ export const OPS = {
   addMix(d: FarmData, [m]: Args, uid: () => string) { d.mixes.push({ ...m, id: m.id ?? uid(), created_at: nowIso() }) },
   conveyMix(d: FarmData, [id, f, at]: Args) { d.mixes = d.mixes.map((m) => (m.id === id ? { ...m, ...f, conveyed_at: at } : m)) },
   updateFeedSilos(d: FarmData, [f]: Args) { d.feedSilos = f },
+  updatePrices(d: FarmData, [p]: Args) { d.prices = p },
   updateMix(d: FarmData, [m]: Args) { d.mixes = d.mixes.map((o) => (o.id === m.id ? { ...o, ...m, id: o.id, created_at: o.created_at, edited_at: nowIso() } : o)) },
   deleteMix(d: FarmData, [id]: Args) { d.mixes = d.mixes.filter((m) => m.id !== id && m.parent_id !== id) },
   addCorrection(d: FarmData, [c]: Args, uid: () => string) { d.corrections.push({ ...c, id: uid() }) },
@@ -70,10 +74,14 @@ export const OPS = {
   updateGrowth(d: FarmData, [g]: Args) { d.growth = g },
   /** Ferkelpreis einer Woche setzen (eine Woche = ein Eintrag; von Hand Eingetragenes überschreibt das Abgelesene) */
   savePigPrice(d: FarmData, [p]: Args, uid: () => string) {
-    const old = d.pigPrices.find((x) => x.week_from === p.week_from)
-    if (old && old.source === 'hand' && p.source === 'vezg') return
-    d.pigPrices = [...d.pigPrices.filter((x) => x.week_from !== p.week_from), { ...p, id: old?.id ?? uid(), created_at: nowIso() }]
+    const kind = p.kind ?? 'kg25'
+    const same = (x: PigPrice) => x.week_from === p.week_from && (x.kind ?? 'kg25') === kind
+    const old = d.pigPrices.find(same)
+    if (old && old.source === 'hand' && p.source !== 'hand') return
+    const rest = d.pigPrices.filter((x) => !same(x))
+    const mine = [...rest.filter((x) => (x.kind ?? 'kg25') === kind), { ...p, kind, id: old?.id ?? uid(), created_at: nowIso() }]
       .sort((a, b) => a.week_from.localeCompare(b.week_from)).slice(-104)
+    d.pigPrices = [...rest.filter((x) => (x.kind ?? 'kg25') !== kind), ...mine].sort((a, b) => a.week_from.localeCompare(b.week_from))
   },
   deletePigPrice(d: FarmData, [id]: Args) { d.pigPrices = d.pigPrices.filter((x) => x.id !== id) },
   updateMixPlan(d: FarmData, [p]: Args) { d.mixPlan = p },

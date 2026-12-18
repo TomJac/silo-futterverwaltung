@@ -36,3 +36,36 @@ export function isoWeek(isoDate: string): { week: number; year: number } {
   const jan4 = new Date(Date.UTC(year, 0, 4, 12))
   return { week: 1 + Math.round((d.getTime() - jan4.getTime()) / 86_400_000 / 7 - 3 / 7 + ((jan4.getUTCDay() + 6) % 7) / 7), year }
 }
+
+/** RVV-Preistabelle Ferkel: enthält je Woche VEZG 25 kg und VEZG-Babyferkel 8 kg (Basispreis Einkauf). */
+export const RVV_URL = 'https://www.rvv-verbund.de/preisnotierungen/preistabelle-ferkel.html'
+
+export interface RvvRow { week_from: string; kw: number; kg25: number | null; kg8: number | null }
+
+/** Liest die Wochenzeilen aus der RVV-Tabelle (neueste zuerst). Erwartet je Zeile:
+ *  „dd.mm. – dd.mm.  KW  25-kg-Preis  8-kg-Preis  …“, darüber eine Jahreszahl. */
+export function parseRvv(html: string, max = 12): RvvRow[] {
+  const text = html.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<\/(td|th)>/gi, ' | ').replace(/<\/tr>/gi, '\n').replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;|&#160;/g, ' ').replace(/&euro;/g, '€').replace(/&ndash;|&#8211;/g, '–').replace(/[ \t]+/g, ' ')
+  const out: RvvRow[] = []
+  const seen = new Set<string>()
+  let year: number | null = null
+  for (const line of text.split('\n')) {
+    const y = line.match(/\b(20\d{2})\b/)
+    const row = line.match(/(\d{1,2})\.(\d{1,2})\.?\s*(?:\d{4})?\s*\|?\s*[–\-—]\s*\|?\s*\d{1,2}\.\d{1,2}\.?(?:\s*\d{4})?\s*\|?\s*(\d{1,2})\s*\|\s*([\d.,]+|–|-)?\s*€?\s*\|\s*([\d.,]+|–|-)?\s*€?/)
+    if (!row) { if (y) year = Number(y[1]); continue }
+    const yBefore = line.slice(0, row.index).match(/\b(20\d{2})\b/g)
+    if (yBefore) year = Number(yBefore[yBefore.length - 1])
+    if (year == null) continue
+    const m = Number(row[2]), d = Number(row[1]), kw = Number(row[3])
+    const yy = m === 12 && kw <= 2 ? year - 1 : m === 1 && kw >= 52 ? year + 1 : year
+    const week_from = iso(yy, m, d)
+    if (seen.has(week_from)) continue
+    const val = (s?: string) => { if (!s || !/\d/.test(s)) return null; const v = num(s); return v > 0 && v < 1000 ? v : null }
+    const r = { week_from, kw, kg25: val(row[4]), kg8: val(row[5]) }
+    if (r.kg25 == null && r.kg8 == null) continue
+    seen.add(week_from); out.push(r)
+  }
+  return out.sort((a, b) => b.week_from.localeCompare(a.week_from)).slice(0, max)
+}

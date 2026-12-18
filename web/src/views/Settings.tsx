@@ -1,7 +1,7 @@
 import { Fold } from './ui'
 import { useEffect, useState } from 'react'
 import type { Ctx } from '../App'
-import { BATCH_STABLES, type Batch, type BatchStable, type Silo, type StockCorrection } from '../types'
+import { BATCH_STABLES, type PriceSettings, type Batch, type BatchStable, type Silo, type StockCorrection } from '../types'
 import { BatchForm } from './Animals'
 import { EMPTY_NOTE } from './Plant'
 import type { Member } from '../data/api'
@@ -43,6 +43,7 @@ export default function Settings({ ctx }: { ctx: Ctx }) {
 
       {data.silos.map((s) => <SiloSettings key={s.id} silo={s} ctx={ctx} />)}
       <FeedSiloSettings ctx={ctx} />
+      {ctx.seePrices && <PriceSettingsFold ctx={ctx} />}
 
       {farm && (
         <Fold title={<>Betrieb {farm.name}</>}>
@@ -344,6 +345,56 @@ function FeedSiloSettings({ ctx }: { ctx: Ctx }) {
       <NumberField label="Alter Stall" unit="kg" value={f.alt} onChange={(v) => setF({ ...f, alt: Math.max(0, Math.round(v ?? 0)) })} />
       <NumberField label="Neuer Stall" unit="kg" value={f.neu} onChange={(v) => setF({ ...f, neu: Math.max(0, Math.round(v ?? 0)) })} />
       <button className="primary" disabled={!dirty} onClick={async () => { await api.updateFeedSilos(f); await reload() }}>Speichern</button>
+    </Fold>
+  )
+}
+
+/** Preise: Zu- und Abschläge für Einkauf und Verkauf, MwSt., wer Preise sehen darf */
+function PriceSettingsFold({ ctx }: { ctx: Ctx }) {
+  const { api, data, reload } = ctx
+  const [p, setP] = useState(data.prices)
+  useEffect(() => setP(data.prices), [data.prices])
+  const dirty = JSON.stringify(p) !== JSON.stringify(data.prices)
+  const n = (v: number | null) => Math.max(0, v ?? 0)
+  const buy = (k: keyof PriceSettings['buy'], v: unknown) => setP({ ...p, buy: { ...p.buy, [k]: v } })
+  const sell = (k: keyof PriceSettings['sell'], v: unknown) => setP({ ...p, sell: { ...p.sell, [k]: v } })
+  const toggle = (name: string) => setP({ ...p, viewers: p.viewers.includes(name) ? p.viewers.filter((x) => x !== name) : [...p.viewers, name] })
+  const lockout = p.viewers.length > 0 && !p.viewers.includes(ctx.user)
+  return (
+    <Fold title={<>Preise</>}>
+      <h3>Wer sieht Preise?</h3>
+      <div className="segmented viewers">
+        {data.people.map((name) => <button key={name} className={p.viewers.includes(name) ? 'active' : ''} aria-pressed={p.viewers.includes(name)} onClick={() => toggle(name)}>{name}</button>)}
+      </div>
+      <p className="hint">{p.viewers.length ? 'Nur diese Personen sehen Ferkel- und Futterpreise und die Rechnung je Durchgang.' : 'Niemand ausgewählt: alle sehen die Preise.'} Die Preise sind in der App ausgeblendet, aber nicht verschlüsselt.</p>
+      {lockout && <p className="warn-text small">Du nimmst dich selbst heraus und siehst die Preise nach dem Speichern nicht mehr.</p>}
+
+      <NumberField label="MwSt." unit="%" value={p.vat_pct} onChange={(v) => setP({ ...p, vat_pct: n(v) })} />
+
+      <h3>Einkauf (8-kg-Ferkel)</h3>
+      <div className="form-row">
+        <span>Basispreis 8 kg</span>
+        <select value={p.buy.source} onChange={(e) => buy('source', e.target.value)}>
+          <option value="hand">Preisliste (RVV automatisch, sonst von Hand)</option>
+          <option value="derived">aus VEZG 25 kg ableiten</option>
+        </select>
+      </div>
+      {p.buy.source === 'derived' && <NumberField label="Abstand zum 25-kg-Preis" unit="€" value={p.buy.derived_diff} onChange={(v) => buy('derived_diff', v ?? 0)} />}
+      <NumberField label="Basisgewicht" unit="kg" value={p.buy.base_kg} onChange={(v) => buy('base_kg', n(v))} />
+      <NumberField label="Abzug je kg darunter" unit="€" value={p.buy.below_per_kg} onChange={(v) => buy('below_per_kg', n(v))} />
+      <NumberField label="Zuschlag je kg darüber" unit="€" value={p.buy.above_per_kg} onChange={(v) => buy('above_per_kg', n(v))} />
+      <NumberField label="Qualitätszuschlag" unit="€/Ferkel" value={p.buy.quality} onChange={(v) => buy('quality', n(v))} />
+
+      <h3>Verkauf (VEZG 25 kg)</h3>
+      <NumberField label="Basisgewicht" unit="kg" value={p.sell.base_kg} onChange={(v) => sell('base_kg', n(v))} />
+      <NumberField label="Zuschlag je kg bis Grenze" unit="€" value={p.sell.band_per_kg} onChange={(v) => sell('band_per_kg', n(v))} />
+      <NumberField label="Grenze" unit="kg" value={p.sell.band_to_kg} onChange={(v) => sell('band_to_kg', n(v))} />
+      <NumberField label="Zuschlag je kg über Grenze" unit="€" value={p.sell.above_per_kg} onChange={(v) => sell('above_per_kg', n(v))} />
+      <NumberField label="Abzug je kg unter Basis" unit="€" value={p.sell.below_per_kg} onChange={(v) => sell('below_per_kg', n(v))} />
+      <NumberField label="Qualitätszuschlag" unit="€/Ferkel" value={p.sell.quality} onChange={(v) => sell('quality', n(v))} />
+      <NumberField label="Tierwohlzuschlag" unit="€/Ferkel" value={p.sell.welfare} onChange={(v) => sell('welfare', n(v))} />
+      <p className="hint">Futterpreise trägst du bei jeder Lieferung ein (€ je dt netto).</p>
+      <button className="primary" disabled={!dirty} onClick={async () => { await api.updatePrices(p); await reload() }}>Speichern</button>
     </Fold>
   )
 }

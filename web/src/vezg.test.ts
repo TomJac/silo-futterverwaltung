@@ -29,3 +29,22 @@ describe('Kalenderwoche', () => {
     expect(isoWeek('2025-12-29')).toEqual({ week: 1, year: 2026 })
   })
 })
+
+import { parseRvv } from './vezg'
+describe('RVV-Preistabelle Ferkel', () => {
+  const html = `<h2>Notierungszeitraum 2026</h2><table><thead><tr><th>Nz.*</th><th>KW</th><th>Ferkel (25 kg)<br>VEZG</th><th>Babyferkel (8 kg)<br>VEZG</th><th>Ferkel (25 kg)<br>URS</th></tr></thead>
+  <tbody><tr><td>21.12. – 10.01.</td><td>52</td><td>32,00 &euro;</td><td>18,60 &euro;</td><td>33,00 &euro;</td></tr>
+  <tr><td>14.12. &ndash; 20.12.</td><td>51</td><td>31,00 €</td><td>18,00 €</td><td>32,00 €</td></tr>
+  <tr><td>07.12. - 13.12.</td><td>50</td><td>30,00 €</td><td>17,40 €</td><td>31,00 €</td></tr></tbody></table>
+  <h2>2025</h2><table><tr><td>29.12. – 04.01.</td><td>1</td><td>40,00 €</td><td>24,00 €</td><td>41,00 €</td></tr>
+  <tr><td>15.12. – 21.12.</td><td>51</td><td>39,00 €</td><td>23,00 €</td><td>40,00 €</td></tr></table>`
+  it('liest Woche, 25-kg- und 8-kg-Preis', () => {
+    const r = parseRvv(html)
+    expect(r[0]).toEqual({ week_from: '2026-12-21', kw: 52, kg25: 32, kg8: 18.6 })
+    expect(r[1].kg8).toBe(18)
+    expect(r[2].week_from).toBe('2026-12-07')
+    expect(r.find((x) => x.kw === 1)?.week_from).toBe('2024-12-29')
+    expect(r.find((x) => x.week_from === '2025-12-15')?.kg25).toBe(39)
+  })
+  it('leere Seite: keine Zeilen', () => expect(parseRvv('<p>nichts</p>')).toEqual([]))
+})

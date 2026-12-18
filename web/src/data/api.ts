@@ -1,4 +1,4 @@
-import type { AnimalEvent, JournalEntry, Task, Batch, Delivery, FarmData, GrowthSettings, Mix, MixPlan, PigPrice, Silo, StockCorrection } from '../types'
+import type { AnimalEvent, JournalEntry, Task, Batch, Delivery, FarmData, GrowthSettings, Mix, MixPlan, PigPrice, PriceSettings, Silo, StockCorrection } from '../types'
 
 export type NewDelivery = Omit<Delivery, 'id' | 'scan_path' | 'created_at'>
 export type NewMix = Omit<Mix, 'id' | 'created_at'> & { id?: string }
@@ -23,6 +23,7 @@ export interface Api {
   /** Mischung in die Fütterung fördern (Mengen je Stall + Zeitpunkt) */
   conveyMix(id: string, feeds: Pick<Mix, 'feed_alt_kg' | 'feed_neu_kg' | 'feed_tenne_kg' | 'feed_alt_comps' | 'feed_neu_comps' | 'feed_alt_batch' | 'feed_neu_batch'>, at: string): Promise<void>
   updateFeedSilos(f: { alt: number; neu: number }): Promise<void>
+  updatePrices(p: PriceSettings): Promise<void>
   addCorrection(c: NewCorrection): Promise<void>
   updateCorrection(c: StockCorrection): Promise<void>
   deleteCorrection(id: string): Promise<void>

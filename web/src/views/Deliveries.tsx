@@ -62,6 +62,7 @@ export default function Deliveries({ ctx }: { ctx: Ctx }) {
             <dt>Menge</dt><dd>{kgText(detail.amount_kg)}</dd>
             <dt>Lieferdatum</dt><dd>{fmtDate(detail.delivered_at)}</dd>
             <dt>Lieferant</dt><dd>{detail.supplier || '–'}</dd>
+            {ctx.seePrices && <><dt>Preis</dt><dd>{detail.price_eur_dt ? `${detail.price_eur_dt.toLocaleString('de-DE', { minimumFractionDigits: 2 })} €/dt netto · ${(detail.amount_kg / 100 * detail.price_eur_dt).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €` : '–'}</dd></>}
             <dt>Lieferschein-Nr.</dt><dd>{detail.note_number || '–'}</dd>
             <dt>Erfasst von</dt><dd>{detail.created_by}<EditedNote item={detail} /></dd>
           </dl>
@@ -86,6 +87,10 @@ function DeliveryForm({ ctx, silo, delivery, onClose }: { ctx: Ctx; silo?: strin
   const [date, setDate] = useState(origDate ?? new Date().toISOString().slice(0, 10))
   const [supplier, setSupplier] = useState(delivery?.supplier ?? '')
   const [noteNumber, setNoteNumber] = useState(delivery?.note_number ?? '')
+  // Futterpreis: vorbelegt mit dem letzten Preis dieses Silos
+  const lastPrice = (id: string) => [...data.deliveries].filter((d) => d.silo_id === id && d.price_eur_dt).sort((a, b) => b.delivered_at.localeCompare(a.delivered_at))[0]?.price_eur_dt ?? null
+  const [price, setPrice] = useState<number | null>(delivery ? delivery.price_eur_dt ?? null : lastPrice(start?.id ?? ''))
+  const [priceTouched, setPriceTouched] = useState(!!delivery)
   const [scan, setScan] = useState<Blob | null>(null)
   const [preview, setPreview] = useState<string | null>(null)
   const [progress, setProgress] = useState<number | null>(null)
@@ -109,7 +114,7 @@ function DeliveryForm({ ctx, silo, delivery, onClose }: { ctx: Ctx; silo?: strin
       const byNo = r.siloNo != null ? data.silos.find((s) => s.note_silo_no === r.siloNo) : undefined
       const byFeed = r.feedType ? data.silos.find((s) => s.feed_type && r.feedType!.toLowerCase().includes(s.feed_type.toLowerCase())) : undefined
       const match = byNo ?? byFeed
-      if (match) { setSiloId(match.id); found.push('Silo') }
+      if (match) { setSiloId(match.id); found.push('Silo'); if (!priceTouched) setPrice(lastPrice(match.id)) }
       setScanMsg(found.length ? `Erkannt: ${found.join(', ')}. Bitte prüfen.` : 'Nichts erkannt, bitte von Hand eintragen. Das Bild wird trotzdem gespeichert.')
     } catch {
       setScanMsg('Texterkennung nicht möglich (keine Internetverbindung?). Das Bild wird trotzdem gespeichert.')
@@ -126,11 +131,11 @@ function DeliveryForm({ ctx, silo, delivery, onClose }: { ctx: Ctx; silo?: strin
       const delivered_at = delivery && date === origDate ? delivery.delivered_at : date === today ? new Date().toISOString() : new Date(`${date}T12:00:00`).toISOString()
       if (delivery) {
         await api.updateDelivery({ ...delivery, silo_id: siloId, delivered_at, feed_type: feedType.trim(), amount_kg: amount,
-          supplier: supplier.trim() || null, note_number: noteNumber.trim() || null, edited_by: api.userName })
+          supplier: supplier.trim() || null, note_number: noteNumber.trim() || null, price_eur_dt: price || null, edited_by: api.userName })
         await reload(); onClose(); return
       }
       await api.addDelivery({ silo_id: siloId, delivered_at, feed_type: feedType.trim(), amount_kg: amount,
-        supplier: supplier.trim() || null, note_number: noteNumber.trim() || null, created_by: api.userName }, scan ?? undefined)
+        supplier: supplier.trim() || null, note_number: noteNumber.trim() || null, price_eur_dt: price || null, created_by: api.userName }, scan ?? undefined)
       const silo = data.silos.find((s) => s.id === siloId)
       if (silo && feedType.trim() && silo.feed_type !== feedType.trim()) await api.updateSilo({ ...silo, feed_type: feedType.trim() })
       await reload(); onClose()
@@ -147,7 +152,7 @@ function DeliveryForm({ ctx, silo, delivery, onClose }: { ctx: Ctx; silo?: strin
         {preview && <img className="scan" src={preview} alt="Lieferschein" />}
       </div>}
       <label>Silo
-        <select value={siloId} onChange={(e) => { setSiloId(e.target.value); const s = data.silos.find((x) => x.id === e.target.value); if (s?.feed_type) setFeedType(s.feed_type) }}>
+        <select value={siloId} onChange={(e) => { setSiloId(e.target.value); const s = data.silos.find((x) => x.id === e.target.value); if (s?.feed_type) setFeedType(s.feed_type); if (!priceTouched) setPrice(lastPrice(e.target.value)) }}>
           {data.silos.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
         </select>
       </label>
@@ -158,6 +163,7 @@ function DeliveryForm({ ctx, silo, delivery, onClose }: { ctx: Ctx; silo?: strin
         </select>
       </label>
       <NumberField label="Menge" value={amount} onChange={setAmount} />
+      {ctx.seePrices && <NumberField label="Preis netto" unit="€/dt" value={price} onChange={(v) => { setPrice(v); setPriceTouched(true) }} />}
       <label>Lieferdatum<input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></label>
       <label>Lieferant <span className="muted small">(optional)</span><input value={supplier} onChange={(e) => setSupplier(e.target.value)} /></label>
       <label>Lieferschein-Nr. <span className="muted small">(optional)</span><input value={noteNumber} onChange={(e) => setNoteNumber(e.target.value)} /></label>

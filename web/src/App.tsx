@@ -1,3 +1,4 @@
+import { canSeePrices } from './prices'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { Api } from './data/api'
 import type { FarmData } from './types'
@@ -52,6 +53,10 @@ export interface Ctx {
   action: Action | null
   clearAction: () => void
   onLeaveDemo?: () => void
+  /** Angemeldete Person */
+  user: string
+  /** Darf die Person Preise sehen? */
+  seePrices: boolean
   /** Benutzer wechseln (zeigt den Sperrbildschirm) */
   switchUser: () => void
 }
@@ -113,7 +118,7 @@ export default function App({ api, onLeaveDemo }: { api: Api; onLeaveDemo?: () =
   if (!user) return <LockScreen people={data.people} current={null} onChoose={choose}
     onAddPerson={async (n) => { await api.updatePeople([...data.people, n], data.lockMinutes); await reload() }} />
 
-  const ctx: Ctx = { switchUser: lock, api, data, reload, windowDays, forecasts, learned, feedLevels, setWindowDays, action, clearAction: () => setAction(null), onLeaveDemo,
+  const ctx: Ctx = { user, seePrices: canSeePrices(data, user), switchUser: lock, api, data, reload, windowDays, forecasts, learned, feedLevels, setWindowDays, action, clearAction: () => setAction(null), onLeaveDemo,
     go: (t, a) => { setTab(t); setAction(a ?? null) } }
 
   const todayIso = new Date().toLocaleDateString('sv-SE')

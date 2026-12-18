@@ -1,0 +1,102 @@
+import { useMemo, useState } from 'react'
+import type { Ctx } from '../App'
+import type { BatchReport } from '../report'
+import { buyCalc, feedCost, sellCalc, type PigCalc } from '../prices'
+import { kgText } from '../domain'
+import { fmtDate } from './ui'
+
+const eur = (n: number) => n.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €'
+const num = (n: number, d = 0) => n.toLocaleString('de-DE', { maximumFractionDigits: d, minimumFractionDigits: d })
+
+/** Rechnung je Ferkel Zeile für Zeile, dann Summe über alle Tiere */
+function CalcTable({ c, vat, what }: { c: PigCalc; vat: number; what: string }) {
+  return (
+    <table className="calc">
+      <tbody>
+        {c.lines.map((l, k) => (
+          <tr key={k}><td>{l.label}{l.detail && <div className="muted small">{l.detail}</div>}</td><td className="num">{l.eur < 0 ? '−' : k ? '+' : ''}{eur(Math.abs(l.eur))}</td></tr>
+        ))}
+        <tr className="sum"><td>Netto je Ferkel</td><td className="num">{eur(c.netPerPig)}</td></tr>
+        <tr><td>+ MwSt. {num(vat, 1)} %</td><td className="num">{eur(c.vatPerPig)}</td></tr>
+        <tr className="sum"><td>Brutto je Ferkel</td><td className="num">{eur(c.grossPerPig)}</td></tr>
+        <tr><td colSpan={2} className="muted small">{num(c.count)} Ferkel × {eur(c.netPerPig)} netto</td></tr>
+        <tr><td>{what} netto</td><td className="num">{eur(c.netTotal)}</td></tr>
+        <tr><td>+ MwSt. {num(vat, 1)} %</td><td className="num">{eur(c.vatTotal)}</td></tr>
+        <tr className="total"><td>{what} brutto</td><td className="num">{eur(c.grossTotal)}</td></tr>
+      </tbody>
+    </table>
+  )
+}
+
+/** Preise eines Durchgangs: Einkauf, Verkäufe, Futterkosten und Ergebnis (nur für berechtigte Personen) */
+export function BatchPrices({ ctx, r }: { ctx: Ctx; r: BatchReport }) {
+  const { data } = ctx
+  const vat = data.prices.vat_pct
+  const [open, setOpen] = useState<string | null>(null)
+  const buy = useMemo(() => buyCalc(r.batch, data), [r.batch, data])
+  const sales = useMemo(() => r.sales.map((e) => ({ e, c: sellCalc(e, data) })), [r.sales, data])
+  const feed = useMemo(() => feedCost(r.feed.bookings, data), [r.feed.bookings, data])
+  const sellNet = sales.reduce((a, x) => a + x.c.netTotal, 0)
+  const sellGross = sales.reduce((a, x) => a + x.c.grossTotal, 0)
+  const sold = sales.reduce((a, x) => a + x.e.count, 0)
+  const resNet = sellNet - buy.netTotal - feed.net
+  const resGross = sellGross - buy.grossTotal - feed.gross
+  const toggle = (k: string) => setOpen(open === k ? null : k)
+  return (
+    <div className="batch-prices">
+      <h3>Preise und Ergebnis{r.running && <span className="badge plan">vorläufig</span>}</h3>
+      <table className="calc overview">
+        <thead><tr><th></th><th className="num">netto</th><th className="num">brutto</th></tr></thead>
+        <tbody>
+          <tr><td>Verkauf ({num(sold)} Ferkel)</td><td className="num">{eur(sellNet)}</td><td className="num">{eur(sellGross)}</td></tr>
+          <tr><td>− Einkauf ({num(buy.count)} Ferkel)</td><td className="num">{eur(buy.netTotal)}</td><td className="num">{eur(buy.grossTotal)}</td></tr>
+          <tr><td>− Futter ({kgText(r.feed.kg)})</td><td className="num">{eur(feed.net)}</td><td className="num">{eur(feed.gross)}</td></tr>
+          <tr className="total"><td>Ergebnis</td><td className={`num ${resNet < 0 ? 'danger-text' : ''}`}>{eur(resNet)}</td><td className={`num ${resGross < 0 ? 'danger-text' : ''}`}>{eur(resGross)}</td></tr>
+          {sold > 0 && <tr><td className="muted small">je verkauftem Ferkel</td><td className="num muted small">{eur(resNet / sold)}</td><td className="num muted small">{eur(resGross / sold)}</td></tr>}
+        </tbody>
+      </table>
+      {r.running && <p className="hint">Der Durchgang läuft noch: Verkauf und Futter zählen bis heute.</p>}
+
+      <button className="calc-head" onClick={() => toggle('buy')} aria-expanded={open === 'buy'}>
+        <span>Einkauf {fmtDate(r.batch.start_date)} · {num(buy.count)} Ferkel{buy.weightKg != null ? ` à ${num(buy.weightKg, 1)} kg` : ''}</span><strong>{eur(buy.grossTotal)}</strong>
+      </button>
+      {open === 'buy' && <>
+        {!buy.basis && <p className="warn-text small">Kein 8-kg-Basispreis erfasst. Trage ihn in der Übersicht unter Ferkelpreise ein.</p>}
+        {buy.weightKg == null && <p className="warn-text small">Kein Einstallgewicht erfasst: ohne Gewichtsabzug gerechnet.</p>}
+        <CalcTable c={buy} vat={vat} what="Einkauf" />
+      </>}
+
+      {sales.map(({ e, c }) => (
+        <div key={e.id}>
+          <button className="calc-head" onClick={() => toggle(e.id)} aria-expanded={open === e.id}>
+            <span>Verkauf {fmtDate(e.event_date)} · {num(e.count)} Ferkel{c.weightKg != null ? ` à ${num(c.weightKg, 1)} kg` : ''}</span><strong>{eur(c.grossTotal)}</strong>
+          </button>
+          {open === e.id && <>
+            {!c.basis && <p className="warn-text small">Kein VEZG-Preis erfasst.</p>}
+            {c.weightKg == null && <p className="warn-text small">Ohne Verkaufsgewicht: kein Gewichtszuschlag gerechnet.</p>}
+            <CalcTable c={c} vat={vat} what="Erlös" />
+          </>}
+        </div>
+      ))}
+
+      <button className="calc-head" onClick={() => toggle('feed')} aria-expanded={open === 'feed'}>
+        <span>Futter · {kgText(r.feed.kg)}{feed.avgEurDt ? ` · Ø ${eur(feed.avgEurDt)}/dt` : ''}</span><strong>{eur(feed.gross)}</strong>
+      </button>
+      {open === 'feed' && (
+        <table className="calc">
+          <tbody>
+            {feed.bySilo.map((s) => (
+              <tr key={s.siloId}><td>{s.name}<div className="muted small">{kgText(s.kg)}{s.eurDt != null ? ` × ${eur(s.eurDt)}/dt` : ' · kein Preis'}</div></td><td className="num">{eur(s.net)}</td></tr>
+            ))}
+            <tr className="sum"><td>Futter netto</td><td className="num">{eur(feed.net)}</td></tr>
+            <tr><td>+ MwSt. {num(vat, 1)} %</td><td className="num">{eur(feed.vat)}</td></tr>
+            <tr className="total"><td>Futter brutto</td><td className="num">{eur(feed.gross)}</td></tr>
+            {r.stock.stocked > 0 && <tr><td className="muted small">je eingestalltem Ferkel</td><td className="num muted small">{eur(feed.gross / r.stock.stocked)}</td></tr>}
+          </tbody>
+        </table>
+      )}
+      {feed.missingKg > 1 && <p className="warn-text small">Für {kgText(feed.missingKg)} Futter ist kein Lieferpreis erfasst. Trage den Preis bei den Lieferungen ein.</p>}
+      <p className="hint">Futterpreis aus der jeweils letzten Lieferung ins Silo, anteilig nach der Mischung. Zusatzstoffe sind nicht enthalten.</p>
+    </div>
+  )
+}

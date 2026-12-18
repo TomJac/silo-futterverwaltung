@@ -91,7 +91,7 @@ export default function Dashboard({ ctx }: { ctx: Ctx }) {
           </section>
         )
       })()}
-      <PigPriceCard ctx={ctx} />
+      {ctx.seePrices && <PigPriceCard ctx={ctx} />}
     </>
   )
 }

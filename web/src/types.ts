@@ -38,6 +38,8 @@ export interface Delivery extends Edited {
   supplier: string | null
   note_number: string | null
   scan_path: string | null
+  /** Futterpreis netto in € je dt (100 kg) */
+  price_eur_dt?: number | null
   created_by: string
   created_at?: string
 }
@@ -175,12 +177,47 @@ export interface PigPrice {
   /** Montag der Notierungswoche */
   week_from: string
   price_eur: number
-  source: 'vezg' | 'hand' | 'demo'
+  /** Notierung: 25 kg (VEZG, Verkauf) oder 8 kg (Basispreis Einkauf). Fehlt = 25 kg */
+  kind?: PigPriceKind | null
+  source: 'vezg' | 'rvv' | 'hand' | 'demo'
   created_by?: string | null
   created_at?: string
 }
 
+export type PigPriceKind = 'kg25' | 'kg8'
+
+/** Einstellungen für Ferkelpreise (Einkauf / Verkauf) */
+export interface PriceSettings {
+  /** Personen, die Preise sehen und bearbeiten dürfen */
+  viewers: string[]
+  vat_pct: number
+  buy: {
+    base_kg: number
+    /** Abzug je kg unter dem Basisgewicht */
+    below_per_kg: number
+    /** Zuschlag je kg über dem Basisgewicht */
+    above_per_kg: number
+    quality: number
+    /** 8-kg-Basispreis: von Hand je Woche oder aus dem VEZG-25-kg-Preis minus Abstand */
+    source: 'hand' | 'derived'
+    derived_diff: number
+  }
+  sell: {
+    base_kg: number
+    /** Zuschlag je kg von Basisgewicht bis band_to_kg */
+    band_per_kg: number
+    band_to_kg: number
+    /** Zuschlag je kg über band_to_kg */
+    above_per_kg: number
+    /** Abzug je kg unter dem Basisgewicht */
+    below_per_kg: number
+    quality: number
+    welfare: number
+  }
+}
+
 export interface FarmData {
+  prices: PriceSettings
   /** Ferkelpreise je Woche, neueste zuletzt egal: wird nach week_from sortiert */
   pigPrices: PigPrice[]
   /** Benutzer, die auf dem Sperrbildschirm zur Auswahl stehen */

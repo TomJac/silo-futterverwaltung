@@ -1,11 +1,12 @@
 import { mondayOf } from '../vezg'
+import { defaultPrices } from '../prices'
 import type { FarmData } from '../types'
 import { DEFAULT_GROWTH, intakeFor } from '../domain'
 import { DEFAULT_MIX_PLAN } from '../mixplan'
 import { uid, type Api } from './api'
 import { OPS, normalize, type OpName } from './ops'
 
-const KEY = 'silo-demo-data-v15'
+const KEY = 'silo-demo-data-v16'
 const DAY = 86_400_000
 
 /** Beispieldaten: 3 Wochen Betrieb, damit Statistik und Prognose etwas zeigen. */
@@ -18,10 +19,10 @@ function seed(): FarmData {
   ]
   const day = (n: number, h = 7) => { const d = new Date(now - n * DAY); d.setHours(h, 0, 0, 0); return d.toISOString() }
   const deliveries = [
-    { id: uid(), silo_id: a, delivered_at: day(22, 10), feed_type: 'Lento Finish', amount_kg: 26000, supplier: 'Raiffeisen', note_number: '4711-201', scan_path: null, created_by: 'Thomas' },
-    { id: uid(), silo_id: b, delivered_at: day(22, 10), feed_type: 'Lento Start', amount_kg: 3400, supplier: 'Raiffeisen', note_number: '4711-202', scan_path: null, created_by: 'Thomas' },
-    { id: uid(), silo_id: a, delivered_at: day(8, 10), feed_type: 'Lento Finish', amount_kg: 25000, supplier: 'Raiffeisen', note_number: '4711-255', scan_path: null, created_by: 'Thomas' },
-    { id: uid(), silo_id: b, delivered_at: day(9, 11), feed_type: 'Lento Start', amount_kg: 2500, supplier: 'Raiffeisen', note_number: '4711-260', scan_path: null, created_by: 'Thomas' },
+    { id: uid(), silo_id: a, delivered_at: day(22, 10), feed_type: 'Lento Finish', amount_kg: 26000, supplier: 'Raiffeisen', note_number: '4711-201', scan_path: null, price_eur_dt: 34.5, created_by: 'Thomas' },
+    { id: uid(), silo_id: b, delivered_at: day(22, 10), feed_type: 'Lento Start', amount_kg: 3400, supplier: 'Raiffeisen', note_number: '4711-202', scan_path: null, price_eur_dt: 52.8, created_by: 'Thomas' },
+    { id: uid(), silo_id: a, delivered_at: day(8, 10), feed_type: 'Lento Finish', amount_kg: 25000, supplier: 'Raiffeisen', note_number: '4711-255', scan_path: null, price_eur_dt: 35.2, created_by: 'Thomas' },
+    { id: uid(), silo_id: b, delivered_at: day(9, 11), feed_type: 'Lento Start', amount_kg: 2500, supplier: 'Raiffeisen', note_number: '4711-260', scan_path: null, price_eur_dt: 53.4, created_by: 'Thomas' },
   ]
   const mixes = []
   for (let n = 26; n >= 0; n--) {
@@ -82,11 +83,13 @@ function seed(): FarmData {
     feed_alt_kg: 0, feed_neu_kg: 0, feed_tenne_kg: 0 } as typeof mixes[number])
   // Beispiel-Ferkelpreise der letzten Wochen (keine echten Notierungen)
   const mon = mondayOf(new Date().toISOString().slice(0, 10))
-  const pigPrices = [27, 28, 28, 29, 30, 31].map((p, i) => {
-    const d = new Date(`${mon}T12:00:00Z`); d.setUTCDate(d.getUTCDate() - 7 * (5 - i))
-    return { id: uid(), week_from: d.toISOString().slice(0, 10), price_eur: p, source: 'demo' as const }
-  })
-  return { pigPrices, feedSilos: { alt: 4000, neu: 4000 }, people: ['Thomas', 'Lukas'], lockMinutes: 30, tasks, journal, events, silos, deliveries, mixes, corrections: [], batches, growth: structuredClone(DEFAULT_GROWTH), mixPlan: structuredClone(DEFAULT_MIX_PLAN) }
+  const weekAgo = (i: number) => { const d = new Date(`${mon}T12:00:00Z`); d.setUTCDate(d.getUTCDate() - 7 * i); return d.toISOString().slice(0, 10) }
+  const p25 = [26, 26, 27, 27, 28, 28, 29, 30, 31]
+  const pigPrices = [
+    ...p25.map((p, i) => ({ id: uid(), week_from: weekAgo(p25.length - 1 - i), price_eur: p, kind: 'kg25' as const, source: 'demo' as const })),
+    ...p25.map((p, i) => ({ id: uid(), week_from: weekAgo(p25.length - 1 - i), price_eur: p - 9, kind: 'kg8' as const, source: 'demo' as const })),
+  ]
+  return { prices: defaultPrices('Thomas'), pigPrices, feedSilos: { alt: 4000, neu: 4000 }, people: ['Thomas', 'Lukas'], lockMinutes: 30, tasks, journal, events, silos, deliveries, mixes, corrections: [], batches, growth: structuredClone(DEFAULT_GROWTH), mixPlan: structuredClone(DEFAULT_MIX_PLAN) }
 }
 
 export function createDemoApi(userName: string): Api {
@@ -114,6 +117,7 @@ export function createDemoApi(userName: string): Api {
     async addMix(...a: unknown[]) { run('addMix', ...a) },
     async conveyMix(...a: unknown[]) { run('conveyMix', ...a) },
     async updateFeedSilos(...a: unknown[]) { run('updateFeedSilos', ...a) },
+    async updatePrices(...a: unknown[]) { run('updatePrices', ...a) },
     async deleteMix(...a: unknown[]) { run('deleteMix', ...a) },
     async addCorrection(...a: unknown[]) { run('addCorrection', ...a) },
     async saveTask(...a: unknown[]) { run('saveTask', ...a) },

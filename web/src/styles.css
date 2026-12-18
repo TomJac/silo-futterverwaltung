@@ -373,3 +373,17 @@ details.fold { padding-top: .6rem; padding-bottom: .6rem; }
 .log-animal.loss strong { color: var(--warn); }
 .recent-notes .log-animal { padding-left: .5rem; }
 .log-filter button { flex: 1; padding-left: .3rem; padding-right: .3rem; }
+
+/* Preise je Durchgang */
+.batch-prices h3 .badge { margin-left: .5rem; vertical-align: middle; }
+.pig-buy { margin-top: .25rem; }
+table.calc { width: 100%; border-collapse: collapse; margin: .3rem 0 .6rem; font-variant-numeric: tabular-nums; }
+table.calc td, table.calc th { padding: .3rem .2rem; border-bottom: 1px solid var(--line, #e4e0d6); vertical-align: top; text-align: left; }
+table.calc th { font-weight: 600; font-size: .85rem; color: var(--muted); }
+table.calc .num { display: table-cell; text-align: right; white-space: nowrap; }
+.calc-head strong { white-space: nowrap; }
+table.calc tr.sum td { font-weight: 600; }
+table.calc tr.total td { font-weight: 700; border-top: 2px solid currentColor; border-bottom: none; }
+.calc-head { display: flex; width: 100%; justify-content: space-between; align-items: center; gap: .6rem; padding: .55rem .2rem; background: none; border: 0; border-bottom: 1px solid var(--line, #e4e0d6); border-radius: 0; text-align: left; font: inherit; color: inherit; cursor: pointer; }
+.calc-head span::before { content: '▸ '; color: var(--muted); }
+.calc-head[aria-expanded="true"] span::before { content: '▾ '; }

@@ -12,7 +12,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync, readdir
 import { join, extname, normalize as normPath } from 'node:path'
 import type { FarmData } from '../web/src/types'
 import { OPS, isOp, normalize } from '../web/src/data/ops'
-import { VEZG_URL, parseVezg } from '../web/src/vezg'
+import { RVV_URL, VEZG_URL, parseRvv, parseVezg } from '../web/src/vezg'
 
 const PORT = Number(process.env.PORT ?? 8099)
 const DATA_DIR = process.env.DATA_DIR ?? '/data'
@@ -145,12 +145,31 @@ async function fetchVezg() {
     if (p.prev_eur != null) {
       const d = new Date(`${p.week_from}T12:00:00Z`); d.setUTCDate(d.getUTCDate() - 7)
       const prevWeek = d.toISOString().slice(0, 10)
-      if (!data.pigPrices.some((x) => x.week_from === prevWeek)) OPS.savePigPrice(data, [{ week_from: prevWeek, price_eur: p.prev_eur, source: 'vezg' }], randomUUID)
+      if (!data.pigPrices.some((x) => x.week_from === prevWeek && (x.kind ?? 'kg25') === 'kg25')) OPS.savePigPrice(data, [{ week_from: prevWeek, price_eur: p.prev_eur, source: 'vezg' }], randomUUID)
     }
     if (JSON.stringify(data.pigPrices) !== before) { persist(); broadcast(); console.log(`VEZG-Ferkelpreis ${p.price_eur} € (Woche ab ${p.week_from})`) }
   } catch (e) { console.warn('VEZG-Ferkelpreis nicht abrufbar:', (e as Error).message) }
 }
-if (process.env.VEZG !== 'off') { fetchVezg(); setInterval(fetchVezg, 6 * 60 * 60 * 1000) }
+// 8-kg-Basispreis (VEZG Babyferkel) aus der RVV-Preistabelle; dort steht auch der 25-kg-Preis als Ersatz
+async function fetchRvv() {
+  try {
+    const res = await fetch(process.env.RVV_URL ?? RVV_URL, { headers: { 'user-agent': 'Stallbuch (Betriebs-App)' }, signal: AbortSignal.timeout(20_000) })
+    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    const rows = parseRvv(await res.text(), 4)
+    if (!rows.length) throw new Error('Tabelle nicht gefunden (Seite geändert?)')
+    const before = JSON.stringify(data.pigPrices)
+    for (const r of rows) {
+      if (r.kg8 != null) OPS.savePigPrice(data, [{ week_from: r.week_from, price_eur: r.kg8, kind: 'kg8', source: 'rvv' }], randomUUID)
+      if (r.kg25 != null && !data.pigPrices.some((x) => x.week_from === r.week_from && (x.kind ?? 'kg25') === 'kg25'))
+        OPS.savePigPrice(data, [{ week_from: r.week_from, price_eur: r.kg25, kind: 'kg25', source: 'rvv' }], randomUUID)
+    }
+    if (JSON.stringify(data.pigPrices) !== before) { persist(); broadcast(); console.log(`RVV-Ferkelpreise: 8 kg ${rows[0].kg8} € (Woche ab ${rows[0].week_from})`) }
+  } catch (e) { console.warn('RVV-Preistabelle nicht abrufbar:', (e as Error).message) }
+}
+if (process.env.VEZG !== 'off') {
+  fetchVezg().then(fetchRvv)
+  setInterval(() => { fetchVezg().then(fetchRvv) }, 6 * 60 * 60 * 1000)
+}
 
 server.listen(PORT, () => console.log(`Stallbuch läuft auf Port ${PORT}, Daten in ${DATA_DIR}`))
 for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { persist(); process.exit(0) })

@@ -5,6 +5,7 @@ import { COMPARTMENTS, SIZE_CLASSES, stableTitle, type Batch, type BatchStable }
 import { kgText } from '../domain'
 import { CLOSING_NOTE, batchReport, type BatchReport } from '../report'
 import { spotLabel } from './LossSpot'
+import { BatchPrices } from './BatchPrices'
 import { ConfirmButton, Empty, NumberField, Sheet, fmtDate } from './ui'
 
 const num = (n: number, d = 0) => n.toLocaleString('de-DE', { maximumFractionDigits: d, minimumFractionDigits: d })
@@ -154,6 +155,8 @@ export function BatchReportSheet({ ctx, batch, onClose, onEdit }: { ctx: Ctx; ba
           <dt>Tageszunahme</dt><dd>{r.dailyGainG != null ? `${num(r.dailyGainG)} g (aus Verkäufen)` : '– (noch keine Verkäufe mit Gewicht)'}</dd>
           <dt>Futterverwertung</dt><dd>{r.fcr ? `1 : ${num(r.fcr.value, 2)}${r.fcr.estimated ? ' (teilweise geschätzt)' : ''}` : '–'}</dd>
         </dl>
+
+        {ctx.seePrices && <BatchPrices ctx={ctx} r={r} />}
 
         <h3>Verluste</h3>
         {r.losses.length === 0 ? <Empty>Keine Verluste.</Empty> : (
