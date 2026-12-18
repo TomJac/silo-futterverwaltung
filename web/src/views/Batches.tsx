@@ -105,7 +105,7 @@ function BatchDetail({ ctx, row: { b, r, res }, onBack }: { ctx: Ctx; row: Row; 
   const [edit, setEdit] = useState(false)
   const [closing, setClosing] = useState(false)
   const st = status(r, ctx.data.growth.duration_days)
-  const tabs: [ReportSection, string][] = [['overview', 'Überblick'], ['animals', 'Tiere'], ['feed', 'Futter'], ...(ctx.seePrices ? [['result', 'Ergebnis'] as [ReportSection, string]] : []), ['losses', 'Verluste'], ['health', 'Gesundheit'], ['all', 'Alles']]
+  const tabs: [ReportSection, string][] = [['overview', 'Überblick'], ['animals', 'Tiere'], ['feed', 'Futter'], ...(ctx.seePrices ? [['result', 'Ergebnis'] as [ReportSection, string]] : []), ['losses', 'Verluste'], ['health', 'Gesundheit']]
   return (
     <>
       <button className="link back-link" onClick={onBack}>‹ Alle Durchgänge</button>
@@ -114,7 +114,7 @@ function BatchDetail({ ctx, row: { b, r, res }, onBack }: { ctx: Ctx; row: Row; 
         <div className="actions">
           <button onClick={() => setEdit(true)}>Bearbeiten</button>
           {!r.closing && <button onClick={() => setClosing(true)}>Durchgang beenden</button>}
-          <button className="primary" onClick={() => { setSection('all'); setTimeout(() => window.print(), 100) }}>Drucken</button>
+          <button className="primary" onClick={() => { const prev = section; setSection('all'); setTimeout(() => { window.print(); setSection(prev) }, 100) }}>Drucken</button>
         </div>
       </div>
       <div className="detail-kpis">

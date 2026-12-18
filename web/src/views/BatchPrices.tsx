@@ -10,21 +10,19 @@ import type { AnimalEvent } from '../types'
 const eur = (n: number) => n.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €'
 const num = (n: number, d = 0) => n.toLocaleString('de-DE', { maximumFractionDigits: d, minimumFractionDigits: d })
 
-/** Rechnung je Ferkel Zeile für Zeile, dann Summe über alle Tiere */
+/** Rechnung Zeile für Zeile: Einzelpreis je Ferkel und Gesamtbetrag */
 function CalcTable({ c, vat, what }: { c: PigCalc; vat: number; what: string }) {
+  const sign = (n: number, k: number) => (n < 0 ? '−' : k ? '+' : '')
   return (
     <table className="calc">
+      <thead><tr><th></th><th className="num">je Ferkel</th><th className="num">gesamt<div className="muted small">{num(c.count)} Ferkel</div></th></tr></thead>
       <tbody>
         {c.lines.map((l, k) => (
-          <tr key={k}><td>{l.label}{l.detail && <div className="muted small">{l.detail}</div>}</td><td className="num">{l.eur < 0 ? '−' : k ? '+' : ''}{eur(Math.abs(l.eur))}</td></tr>
+          <tr key={k}><td>{l.label}{l.detail && <div className="muted small">{l.detail}</div>}</td><td className="num">{sign(l.eur, k)}{eur(Math.abs(l.eur))}</td><td className="num">{sign(l.eur, k)}{eur(Math.abs(l.eur * c.count))}</td></tr>
         ))}
-        <tr className="sum"><td>Netto je Ferkel</td><td className="num">{eur(c.netPerPig)}</td></tr>
-        <tr><td>+ MwSt. {num(vat, 1)} %</td><td className="num">{eur(c.vatPerPig)}</td></tr>
-        <tr className="sum"><td>Brutto je Ferkel</td><td className="num">{eur(c.grossPerPig)}</td></tr>
-        <tr><td colSpan={2} className="muted small">{num(c.count)} Ferkel × {eur(c.netPerPig)} netto</td></tr>
-        <tr><td>{what} netto</td><td className="num">{eur(c.netTotal)}</td></tr>
-        <tr><td>+ MwSt. {num(vat, 1)} %</td><td className="num">{eur(c.vatTotal)}</td></tr>
-        <tr className="total"><td>{what} brutto</td><td className="num">{eur(c.grossTotal)}</td></tr>
+        <tr className="sum"><td>{what} netto</td><td className="num">{eur(c.netPerPig)}</td><td className="num">{eur(c.netTotal)}</td></tr>
+        <tr><td>+ MwSt. {num(vat, 1)} %</td><td className="num">{eur(c.vatPerPig)}</td><td className="num">{eur(c.vatTotal)}</td></tr>
+        <tr className="total"><td>{what} brutto</td><td className="num">{eur(c.grossPerPig)}</td><td className="num">{eur(c.grossTotal)}</td></tr>
       </tbody>
     </table>
   )
