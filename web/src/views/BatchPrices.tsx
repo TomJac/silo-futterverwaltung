@@ -79,9 +79,11 @@ export function BatchPrices({ ctx, r }: { ctx: Ctx; r: BatchReport }) {
         </>
       )}
 
-      {sold > 0 && same.startBasis?.exact && (
+      {sold > 0 && same.startBasis && (
         <>
           <h3>Bei gleicher Notierung wie zum Einkauf</h3>
+          {!(r.batch.start_date >= same.startBasis.week_from && Date.parse(r.batch.start_date) - Date.parse(same.startBasis.week_from) < 14 * 864e5) &&
+            <p className="warn-text small">Für die Woche der Einstallung ist keine VEZG-Notierung 25 kg erfasst. Gerechnet wird mit der nächstliegenden (Woche ab {fmtDate(same.startBasis.week_from)}). Trage den Preis unter Ferkelpreise nach, dann stimmt der Vergleich.</p>}
           <table className="calc overview">
             <tbody>
               <tr><td>VEZG 25 kg bei Einstallung<div className="muted small">{basisText(same.startBasis)}</div></td><td className="num">{eur(same.startBasis.price)}</td></tr>
