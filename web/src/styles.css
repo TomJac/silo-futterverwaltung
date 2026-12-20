@@ -472,3 +472,5 @@ button.manure-store:hover { border-color: var(--accent, #2f6b45); }
 .lot-bar { width: 70px; height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; flex: none; }
 .lot-bar span { display: block; height: 100%; background: #8a6b4f; }
 .lot-uses { margin-top: 1rem; }
+.silo-lots-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1rem; }
+.silo-lots h3 { margin: .2rem 0 .3rem; }

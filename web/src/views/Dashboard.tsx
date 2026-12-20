@@ -11,6 +11,7 @@ import { spotText } from './StableMap'
 import { fmtDate } from './ui'
 import { openTasks } from './Tasks'
 import Plant from './Plant'
+import { siloLots } from '../lots'
 
 export default function Dashboard({ ctx }: { ctx: Ctx }) {
   const { data } = ctx
@@ -27,6 +28,7 @@ export default function Dashboard({ ctx }: { ctx: Ctx }) {
       <RoundCard ctx={ctx} onStart={setRound} />
       {round && <RoundSheet ctx={ctx} kind={round} onClose={() => setRound(null)} />}
       <Plant ctx={ctx} compact />
+      <SiloLots ctx={ctx} />
       <EnergyMini ctx={ctx} />
       <ManureMini ctx={ctx} />
       {data.batches.length > 0 && (
@@ -111,5 +113,45 @@ function RecentNotes({ ctx, stable }: { ctx: Ctx; stable: Stable }) {
       <NoteLog ctx={ctx} stable={stable} notes={notes} withFeed compact limit={3} empty="Keine Einträge."
         where={(j) => where(j) || (stable === 'tenne' ? 'ganze Tenne' : 'ganzer Stall')} onMore={() => ctx.go(stable)} />
     </div>
+  )
+}
+
+/** Welche Lieferungen liegen gerade in den Silos? Älteste zuerst, sie wird als Nächstes entnommen. */
+function SiloLots({ ctx }: { ctx: Ctx }) {
+  const { data } = ctx
+  const silos = [...data.silos].sort((a, b) => a.sort_index - b.sort_index)
+  if (!data.deliveries.length) return null
+  return (
+    <section className="card silo-lots">
+      <div className="page-head small-head"><h2>Futter im Silo</h2><button className="link small" onClick={() => ctx.go('feed')}>Zum Futter</button></div>
+      <div className="silo-lots-grid">
+        {silos.map((s) => {
+          const open = siloLots(s.id, data).filter((l) => l.restKg > 0.5)
+          const sum = open.reduce((a, l) => a + l.restKg, 0)
+          return (
+            <div key={s.id}>
+              <h3>{s.name} <span className="muted small">· ca. {kgText(sum)} aus Lieferungen</span></h3>
+              {!open.length ? <p className="muted small">Keine Lieferung mehr im Silo.</p> : (
+                <ul className="list">
+                  {open.map((l, i) => {
+                    const p = l.delivery.amount_kg > 0 ? Math.max(0, Math.min(100, l.restKg / l.delivery.amount_kg * 100)) : 0
+                    return (
+                      <li key={l.delivery.id} className="row">
+                        <div>
+                          <div className="row-title">{l.delivery.feed_type || 'Futter'}{i === 0 && open.length > 1 ? <span className="badge plan">wird jetzt entnommen</span> : null}</div>
+                          <div className="muted small">geliefert {fmtDate(l.delivery.delivered_at)} · {kgText(l.delivery.amount_kg)}{l.delivery.supplier ? ` · ${l.delivery.supplier}` : ''}</div>
+                          <div className="lot-status"><div className="lot-bar"><span style={{ width: `${p}%` }} /></div><span className="muted small">noch {Math.round(p)} %</span></div>
+                        </div>
+                        <strong>{kgText(l.restKg)}</strong>
+                      </li>
+                    )
+                  })}
+                </ul>
+              )}
+            </div>
+          )
+        })}
+      </div>
+    </section>
   )
 }
