@@ -1,7 +1,9 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { isDeliveryAction, type Ctx } from '../App'
 import type { Delivery } from '../types'
 import { kgText } from '../domain'
+import { siloLots, type Lot } from '../lots'
+import type { Mix } from '../types'
 import { compressImage, recognize } from '../ocr'
 import { ConfirmButton, EditedNote, Empty, NumberField, Sheet, fmtDate } from './ui'
 import { MoreButton } from './ui'
@@ -21,6 +23,11 @@ export default function Deliveries({ ctx }: { ctx: Ctx }) {
   const siloName = (id: string) => data.silos.find((s) => s.id === id)?.name ?? '?'
   const [all, setAll] = useState(false)
   const list = [...data.deliveries].sort((a, b) => b.delivered_at.localeCompare(a.delivered_at))
+  const lots = useMemo(() => {
+    const m = new Map<string, Lot>()
+    for (const s of data.silos) for (const l of siloLots(s.id, data)) m.set(l.delivery.id, l)
+    return m
+  }, [data])
 
   return (
     <>
@@ -37,6 +44,7 @@ export default function Deliveries({ ctx }: { ctx: Ctx }) {
                     <div>
                       <div className="row-title">{d.feed_type || 'Futter'}</div>
                       <div className="muted small">{siloName(d.silo_id)} · {fmtDate(d.delivered_at)} · {d.created_by}{d.scan_path ? ' · 📄' : ''}<EditedNote item={d} /></div>
+                      <LotStatus lot={lots.get(d.id)} />
                     </div>
                     <strong>{kgText(d.amount_kg)}</strong>
                   </div>
@@ -66,6 +74,7 @@ export default function Deliveries({ ctx }: { ctx: Ctx }) {
             <dt>Lieferschein-Nr.</dt><dd>{detail.note_number || '–'}</dd>
             <dt>Erfasst von</dt><dd>{detail.created_by}<EditedNote item={detail} /></dd>
           </dl>
+          {lots.get(detail.id) && <LotUses lot={lots.get(detail.id)!} />}
           {scanUrl && <a href={scanUrl} target="_blank" rel="noreferrer"><img className="scan" src={scanUrl} alt="Lieferschein" /></a>}
         </Sheet>
       )}
@@ -174,3 +183,47 @@ function DeliveryForm({ ctx, silo, delivery, onClose }: { ctx: Ctx; silo?: strin
 
 /** yyyy-mm-dd in Ortszeit */
 const localDay = (iso: string) => { const d = new Date(iso); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
+
+const pct = (l: Lot) => l.delivery.amount_kg > 0 ? Math.min(100, Math.round((l.usedKg + l.correctedKg) / l.delivery.amount_kg * 100)) : 0
+
+/** Kurzstatus in der Liste: wie viel der Lieferung schon entnommen ist */
+function LotStatus({ lot }: { lot?: Lot }) {
+  if (!lot) return null
+  const p = pct(lot)
+  return (
+    <div className="lot-status">
+      <div className="lot-bar"><span style={{ width: `${p}%` }} /></div>
+      <span className="muted small">{lot.emptyAt ? `aufgebraucht ${fmtDate(lot.emptyAt)}` : p === 0 ? 'noch unberührt' : `${p} % entnommen · Rest ca. ${kgText(lot.restKg)}`}</span>
+    </div>
+  )
+}
+
+const dest = (m: Mix) => [m.feed_alt_kg > 0 && 'Alter Stall', m.feed_neu_kg > 0 && 'Neuer Stall', (m.feed_tenne_kg ?? 0) > 0 && 'Tenne'].filter(Boolean).join(', ')
+
+/** Entnahmen aus einer Lieferung (Zuordnung: älteste Lieferung im Silo zuerst) */
+function LotUses({ lot }: { lot: Lot }) {
+  const first = lot.uses[0]?.at, last = lot.uses[lot.uses.length - 1]?.at
+  return (
+    <section className="lot-uses">
+      <h3>Entnahmen aus dieser Lieferung</h3>
+      <LotStatus lot={lot} />
+      <p className="muted small">
+        Entnommen {kgText(lot.usedKg)} in {lot.uses.length} {lot.uses.length === 1 ? 'Mischung' : 'Mischungen'}
+        {first ? ` · ${fmtDate(first)}${last && last.slice(0, 10) !== first.slice(0, 10) ? ` bis ${fmtDate(last)}` : ''}` : ''}
+        {lot.correctedKg > 0.5 ? ` · ${kgText(lot.correctedKg)} per Inventur ausgebucht` : ''}
+      </p>
+      {lot.uses.length > 0 && (
+        <table className="calc">
+          <thead><tr><th>Mischung</th><th>Ziel</th><th className="num">aus Lieferung</th></tr></thead>
+          <tbody>
+            {[...lot.uses].reverse().map((u, i) => {
+              const total = u.mix.components.reduce((a, c) => a + c.kg, 0)
+              return <tr key={i}><td>{fmtDate(u.at)}{u.mix.plan_step ? ` · ${u.mix.plan_step}` : ''}<div className="muted small">Mischung {kgText(total)}</div></td><td>{dest(u.mix) || <span className="muted">im Mischer</span>}</td><td className="num">{kgText(u.kg)}</td></tr>
+            })}
+          </tbody>
+        </table>
+      )}
+      <p className="hint">Zuordnung nach Reihenfolge: Jede Entnahme geht von der ältesten Lieferung ab, die im Silo noch übrig ist.</p>
+    </section>
+  )
+}

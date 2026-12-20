@@ -468,3 +468,7 @@ button.manure-store:hover { border-color: var(--accent, #2f6b45); }
 .import-row .check { display: flex; gap: .6rem; align-items: flex-start; cursor: pointer; width: 100%; }
 .import-row .check input { margin-top: .3rem; width: auto; }
 .import-row.off { opacity: .55; }
+.lot-status { display: flex; align-items: center; gap: .5rem; margin-top: .2rem; }
+.lot-bar { width: 70px; height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; flex: none; }
+.lot-bar span { display: block; height: 100%; background: #8a6b4f; }
+.lot-uses { margin-top: 1rem; }
