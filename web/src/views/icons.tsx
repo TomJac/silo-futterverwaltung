@@ -5,7 +5,7 @@ const PATHS = {
   barn: 'M3 20V10l3-5 6-2 6 2 3 5v10zM8 20v-7h8v7M8 13l8 7M16 13l-8 7',
   tenne: 'M3 20V9l9-5 9 5v11M3 20h18M7 20v-4h5v4M12 20v-4h5v4M9.500 16v-4h5v4',
   tasks: 'M4 4h16v16H4zM8 12l3 3 5-6',
-  journal: 'M6 3h11a2 2 0 0 1 2 2v16H7a2 2 0 0 1-2-2V4a1 1 0 0 1 1-1zM5 17h14M9 8h6M9 12h6',
+  book: 'M5 4h10a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM5 17a3 3 0 0 1 3-3h10M9 8h5',
   batches: 'M4 6h16M4 12h16M4 18h10M18 16v4M16 18h4',
   stats: 'M4 20h16M6 17v-6M12 17V5M18 17V9',
   manure: 'M5 6h14v13a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1zM5 11h14M9 3h6v3H9z',
