@@ -40,7 +40,20 @@ export function Journal({ ctx, onAdd }: { ctx: Ctx; onAdd: (s: Stable) => void }
           ))}
         </ul>
       )}
+      {editing && <JournalForm ctx={ctx} stable={editing.stable} entry={editing} onClose={() => setEditing(null)} />}
     </section>
+  )
+}
+
+/** Menüpunkt „Stallbuch“: alle Notizen aller Ställe */
+export function JournalPage({ ctx }: { ctx: Ctx }) {
+  const [adding, setAdding] = useState<Stable | null>(null)
+  return (
+    <>
+      <div className="page-head"><h1>Stallbuch</h1></div>
+      <Journal ctx={ctx} onAdd={setAdding} />
+      {adding && <JournalForm ctx={ctx} stable={adding} onClose={() => setAdding(null)} />}
+    </>
   )
 }
 

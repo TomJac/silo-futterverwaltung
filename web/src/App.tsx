@@ -1,6 +1,7 @@
 import Batches from './views/Batches'
 import { EnergyPage } from './views/Energy'
 import { ManurePage } from './views/Manure'
+import { JournalPage } from './views/Journal'
 import { canSeePrices } from './prices'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { Api } from './data/api'
@@ -16,7 +17,7 @@ import Tasks, { openTasks } from './views/Tasks'
 import { LockScreen, useUserLock } from './views/Lock'
 import { Icon, type IconName } from './views/icons'
 
-export type Tab = 'overview' | 'feed' | 'alt' | 'neu' | 'tenne' | 'tasks' | 'batches' | 'stats' | 'energy' | 'manure' | 'settings'
+export type Tab = 'overview' | 'feed' | 'alt' | 'neu' | 'tenne' | 'tasks' | 'journal' | 'batches' | 'stats' | 'energy' | 'manure' | 'settings'
 const TABS: { id: Tab; title: string; icon: IconName }[] = [
   { id: 'overview', title: 'Übersicht', icon: 'overview' },
   { id: 'feed', title: 'Futter', icon: 'feed' },
@@ -25,6 +26,7 @@ const TABS: { id: Tab; title: string; icon: IconName }[] = [
   { id: 'tenne', title: 'Tenne', icon: 'tenne' },
   { id: 'batches', title: 'Durchgänge', icon: 'batches' },
   { id: 'tasks', title: 'Aufgaben', icon: 'tasks' },
+  { id: 'journal', title: 'Stallbuch', icon: 'journal' },
   { id: 'stats', title: 'Statistik', icon: 'stats' },
   { id: 'energy', title: 'Energie', icon: 'energy' },
   { id: 'manure', title: 'Gülle', icon: 'manure' },
@@ -38,7 +40,7 @@ const PHONE_TABS: { title: string; icon: IconName; tabs: Tab[] }[] = [
   { title: 'Futter', icon: 'feed', tabs: ['feed'] },
   { title: 'Ställe', icon: 'barn', tabs: ['neu', 'alt', 'tenne', 'batches'] },
   { title: 'Aufgaben', icon: 'tasks', tabs: ['tasks'] },
-  { title: 'Mehr', icon: 'more', tabs: ['stats', 'energy', 'manure', 'settings'] },
+  { title: 'Mehr', icon: 'more', tabs: ['journal', 'stats', 'energy', 'manure', 'settings'] },
 ]
 
 export type Action = 'new-mix' | 'new-delivery' | `new-delivery:${string}` | `batch:${string}`
@@ -175,6 +177,7 @@ export default function App({ api, onLeaveDemo }: { api: Api; onLeaveDemo?: () =
         {tab === 'feed' && <Feed ctx={ctx} />}
         {(tab === 'alt' || tab === 'neu' || tab === 'tenne') && <Animals key={tab} ctx={ctx} stable={tab} />}
         {tab === 'tasks' && <Tasks ctx={ctx} />}
+        {tab === 'journal' && <JournalPage ctx={ctx} />}
         {tab === 'batches' && <Batches ctx={ctx} />}
         {tab === 'stats' && <Statistics ctx={ctx} />}
         {tab === 'energy' && <EnergyPage ctx={ctx} />}
