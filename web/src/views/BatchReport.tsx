@@ -226,7 +226,7 @@ export function CloseBatchSheet({ ctx, batch, report, onClose }: { ctx: Ctx; bat
   return (
     <Sheet title="Durchgang beenden" onClose={onClose} footer={
       <button className="primary wide" disabled={!ok || busy} onClick={save}>{out > 0 ? `${num(out)} Tiere ausstallen und beenden` : 'Durchgang beenden'}</button>}>
-      <p className="hint">Alle Tiere, die laut Buchungen noch im Stall stehen, werden ausgestallt. Was zwischen Einstallung, Verkäufen und Verlusten nicht aufgeht, wird als Abweichung festgehalten.</p>
+      <p className="hint">Alle Tiere, die laut Buchungen noch im Stall stehen, werden ausgestallt. Was zwischen Einstallung, Verkäufen und Verlusten nicht aufgeht, wird als Abweichung festgehalten. Ist der Stall danach leer, wird das Futter in der Fütterung auf null gesetzt.</p>
       <h3>Tierbilanz laut Buchungen</h3>
       <dl>
         <dt>Eingestallt</dt><dd>+ {num(s.stocked)}</dd>

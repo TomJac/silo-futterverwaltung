@@ -753,16 +753,23 @@ export function feedSiloLevel(stable: StableId, capacityKg: number, data: DData,
     }
     return kg
   }
+  // Durchgang beendet und der Stall danach leer: Futter in der Fütterung gilt als verbraucht (Silo auf null)
+  const resets = feedSiloResets(stable, data, batches, g, from, now)
+  const resetIn = (a: number, b: number) => resets.some((r) => r > a && r <= b)
   // Vor jeder Befüllung ist das Silo zu 90 % leer: der Rest (10 %) wird angesetzt, je Durchgang anteilig.
-  let level = 0, at = from
+  // Nach einem Leer-Setzen beginnt die nächste Befüllung bei null.
+  let level = 0, at = from, emptied = false
   for (const f of fills.filter((f) => f.at >= from)) {
     if (!f.kg) continue
+    if (resetIn(at, f.at)) { level = 0; emptied = true }
     const share = part == null ? 1 : f.kg / f.total
     const cap = capacityKg ? capacityKg * share : Infinity
-    level = Math.min(cap, (capacityKg ? capacityKg * FEED_SILO_REST * share : Math.max(0, level - use(at, f.at))) + f.kg)
+    const before = emptied ? 0 : capacityKg ? capacityKg * FEED_SILO_REST * share : Math.max(0, level - use(at, f.at))
+    level = Math.min(cap, before + f.kg)
+    emptied = false
     at = f.at
   }
-  level = Math.max(0, level - use(at, now))
+  level = resetIn(at, now) ? 0 : Math.max(0, level - use(at, now))
   // Vorausschau: wann leer?
   let emptyAt: number | null = null
   if (level > 0) {
@@ -777,6 +784,20 @@ export function feedSiloLevel(stable: StableId, capacityKg: number, data: DData,
   const lf = fills.filter((f) => f.kg > 0).pop()
   const last = lf ? { at: lf.at, kg: lf.kg } : null
   return { kg: level, capacityKg, ratio: capacityKg ? Math.min(1, level / capacityKg) : 0, perDayKg: perDay(now), emptyAt, lastFill: last }
+}
+
+/** Zeitpunkte, an denen ein Durchgang beendet wurde und danach keine Tiere mehr im Stall standen */
+export function feedSiloResets(stable: StableId, data: DData, batches: DBatch[], g: GrowthSettings, from = -Infinity, now = Date.now()): number[] {
+  const out: number[] = []
+  for (const e of data.events ?? []) {
+    if (e.kind !== 'abschluss' || e.stable !== stable) continue
+    const created = (e as { created_at?: string | null }).created_at
+    const at = created && created.slice(0, 10) === e.event_date ? new Date(created).getTime() : dateMs(e.event_date) + DAY / 2
+    if (at < from || at > now) continue
+    const alive = groupsAt(stable, batches, data.events, at + 1, g).filter((x) => x.alive > 0 && (x.batch || !x.projected))
+    if (!alive.length) out.push(at)
+  }
+  return out.sort((a, b) => a - b)
 }
 
 /** Inhalt des Fütterungssilos je Durchgang, wenn zwei (oder mehr) Durchgänge im Stall stehen; sonst null. */

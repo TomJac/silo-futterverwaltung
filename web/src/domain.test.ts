@@ -359,3 +359,22 @@ describe('Förderung direkt auf einen Durchgang', () => {
     expect(batchStock('alt', batches[1], data, g, now).fedKg).toBeCloseTo(900)
   })
 })
+
+describe('Fütterungssilo nach Abschluss', () => {
+  const g = { ...DEFAULT_GROWTH, learning: false }
+  const batches = [{ id: 'b1', stable: 'alt' as const, start_date: '2026-11-20', animal_count: 840, start_weight_kg: 7 }]
+  const now = new Date('2026-12-10T18:00').getTime()
+  const mix = (at: string, kg: number) => ({ mixed_at: at, conveyed_at: at, components: [{ silo_id: 'a', kg }], feed_alt_kg: kg, feed_neu_kg: 0 })
+  const closed = [
+    { stable: 'alt' as const, event_date: '2026-12-09', kind: 'verkauf' as const, count: 840, batch_id: 'b1' },
+    { stable: 'alt' as const, event_date: '2026-12-09', kind: 'abschluss' as const, count: 0, batch_id: 'b1' },
+  ]
+  it('Stall leer nach Abschluss: Inhalt der Fütterung auf null', () => {
+    const data = { deliveries: [], corrections: [], mixes: [mix('2026-12-09T06:00', 3000)], events: closed }
+    expect(feedSiloLevel('alt', 4000, data, batches, g, undefined, now).kg).toBe(0)
+  })
+  it('nächste Befüllung beginnt bei null statt beim 10-%-Rest', () => {
+    const data = { deliveries: [], corrections: [], mixes: [mix('2026-12-09T06:00', 3000), mix('2026-12-10T17:59', 1000)], events: closed }
+    expect(feedSiloLevel('alt', 4000, data, batches, g, undefined, now).kg).toBe(1000)
+  })
+})
