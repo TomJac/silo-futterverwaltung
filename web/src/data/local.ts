@@ -139,6 +139,14 @@ export function createLocalApi(userName: string): Api & { offlineInfo(): { offli
     saveEnergy: (x) => call('saveEnergy', x),
     deleteEnergy: (id) => call('deleteEnergy', id),
     importBatches: (items) => call('importBatches', items),
+    backups: {
+      async list() { const r = await fetch(url('api/backups'), { cache: 'no-store' }); if (!r.ok) throw new Error('Sicherungen nicht erreichbar'); return r.json() },
+      url: (name) => url(`api/backups/${encodeURIComponent(name)}`),
+      async restore(from) {
+        const r = await fetch(url('api/restore'), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(from) })
+        if (!r.ok) throw new Error((await r.json().catch(() => null))?.error ?? 'Wiederherstellen fehlgeschlagen')
+      },
+    },
     saveManure: (x) => call('saveManure', x),
     deleteManure: (id) => call('deleteManure', id),
     deleteMix: (id) => call('deleteMix', id),

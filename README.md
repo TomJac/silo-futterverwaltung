@@ -53,7 +53,7 @@ docker compose up -d --build
 
 Danach auf jedem Gerät im WLAN `http://<IP-des-Servers>:8099` öffnen. Auf iPhone/iPad in Safari über Teilen → „Zum Home-Bildschirm“ als App ablegen. Benutzer werden unter Einstellungen → „Benutzer am Gerät“ angelegt.
 
-- **Daten:** `./silo-data/silo.json` (alle Einträge), `./silo-data/scans/` (Lieferschein-Fotos), `./silo-data/backups/` (eine Sicherung pro Tag, die letzten 30 bleiben). Unter Einstellungen → Konto lässt sich zusätzlich eine Sicherung herunterladen.
+- **Daten:** `./silo-data/silo.json` (alle Einträge), `./silo-data/scans/` (Lieferschein-Fotos), `./silo-data/backups/` (eine Sicherung pro Tag, die letzten 30 bleiben). Unter Einstellungen → Sicherungen lassen sich die Sicherungen herunterladen und wieder einspielen (vorher wird der aktuelle Stand als `vor-wiederherstellung-…json` gesichert).
 - **Mehrere Geräte:** Änderungen erscheinen sofort auf allen offenen Geräten.
 - **Server aus oder WLAN weg:** Die App ist auf dem Gerät gespeichert und läuft mit dem zuletzt geladenen Stand weiter. Neue Einträge werden im Gerät gepuffert (Hinweis oben: „… Einträge warten auf Übertragung“) und automatisch nachgereicht, sobald der Server wieder erreichbar ist. Jeder Eintrag hat eine eigene Kennung, der Server übernimmt ihn genau einmal.
 - **Konflikte:** Fast alles sind neue Einträge (Mischung, Lieferung, Verlust, Notiz). Die kommen von allen Geräten vollständig an, nichts wird überschrieben. Nur bei Einstellungen (Silo, Futterkurve, Mischplan, Benutzer) gilt: Die zuletzt übertragene Änderung zählt. Fotos von Lieferscheinen werden nur online gespeichert; offline wird die Lieferung ohne Foto erfasst.

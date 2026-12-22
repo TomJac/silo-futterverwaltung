@@ -33,6 +33,13 @@ export interface Api {
   deleteCorrection(id: string): Promise<void>
   addBatch(b: Omit<Batch, 'id'>): Promise<void>
   importBatches(items: { batch: Batch; events: AnimalEvent[] }[]): Promise<void>
+  /** Sicherungen (nur lokaler Server und Demo) */
+  backups?: {
+    list(): Promise<BackupInfo[]>
+    url(name: string): string
+    /** Stand aus einer Sicherung (Name) oder aus einer hochgeladenen Datei (Daten) übernehmen */
+    restore(from: { backup: string } | { data: unknown }): Promise<void>
+  }
   addEvent(e: Omit<AnimalEvent, 'id'>): Promise<void>
   addJournal(j: Omit<JournalEntry, 'id'>): Promise<void>
   saveTask(t: Omit<Task, 'id'> & { id?: string }): Promise<void>
@@ -66,3 +73,5 @@ export const uid = (): string => {
   const h = [...b].map((x) => x.toString(16).padStart(2, '0')).join('')
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`
 }
+
+export interface BackupInfo { name: string; size: number; at: string; safety?: boolean }

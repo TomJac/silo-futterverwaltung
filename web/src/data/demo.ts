@@ -126,6 +126,18 @@ export function createDemoApi(userName: string): Api {
     async saveEnergy(...a: unknown[]) { run('saveEnergy', ...a) },
     async deleteEnergy(...a: unknown[]) { run('deleteEnergy', ...a) },
     async importBatches(...a: unknown[]) { run('importBatches', ...a) },
+    backups: {
+      // Demo: keine Server-Sicherungen, nur der aktuelle Stand zum Herunterladen
+      async list() { const json = JSON.stringify(data); return [{ name: `stallbuch-demo-${new Date().toLocaleDateString('sv-SE')}.json`, size: json.length, at: new Date().toISOString() }] },
+      url: () => URL.createObjectURL(new Blob([JSON.stringify(data)], { type: 'application/json' })),
+      async restore(from) {
+        if (!('data' in from)) throw new Error('In der Demo gibt es keine Server-Sicherungen.')
+        const next = from.data as FarmData
+        if (!next || !Array.isArray(next.silos) || !Array.isArray(next.batches) || !Array.isArray(next.events)) throw new Error('Das ist keine Sicherung dieser App.')
+        localStorage.setItem(KEY, JSON.stringify(normalize(next, uid)))
+        location.reload()
+      },
+    },
     async saveManure(...a: unknown[]) { run('saveManure', ...a) },
     async deleteManure(...a: unknown[]) { run('deleteManure', ...a) },
     async deleteMix(...a: unknown[]) { run('deleteMix', ...a) },

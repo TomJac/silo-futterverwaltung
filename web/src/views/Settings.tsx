@@ -5,7 +5,7 @@ import type { Ctx } from '../App'
 import { BATCH_STABLES, type PriceSettings, type Batch, type BatchStable, type Silo, type StockCorrection } from '../types'
 import { BatchForm } from './Animals'
 import { EMPTY_NOTE } from './Plant'
-import type { Member } from '../data/api'
+import type { BackupInfo, Member } from '../data/api'
 import { activeBatch, DEFAULT_EXIT_WEIGHT, DEFAULT_FCR, DEFAULT_GROWTH, intakeFor, kgText, stockAt, weightFor } from '../domain'
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { resetDemo } from '../data/demo'
@@ -56,10 +56,11 @@ export default function Settings({ ctx }: { ctx: Ctx }) {
       )}
 
       <PeopleSettings ctx={ctx} />
+      {api.backups && <BackupSettings ctx={ctx} />}
       <Fold title={<>Konto</>}>
         <p>Angemeldet als <strong>{api.userName}</strong>{api.mode === 'demo' ? ' (Demo)' : ''} <button className="link" onClick={ctx.switchUser}>Benutzer wechseln</button></p>
         {api.signOut && <button onClick={() => api.signOut!()}>Abmelden</button>}
-        {api.mode === 'local' && <p>Daten liegen auf dem Server im Betrieb. <a href="./api/backup" download>Sicherung herunterladen</a> (zusätzlich legt der Server jeden Tag selbst eine an).</p>}
+        {api.mode === 'local' && <p>Daten liegen auf dem Server im Betrieb. <a href="./api/backup" download>Aktuellen Stand herunterladen</a> (zusätzlich legt der Server jeden Tag selbst eine Sicherung an).</p>}
         {api.mode === 'demo' && (
           <div className="actions">
             <ConfirmButton className="" label="Demo-Daten zurücksetzen" onConfirm={() => { resetDemo(); location.reload() }} />
@@ -411,6 +412,64 @@ function PriceSettingsFold({ ctx }: { ctx: Ctx }) {
       <label>Rechnungsnummer: Vorsatz<input value={inv.prefix} onChange={(e) => setInv({ prefix: e.target.value })} /></label>
       <NumberField label="Nächste laufende Nummer" unit="" value={inv.next_no} onChange={(v) => setInv({ next_no: Math.max(1, Math.round(v ?? 1)) })} />
       <button className="primary" disabled={!dirty} onClick={async () => { await api.updatePrices(p); await reload() }}>Speichern</button>
+    </Fold>
+  )
+}
+
+/** Sicherungen der letzten Tage herunterladen und bei Bedarf wieder einspielen */
+function BackupSettings({ ctx }: { ctx: Ctx }) {
+  const b = ctx.api.backups!
+  const [list, setList] = useState<BackupInfo[] | null>(null)
+  const [err, setErr] = useState<string | null>(null)
+  const [msg, setMsg] = useState<string | null>(null)
+  const [file, setFile] = useState<{ name: string; data: unknown; info: string } | null>(null)
+  const [busy, setBusy] = useState(false)
+  const load = () => b.list().then(setList).catch((e) => setErr(String(e.message ?? e)))
+  useEffect(() => { load() }, [])
+  const restore = async (from: { backup: string } | { data: unknown }, label: string) => {
+    setBusy(true); setErr(null); setMsg(null)
+    try { await b.restore(from); await ctx.reload(); setMsg(`Stand aus ${label} wiederhergestellt. Der vorherige Stand liegt als Sicherung „vor Wiederherstellung“ bereit.`); setFile(null); load() }
+    catch (e) { setErr(String((e as Error).message ?? e)) } finally { setBusy(false) }
+  }
+  const pick = async (f: File | undefined) => {
+    setErr(null); setFile(null)
+    if (!f) return
+    try {
+      const data = JSON.parse(await f.text())
+      if (!data || !Array.isArray(data.silos) || !Array.isArray(data.batches) || !Array.isArray(data.events)) throw new Error('Das ist keine Sicherung dieser App.')
+      const n = (k: string) => (Array.isArray(data[k]) ? data[k].length : 0)
+      setFile({ name: f.name, data, info: `${n('batches')} Durchgänge · ${n('events')} Tierbewegungen · ${n('mixes')} Mischungen · ${n('deliveries')} Lieferungen · ${n('journal')} Notizen` })
+    } catch (e) { setErr(e instanceof SyntaxError ? 'Die Datei ist keine gültige Sicherung (kein JSON).' : String((e as Error).message ?? e)) }
+  }
+  const label = (x: BackupInfo) => ctx.api.mode === 'demo' ? 'Aktueller Stand' : x.safety ? `vor Wiederherstellung · ${new Date(x.at).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' })}`
+    : /\d{4}-\d{2}-\d{2}/.test(x.name) ? `Sicherung vom ${fmtDate(`${x.name.match(/\d{4}-\d{2}-\d{2}/)![0]}T12:00:00`)}` : x.name
+  const days = list?.filter((x) => !x.safety) ?? []
+  const safety = list?.filter((x) => x.safety) ?? []
+  const row = (x: BackupInfo) => (
+    <li key={x.name} className="row">
+      <div><div className="row-title">{label(x)}</div><div className="muted small">{(x.size / 1024).toLocaleString('de-DE', { maximumFractionDigits: 0 })} KB</div></div>
+      <div className="row-end">
+        <a className="link small" href={b.url(x.name)} download={x.name}>Herunterladen</a>
+        {ctx.api.mode === 'local' && <ConfirmButton className="link danger-text small" label="Wiederherstellen" onConfirm={() => restore({ backup: x.name }, label(x))} />}
+      </div>
+    </li>
+  )
+  return (
+    <Fold title={<>Sicherungen</>}>
+      <p className="hint">{ctx.api.mode === 'local' ? 'Der Server legt jeden Tag eine Sicherung an und behält die letzten 30 Tage. Fotos von Lieferscheinen sind nicht enthalten.' : 'In der Demo kannst du den aktuellen Stand herunterladen und eine Sicherung wieder einspielen.'}</p>
+      {list == null && !err && <p className="muted small">Lädt …</p>}
+      {days.length > 0 && <ul className="list">{days.slice(0, 7).map(row)}</ul>}
+      {days.length > 7 && <details><summary className="link small">Ältere Sicherungen ({days.length - 7})</summary><ul className="list">{days.slice(7).map(row)}</ul></details>}
+      {safety.length > 0 && <details><summary className="link small">Stand vor Wiederherstellungen ({safety.length})</summary><ul className="list">{safety.map(row)}</ul></details>}
+      <h3>Sicherung einspielen</h3>
+      <label>Datei wählen (.json)<input type="file" accept=".json,application/json" onChange={(e) => pick(e.target.files?.[0])} /></label>
+      {file && <div className="notice">
+        <p><strong>{file.name}</strong><br /><span className="small">{file.info}</span></p>
+        <p className="small">Der aktuelle Stand wird durch diese Sicherung ersetzt. Alles, was seitdem eingetragen wurde, fehlt danach{ctx.api.mode === 'local' ? ', liegt aber in der Sicherung „vor Wiederherstellung“' : ''}.</p>
+        <ConfirmButton className="primary" label={busy ? 'Spielt ein …' : 'Jetzt einspielen'} onConfirm={() => restore({ data: file.data }, file.name)} />
+      </div>}
+      {msg && <p className="hint">{msg}</p>}
+      {err && <p className="warn-text">{err}</p>}
     </Fold>
   )
 }

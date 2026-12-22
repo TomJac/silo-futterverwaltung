@@ -39,6 +39,9 @@ function backup() {
   if (!existsSync(file)) writeFileSync(file, JSON.stringify(data))
   const all = readdirSync(BACKUP_DIR).filter((f) => f.startsWith('silo-')).sort()
   for (const f of all.slice(0, Math.max(0, all.length - 30))) unlinkSync(join(BACKUP_DIR, f))
+  // Sicherungen vor einer Wiederherstellung: die letzten 10 behalten
+  const safety = readdirSync(BACKUP_DIR).filter((f) => f.startsWith('vor-')).sort()
+  for (const f of safety.slice(0, Math.max(0, safety.length - 10))) unlinkSync(join(BACKUP_DIR, f))
 }
 backup()
 setInterval(backup, 60 * 60 * 1000)
@@ -111,6 +114,37 @@ const server = createServer(async (req, res) => {
         const name = route.slice(5)
         if (!/^[\w-]+\.(jpg|png|webp)$/.test(name) || !existsSync(join(SCAN_DIR, name))) return send(res, 404, { error: 'nicht gefunden' })
         return serveFile(res, join(SCAN_DIR, name), true)
+      }
+      // Sicherungen: auflisten, einzeln herunterladen, wiederherstellen (aus Server-Sicherung oder hochgeladener Datei)
+      if (route === 'backups' && req.method === 'GET') {
+        const list = readdirSync(BACKUP_DIR).filter((f) => /^[\w.-]+\.json$/.test(f)).map((f) => {
+          const st = statSync(join(BACKUP_DIR, f))
+          return { name: f, size: st.size, at: st.mtime.toISOString(), safety: f.startsWith('vor-') }
+        }).sort((a, b) => (b.name.match(/\d{4}-\d{2}-\d{2}/)?.[0] ?? b.at).localeCompare(a.name.match(/\d{4}-\d{2}-\d{2}/)?.[0] ?? a.at))
+        return send(res, 200, list)
+      }
+      if (route.startsWith('backups/') && req.method === 'GET') {
+        const name = route.slice(8)
+        if (!/^[\w.-]+\.json$/.test(name) || !existsSync(join(BACKUP_DIR, name))) return send(res, 404, { error: 'nicht gefunden' })
+        res.writeHead(200, { 'content-type': 'application/json', 'content-disposition': `attachment; filename="${name}"`, 'cache-control': 'no-store' })
+        return createReadStream(join(BACKUP_DIR, name)).pipe(res)
+      }
+      if (route === 'restore' && req.method === 'POST') {
+        const body = JSON.parse((await readBody(req)).toString('utf8'))
+        let next: unknown = body?.data
+        if (typeof body?.backup === 'string') {
+          if (!/^[\w.-]+\.json$/.test(body.backup) || !existsSync(join(BACKUP_DIR, body.backup))) return send(res, 404, { error: 'Sicherung nicht gefunden' })
+          next = JSON.parse(readFileSync(join(BACKUP_DIR, body.backup), 'utf8'))
+        }
+        const ok = next && typeof next === 'object' && Array.isArray((next as FarmData).silos) && Array.isArray((next as FarmData).batches) && Array.isArray((next as FarmData).events)
+        if (!ok) return send(res, 400, { error: 'Das ist keine Sicherung dieser App.' })
+        // Vorher den aktuellen Stand sichern, damit sich die Wiederherstellung rückgängig machen lässt
+        writeFileSync(join(BACKUP_DIR, `vor-wiederherstellung-${new Date().toISOString().replace(/[:.]/g, '-')}.json`), JSON.stringify(data))
+        const keep = data.appliedOps
+        data = normalize(next as FarmData, randomUUID)
+        data.appliedOps = keep
+        persist(); broadcast()
+        return send(res, 200, { ok: true })
       }
       if (route === 'backup' && req.method === 'GET') {
         res.writeHead(200, { 'content-type': 'application/json', 'content-disposition': `attachment; filename="silo-${new Date().toISOString().slice(0, 10)}.json"` })
