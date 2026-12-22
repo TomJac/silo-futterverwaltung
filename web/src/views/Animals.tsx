@@ -173,7 +173,7 @@ function BySection<R extends SecRow>({ sections, rows, sum, render, empty }: { s
 }
 
 /** Verluste eines Stalls als eigene Liste je Durchgang: jedes Tier einzeln mit Bucht, Größe und Ursache */
-function LossList({ ctx, stable, onEdit, only }: { ctx: Ctx; stable: Stable; onEdit: (e: AnimalEvent) => void; only?: string }) {
+export function LossList({ ctx, stable, onEdit, only }: { ctx: Ctx; stable: Stable; onEdit: (e: AnimalEvent) => void; only?: string }) {
   const { data, api, reload } = ctx
   const { sections, of } = onlyBatch(batchSections(ctx, stable), only)
   const rows = data.events.filter((e) => e.kind === 'verlust' && e.stable === stable).map((e) => ({ id: e.id, date: e.event_date, batchId: of(e.id), e })).filter(keep(only))
@@ -201,7 +201,7 @@ function LossList({ ctx, stable, onEdit, only }: { ctx: Ctx; stable: Stable; onE
 }
 
 /** Tierbewegungen eines Stalls je Durchgang: Einstallungen, Verkäufe, Umstallungen hinein und hinaus (Verluste stehen in eigener Liste) */
-function Movements({ ctx, stable, onEdit, onEditBatch, only }: { ctx: Ctx; stable: Stable; onEdit: (e: AnimalEvent) => void; onEditBatch: (b: Batch) => void; only?: string }) {
+export function Movements({ ctx, stable, onEdit, onEditBatch, only }: { ctx: Ctx; stable: Stable; onEdit: (e: AnimalEvent) => void; onEditBatch: (b: Batch) => void; only?: string }) {
   const { data, api, reload } = ctx
   const { sections, of } = onlyBatch(batchSections(ctx, stable), only)
   type Row = SecRow & { title: string; detail: string; delta: number; del?: () => Promise<void>; edit?: () => void; edited?: AnimalEvent | Batch }
@@ -248,12 +248,14 @@ function Movements({ ctx, stable, onEdit, onEditBatch, only }: { ctx: Ctx; stabl
   )
 }
 
-function EventForm({ ctx, kind, stable: initial, event, onClose }: { ctx: Ctx; kind: Kind; stable: Stable; event?: AnimalEvent; onClose: () => void }) {
+export function EventForm({ ctx, kind, stable: initial, event, batchId, onClose }: { ctx: Ctx; kind: Kind; stable: Stable; event?: AnimalEvent; batchId?: string; onClose: () => void }) {
   const { api, reload, data } = ctx
   const [stable, setStable] = useState<Stable>(event?.stable ?? initial)
   const [toStable, setToStable] = useState<Stable>(event?.to_stable ?? (initial === 'tenne' ? 'alt' : 'tenne'))
   const [date, setDate] = useState(event?.event_date ?? localDate())
   const [count, setCount] = useState<number | null>(event ? event.count : kind === 'verlust' ? 1 : null)
+  const [priceNet, setPriceNet] = useState<number | null>(event?.price_net_eur ?? null)
+  const [basis, setBasis] = useState<number | null>(event?.basis_eur ?? null)
   const [weight, setWeight] = useState<number | null>(event?.weight_kg ?? null)
   const [weightMode, setWeightMode] = useState<'gesamt' | 'tier'>(event || kind === 'verkauf' ? 'gesamt' : 'tier')
   const [size, setSize] = useState<SizeClass | null>(event?.size_class ?? null)
@@ -263,17 +265,21 @@ function EventForm({ ctx, kind, stable: initial, event, onClose }: { ctx: Ctx; k
   const [busy, setBusy] = useState(false)
   // Stehen mehrere Durchgänge im Stall (neue Ferkel + Restferkel), kann die Gruppe gewählt werden (Stand am gewählten Datum)
   const groups = stable === 'tenne' ? [] : groupsAt(stable, data.batches, event ? data.events.filter((x) => x.id !== event.id) : data.events, new Date(`${date}T12:00:00`).getTime(), data.growth).filter((x) => x.batch && x.alive > 0)
-  const [groupId, setGroupId] = useState<string | null>(event?.batch_id ?? null)
-  const chosen = groups.find((x) => x.batch!.id === groupId)?.batch!.id ?? null
+  const [groupId, setGroupId] = useState<string | null>(event?.batch_id ?? batchId ?? null)
+  // Fest zugeordneter Durchgang (z. B. abgeschlossen, Bearbeitung aus der Durchgangsansicht) bleibt erhalten
+  const chosen = groups.find((x) => x.batch!.id === groupId)?.batch!.id ?? (groupId && (batchId || event?.batch_id) ? groupId : null)
+  // Ort beim Verlust nur Pflicht bei neuen Einzelverlusten im laufenden Stall
+  const spotOptional = !!batchId || (!!event && !event.compartment && !event.pen) || (count ?? 1) > 1
   // Verlust: Gewicht vorbelegt mit dem Ø-Gewicht des Durchgangs im Abteil (Klein −20 %, Groß +20 %), bis es von Hand geändert wird
   const [lossManual, setLossManual] = useState(event?.weight_kg != null)
   const lossKg = kind !== 'verlust' ? null : lossManual ? weight : lossWeight(size, lossBaseWeight(stable, spot.compartment, data, data.growth, new Date(`${date}T12:00:00`).getTime()))
   const total = kind === 'verlust' ? lossKg : weight == null ? null : weightMode === 'gesamt' ? weight : weight * (count ?? 0)
-  const valid = !!count && count > 0 && (kind !== 'umstallung' || toStable !== stable) && (kind !== 'verlust' || spotValid(stable, spot))
+  const valid = !!count && count > 0 && (kind !== 'umstallung' || toStable !== stable) && (kind !== 'verlust' || spotOptional || spotValid(stable, spot))
   const save = async () => {
     setBusy(true)
     const loc = kind === 'verlust' ? { compartment: stable === 'tenne' ? null : spot.compartment, pen: spot.sick_bay ? null : spot.pen, sick_bay: stable !== 'tenne' && spot.sick_bay } : {}
-    const fields = { ...loc, stable, event_date: date, kind, count: kind === 'verlust' ? event?.count ?? 1 : Math.round(count!), weight_kg: total,
+    const fields = { ...loc, stable, event_date: date, kind, count: Math.round(count!), weight_kg: total,
+      ...(kind === 'verkauf' ? { price_net_eur: priceNet, basis_eur: basis } : {}),
       to_stable: kind === 'umstallung' ? toStable : null, size_class: kind === 'verlust' ? size : null, batch_id: chosen,
       partner: partner.trim() || null, note: note.trim() || null }
     if (event) await api.updateEvent({ ...event, ...fields, edited_by: api.userName })
@@ -299,7 +305,7 @@ function EventForm({ ctx, kind, stable: initial, event, onClose }: { ctx: Ctx; k
         </div>
       )}
       <label>Datum<input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></label>
-      {kind !== 'verlust' && <NumberField label="Anzahl" unit="Tiere" value={count} onChange={setCount} />}
+      <NumberField label={kind === 'verlust' ? 'Anzahl Verluste' : 'Anzahl'} unit="Tiere" value={count} onChange={setCount} />
       {kind === 'verlust' && <LossSpotPicker stable={stable} value={spot} onChange={setSpot} />}
       {kind === 'verlust' && (
         <div className="form-row">
@@ -320,6 +326,11 @@ function EventForm({ ctx, kind, stable: initial, event, onClose }: { ctx: Ctx; k
       {total != null && count ? <p className="hint">{kgText(total)} gesamt · Ø {num(total / count, 1)} kg pro Tier</p> : null}
       </>}
       {kind === 'umstallung' && <p className="hint">Mit Gewicht schätzt die App Futterbedarf und Gewicht in der Tenne genauer; ohne Gewicht nimmt sie das Alter aus dem Herkunfts-Durchgang.</p>}
+      {kind === 'verkauf' && ctx.seePrices && <>
+        <NumberField label="Erlös netto laut Abrechnung (optional)" unit="€" value={priceNet} onChange={setPriceNet} />
+        <NumberField label="VEZG-Notierung laut Abrechnung (optional)" unit="€" value={basis} onChange={setBasis} />
+        <p className="hint">Ohne Angabe rechnet die App mit der Notierung der Woche. Erlös ohne Tierwohlzuschlag.</p>
+      </>}
       {kind === 'verkauf' && <label>Abnehmer<input value={partner} onChange={(e) => setPartner(e.target.value)} /></label>}
       {kind === 'verlust'
         ? <label>Ursache <span className="muted small">(optional)</span><input value={note} onChange={(e) => setNote(e.target.value)} list="loss-reasons" />
@@ -341,10 +352,12 @@ export function BatchForm({ ctx, stable: initial, batch, onClose }: { ctx: Ctx; 
   const weight = total && count ? total / Math.round(count) : null
   const [supplier, setSupplier] = useState(batch ? batch.supplier ?? '' : last?.supplier ?? '')
   const [comps, setComps] = useState<number[]>(batch?.compartments ?? [])
+  const [buyNet, setBuyNet] = useState<number | null>(batch?.buy_net_eur ?? null)
+  const [buyBasis, setBuyBasis] = useState<number | null>(batch?.buy_basis_eur ?? null)
   // Stehen noch Restferkel im Stall, sollten deren Abteile frei bleiben
   const rest = batch ? [] : groupsAt(stable, data.batches, data.events, Date.now(), data.growth).filter((x) => x.batch && x.alive > 0)
   const save = async () => {
-    const fields = { start_date: date, animal_count: Math.round(count!), start_weight_kg: weight, supplier: supplier.trim() || null, compartments: comps.length && comps.length < 4 ? comps : null }
+    const fields = { start_date: date, animal_count: Math.round(count!), start_weight_kg: weight, supplier: supplier.trim() || null, compartments: comps.length && comps.length < 4 ? comps : null, buy_net_eur: buyNet, buy_basis_eur: buyBasis }
     if (batch) await api.updateBatch({ ...batch, ...fields, edited_by: api.userName })
     else await api.addBatch({ stable, ...fields, note: null })
     await reload(); onClose()
@@ -364,6 +377,11 @@ export function BatchForm({ ctx, stable: initial, batch, onClose }: { ctx: Ctx; 
       <NumberField label="Gesamtgewicht der Lieferung" unit="kg" value={total} onChange={setTotal} />
       {weight != null && <p className={weight < 3 || weight > 15 ? 'warn-text' : 'hint'}>Ø {num(weight, 2)} kg je Ferkel{weight < 3 || weight > 15 ? ': bitte prüfen, ob das Gesamtgewicht stimmt' : ''}</p>}
       <label>Lieferant der Ferkel<input value={supplier} onChange={(e) => setSupplier(e.target.value)} /></label>
+      {ctx.seePrices && <>
+        <NumberField label="Einkauf netto laut Abrechnung (optional)" unit="€" value={buyNet} onChange={setBuyNet} />
+        <NumberField label="8-kg-Notierung laut Abrechnung (optional)" unit="€" value={buyBasis} onChange={setBuyBasis} />
+        <p className="hint">Ohne Angabe rechnet die App mit der Notierung und den Zuschlägen aus den Einstellungen.</p>
+      </>}
     </Sheet>
   )
 }

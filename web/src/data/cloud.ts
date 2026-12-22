@@ -156,7 +156,7 @@ export function createCloudApi(farmId: string, userName: string): Api {
       if (evs.length) check(await db.from('animal_events').insert(evs.map((e) => ({ ...e, farm_id: farmId }))))
     },
     async addBatch(b) { check(await db.from('batches').insert({ ...b, farm_id: farmId })) },
-    async updateBatch(b) { check(await db.from('batches').update({ start_date: b.start_date, animal_count: b.animal_count, start_weight_kg: b.start_weight_kg ?? null, supplier: b.supplier ?? null, compartments: b.compartments ?? null, note: b.note ?? null, edited_by: b.edited_by ?? null, edited_at: new Date().toISOString() }).eq('id', b.id)) },
+    async updateBatch(b) { check(await db.from('batches').update({ start_date: b.start_date, animal_count: b.animal_count, start_weight_kg: b.start_weight_kg ?? null, supplier: b.supplier ?? null, compartments: b.compartments ?? null, note: b.note ?? null, buy_net_eur: b.buy_net_eur ?? null, buy_basis_eur: b.buy_basis_eur ?? null, edited_by: b.edited_by ?? null, edited_at: new Date().toISOString() }).eq('id', b.id)) },
     async updateDelivery(x) { check(await db.from('deliveries').update({ ...strip(x), edited_at: new Date().toISOString() }).eq('id', x.id)) },
     async updateMix(m) { check(await db.from('mixes').update({ ...strip(m), edited_at: new Date().toISOString() }).eq('id', m.id)) },
     async updateCorrection(c) { check(await db.from('stock_corrections').update({ ...strip(c), edited_at: new Date().toISOString() }).eq('id', c.id)) },

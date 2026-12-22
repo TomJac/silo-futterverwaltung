@@ -78,7 +78,7 @@ export const OPS = {
     }
   },
   updateBatch(d: FarmData, [b]: Args) {
-    d.batches = d.batches.map((x) => (x.id === b.id ? { ...x, start_date: b.start_date, animal_count: b.animal_count, start_weight_kg: b.start_weight_kg ?? null, supplier: b.supplier ?? null, compartments: b.compartments ?? null, note: b.note ?? null, edited_by: b.edited_by ?? null, edited_at: nowIso() } : x))
+    d.batches = d.batches.map((x) => (x.id === b.id ? { ...x, start_date: b.start_date, animal_count: b.animal_count, start_weight_kg: b.start_weight_kg ?? null, supplier: b.supplier ?? null, compartments: b.compartments ?? null, note: b.note ?? null, buy_net_eur: b.buy_net_eur ?? null, buy_basis_eur: b.buy_basis_eur ?? null, edited_by: b.edited_by ?? null, edited_at: nowIso() } : x))
   },
   deleteBatch(d: FarmData, [id]: Args) { d.batches = d.batches.filter((b) => b.id !== id) },
   updateGrowth(d: FarmData, [g]: Args) { d.growth = g },

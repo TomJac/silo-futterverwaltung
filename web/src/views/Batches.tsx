@@ -5,7 +5,8 @@ import { batchReport, type BatchReport } from '../report'
 import { batchResult } from '../prices'
 import { kgText } from '../domain'
 import { BatchReportBody, CloseBatchSheet, compText, diffText, type ReportSection } from './BatchReport'
-import { BatchForm } from './Animals'
+import { BatchForm, EventForm, LossList, Movements } from './Animals'
+import type { AnimalEvent } from '../types'
 import { Empty, fmtDate } from './ui'
 import { BatchImportSheet } from './BatchImport'
 
@@ -104,11 +105,12 @@ function Compare({ ctx, rows, onOpen }: { ctx: Ctx; rows: Row[]; onOpen: (id: st
 }
 
 function BatchDetail({ ctx, row: { b, r, res }, onBack }: { ctx: Ctx; row: Row; onBack: () => void }) {
-  const [section, setSection] = useState<ReportSection>('overview')
+  const [section, setSection] = useState<ReportSection | 'entries'>('overview')
+  const [ev, setEv] = useState<{ kind: 'verkauf' | 'verlust'; event?: AnimalEvent } | null>(null)
   const [edit, setEdit] = useState(false)
   const [closing, setClosing] = useState(false)
   const st = status(r, ctx.data.growth.duration_days)
-  const tabs: [ReportSection, string][] = [['overview', 'Überblick'], ['animals', 'Tiere'], ['feed', 'Futter'], ...(ctx.seePrices ? [['result', 'Ergebnis'] as [ReportSection, string]] : []), ['losses', 'Verluste'], ['health', 'Gesundheit']]
+  const tabs: [ReportSection | 'entries', string][] = [['overview', 'Überblick'], ['entries', 'Einträge'], ['animals', 'Tiere'], ['feed', 'Futter'], ...(ctx.seePrices ? [['result', 'Ergebnis'] as [ReportSection, string]] : []), ['losses', 'Verluste'], ['health', 'Gesundheit']]
   return (
     <>
       <button className="link back-link" onClick={onBack}>‹ Alle Durchgänge</button>
@@ -134,9 +136,19 @@ function BatchDetail({ ctx, row: { b, r, res }, onBack }: { ctx: Ctx; row: Row; 
         {tabs.map(([id, t]) => <button key={id} role="tab" aria-selected={section === id} className={section === id ? 'active' : ''} onClick={() => setSection(id)}>{t}</button>)}
       </div>
       <section className="card report-section">
-        <BatchReportBody ctx={ctx} batch={b} r={r} section={section} hideKpis />
+        {section === 'entries' ? <>
+          <div className="quick">
+            <button className="chip" onClick={() => setEdit(true)}>Einstallung / Zukauf bearbeiten</button>
+            <button className="chip" onClick={() => setEv({ kind: 'verkauf' })}>+ Verkauf</button>
+            <button className="chip" onClick={() => setEv({ kind: 'verlust' })}>+ Verlust</button>
+          </div>
+          <p className="hint">Hier kannst du Einstallung, Verkäufe und Verluste dieses Durchgangs korrigieren, auch wenn er abgeschlossen ist. Die Auswertung rechnet sofort neu.</p>
+          <Movements ctx={ctx} stable={b.stable} only={b.id} onEdit={(e) => setEv({ kind: e.kind === 'verlust' ? 'verlust' : 'verkauf', event: e })} onEditBatch={() => setEdit(true)} />
+          <LossList ctx={ctx} stable={b.stable} only={b.id} onEdit={(e) => setEv({ kind: 'verlust', event: e })} />
+        </> : <BatchReportBody ctx={ctx} batch={b} r={r} section={section} hideKpis />}
       </section>
       {edit && <BatchForm ctx={ctx} stable={b.stable} batch={b} onClose={() => setEdit(false)} />}
+      {ev && <EventForm ctx={ctx} kind={ev.event && ev.event.kind === 'umstallung' ? 'umstallung' : ev.kind} stable={b.stable} event={ev.event} batchId={b.id} onClose={() => setEv(null)} />}
       {closing && <CloseBatchSheet ctx={ctx} batch={b} report={r} onClose={() => setClosing(false)} />}
     </>
   )
